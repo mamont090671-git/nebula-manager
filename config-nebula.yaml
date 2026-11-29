@@ -78,9 +78,10 @@ ca_pem: ''
 dev: nebula11
 hosts:
   DB-Server:
+    _deployable: true
     _map_id: server-db
-    _map_x: 820
-    _map_y: 260
+    _map_x: 810
+    _map_y: 320
     _node_type: server
     groups:
     - home
@@ -93,6 +94,7 @@ hosts:
     ssh_target: admin@203.0.113.20:/etc/nebula
     use_relays: true
   Firewall:
+    _deployable: true
     _map_id: fw-main
     _map_x: -30
     _map_y: 670
@@ -108,6 +110,7 @@ hosts:
     ssh_target: admin@203.0.113.2:/etc/nebula
     use_relays: true
   Laptop:
+    _deployable: true
     _map_id: client-1
     _map_x: 1670
     _map_y: 60
@@ -121,6 +124,7 @@ hosts:
     ssh_target: admin@192.168.1.50:/etc/nebula
     use_relays: true
   Printer:
+    _deployable: false
     _map_id: printer
     _map_x: 790
     _map_y: 700
@@ -135,6 +139,7 @@ hosts:
     ssh_target: admin@203.0.113.200:/etc/nebula
     use_relays: false
   Web-Server:
+    _deployable: true
     _map_id: server-web
     _map_x: 840
     _map_y: -110
@@ -150,6 +155,7 @@ hosts:
     ssh_target: admin@203.0.113.10:/etc/nebula
     use_relays: true
   Workstation:
+    _deployable: true
     _map_id: client-2
     _map_x: 1570
     _map_y: 580

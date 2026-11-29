@@ -208,7 +208,7 @@ async def generate_configs():
                 groups = ",".join(groups)
             cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
             # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
-            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\\/:*"<>|')
+            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
             if not safe_cert_name:
                 safe_cert_name = "node"
             node_dir = OUTPUT_DIR / node_name
@@ -369,7 +369,7 @@ echo "Deployed to $REMOTE"
 
         cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
         # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
-        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
         if not safe_cert_name:
             safe_cert_name = "node"
 
@@ -506,7 +506,7 @@ async def generate_host_certs():
         groups = node_data.get("groups", "home")
         cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
         # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
-        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
         if not safe_cert_name:
             safe_cert_name = "node"
 
@@ -946,7 +946,8 @@ async def import_map(data: dict):
         if not name:
             continue
         if _has_cyrillic(name):
-            raise HTTPException(status_code=400, detail=f"Имя узла содержит кириллицу: '{name}'. Только a-z, A-Z, 0-9, -, _")
+            msg = f"Имя узла содержит кириллицу: '{name}'"
+            raise HTTPException(status_code=400, detail=f"{msg}. Только a-z, A-Z, 0-9, -, _")
 
         entry = {
             "groups": node.get("groups", "home"),
