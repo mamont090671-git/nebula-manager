@@ -74,7 +74,7 @@ docker compose build
 
 | Volume | Purpose |
 |--------|---------|
-| `config-nebula.yaml` | Master config (writable via os.replace) |
+| `config-nebula.yaml` | Master config (writable via truncate+write) |
 | `output/` | Certificates + generated configs (0700) |
 | `for-all/` | Nebula binaries |
 | `.env` | Secrets (API token, CA passphrase) |
@@ -84,7 +84,7 @@ docker compose build
 ```bash
 docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
 docker run -p 3000:3000 \\
-  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml:ro \\
+  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \\\
   -v $(pwd)/output:/app/output \\
   -v $(pwd)/for-all:/app/for-all \\
   -v $(pwd)/.env:/app/.env:ro \\
@@ -94,13 +94,15 @@ docker run -p 3000:3000 \\
 
 ### SSH Keys for Deploy
 
-For `POST /api/deploy/push` from the container:
+For `POST /api/deploy/push` the container needs SSH keys. OpenSSH looks for keys in `$HOME/.ssh/` — HOME is set to `/app` (user `nebula`), so:
 
 ```yaml
 # In docker-compose.yml:
 volumes:
   - ~/.ssh:/app/.ssh:ro
 ```
+
+The container will automatically pick up `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
 
 ## Authentication
 
