@@ -202,7 +202,11 @@ async def generate_configs():
             groups = node_data.get("groups", "home")
             if isinstance(groups, list):
                 groups = ",".join(groups)
-            cert_name = node_data.get("name", node_name)
+            cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
+            # Файлы сертификатов — ТОЛЬКО node_name (ASCII-safe, без пробелов и кириллицы)
+            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+            if not safe_cert_name:
+                safe_cert_name = "node"
             node_dir = OUTPUT_DIR / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
             cmd = [
@@ -219,9 +223,9 @@ async def generate_configs():
                 "-ca-key",
                 str(ca_key),
                 "-out-crt",
-                str(node_dir / f"{cert_name}.crt"),
+                str(node_dir / f"{safe_cert_name}.crt"),
                 "-out-key",
-                str(node_dir / f"{cert_name}.key"),
+                str(node_dir / f"{safe_cert_name}.key"),
             ]
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
@@ -345,16 +349,16 @@ echo "Deployed to $REMOTE"
 
         remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
 
-        cert_name = node_data.get("name", node_name)
-
-        # Find node cert
-        node_dir / f"{cert_name}.crt"
-        node_dir / f"{cert_name}.key"
+        cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
+        # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
+        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+        if not safe_cert_name:
+            safe_cert_name = "node"
 
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target)
         script = script.replace("{{REMOTE_DIR}}", remote_base)
-        script = script.replace("{{CERT_NAME}}", cert_name)
+        script = script.replace("{{CERT_NAME}}", safe_cert_name)
 
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
@@ -482,7 +486,11 @@ async def generate_host_certs():
 
         ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
         groups = node_data.get("groups", "home")
-        cert_name = node_data.get("name", node_name)
+        cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
+        # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
+        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+        if not safe_cert_name:
+            safe_cert_name = "node"
 
         node_dir = OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
@@ -501,9 +509,9 @@ async def generate_host_certs():
             "-ca-key",
             str(ca_key),
             "-out-crt",
-            str(node_dir / f"{cert_name}.crt"),
+            str(node_dir / f"{safe_cert_name}.crt"),
             "-out-key",
-            str(node_dir / f"{cert_name}.key"),
+            str(node_dir / f"{safe_cert_name}.key"),
         ]
 
         try:
