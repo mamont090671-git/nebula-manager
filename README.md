@@ -179,3 +179,18 @@ pytest tests/ -v
 ## Лицензия
 
 MIT License — см. [LICENSE](LICENSE).
+
+## Включение API токена
+
+```bash
+# Включить:
+./enable-auth.sh --enable "мой-пароль"
+
+# Выключить:
+./enable-auth.sh --disable
+
+# Проверить:
+./enable-auth.sh --status
+```
+
+Перезапустить сервер после изменения.
