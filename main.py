@@ -349,8 +349,9 @@ echo "Deployed to $REMOTE"
         ssh_target = node_data.get("ssh_target", "")
         if not ssh_target:
             continue
-        # Физические устройства — не деплоятся
-        if not node_data.get("_deployable", True):
+        # Физические устройства — не деплоятся (по типу узла)
+        node_type = node_data.get("_node_type", "host")
+        if node_type in ("printer", "phone", "storage"):
             continue
         node_dir = OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
@@ -674,7 +675,8 @@ async def deploy_dry_run():
             continue
 
         # Физические устройства (printer/phone/storage) — не деплоятся
-        if not node_data.get("_deployable", True):
+        node_type = node_data.get("_node_type", "host")
+        if node_type in ("printer", "phone", "storage"):
             results["would_skip"].append({"node": node_name, "reason": "physical device — no nebula agent"})
             continue
 
@@ -728,7 +730,8 @@ async def deploy_push():
             continue
 
         # Физические устройства (printer/phone/storage) — не деплоятся
-        if not node_data.get("_deployable", True):
+        node_type = node_data.get("_node_type", "host")
+        if node_type in ("printer", "phone", "storage"):
             results["skipped"].append(node_name + " (physical device)")
             continue
 
