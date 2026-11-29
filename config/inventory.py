@@ -14,6 +14,7 @@ def load_config() -> dict | None:
     if not CONFIG_PATH.exists():
         return None
     import yaml
+
     with open(CONFIG_PATH, encoding="utf-8") as f:
         return yaml.safe_load(f)
 

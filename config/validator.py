@@ -102,9 +102,7 @@ class NebulaConfig:
         if not self.net_name.strip():
             raise ValueError("net-name не может быть пустым")
         self.ca_pem = self.ca_pem.strip() if self.ca_pem else ""
-        self.in_pub = (
-            self.in_pub.strip() if isinstance(self.in_pub, str) else self.in_pub
-        )
+        self.in_pub = self.in_pub.strip() if isinstance(self.in_pub, str) else self.in_pub
         self.ca_key_path = self.ca_key_path.strip() if self.ca_key_path else ""
 
         # nebula_ip обязателен
@@ -172,6 +170,7 @@ class ConfigValidator:
             return None
         try:
             import yaml
+
             with open(CONFIG_PATH, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             if not isinstance(data, dict):

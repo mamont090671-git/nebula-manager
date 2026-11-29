@@ -39,7 +39,7 @@ class TestInventoryManager:
                     "groups": "home",
                     "nebula_ip": {"ipv4": "192.168.10.102/24"},
                     "port": "0",
-                }
+                },
             },
         }
 
@@ -97,6 +97,7 @@ class TestLoadConfig:
         from pathlib import Path
 
         import yaml
+
         example_path = Path(__file__).resolve().parent.parent / "config-nebula.example.yaml"
         with open(example_path) as f:
             data = yaml.safe_load(f)

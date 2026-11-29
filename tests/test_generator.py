@@ -45,7 +45,7 @@ class TestConfigGenerator:
                 "groups": "home",
                 "nebula_ip": {"ipv4": "192.168.10.102/24"},
                 "port": "0",
-            }
+            },
         }
 
     def test_load_template(self, generator):
@@ -110,9 +110,15 @@ class TestConfigGenerator:
     def test_render_lighthouse_config(self, generator, template, lighthouses):
         """Рендеринг конфига lighthouse."""
         result = generator.render_config(
-            template, "lh-1", lighthouses["lh-1"], "lighthouse",
-            lighthouses, ["192.168.10.101"], [],
-            network_dev="nebula1", network_subnet="192.168.10.0/24",
+            template,
+            "lh-1",
+            lighthouses["lh-1"],
+            "lighthouse",
+            lighthouses,
+            ["192.168.10.101"],
+            [],
+            network_dev="nebula1",
+            network_subnet="192.168.10.0/24",
         )
         assert "lh-1" in result
         assert "am_lighthouse: true" in result
@@ -122,9 +128,15 @@ class TestConfigGenerator:
     def test_render_host_config(self, generator, template, lighthouses, hosts):
         """Рендеринг конфига host."""
         result = generator.render_config(
-            template, "server-1", hosts["server-1"], "host",
-            lighthouses, ["192.168.10.101"], [],
-            network_dev="nebula1", network_subnet="192.168.10.0/24",
+            template,
+            "server-1",
+            hosts["server-1"],
+            "host",
+            lighthouses,
+            ["192.168.10.101"],
+            [],
+            network_dev="nebula1",
+            network_subnet="192.168.10.0/24",
         )
         assert "server-1" in result
         assert "am_lighthouse: false" in result
@@ -134,9 +146,15 @@ class TestConfigGenerator:
     def test_render_nat_host(self, generator, template, lighthouses, hosts):
         """Рендеринг конфига NAT-хоста (port 0)."""
         result = generator.render_config(
-            template, "nat-client", hosts["nat-client"], "host",
-            lighthouses, ["192.168.10.101"], [],
-            network_dev="nebula1", network_subnet="192.168.10.0/24",
+            template,
+            "nat-client",
+            hosts["nat-client"],
+            "host",
+            lighthouses,
+            ["192.168.10.101"],
+            [],
+            network_dev="nebula1",
+            network_subnet="192.168.10.0/24",
         )
         assert "use_relays: true" in result
         assert "static_host_map:" in result
@@ -145,9 +163,15 @@ class TestConfigGenerator:
         """Рендеринг с blocklist."""
         blocklist = ["sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"]
         result = generator.render_config(
-            template, "lh-1", lighthouses["lh-1"], "lighthouse",
-            lighthouses, ["192.168.10.101"], blocklist,
-            network_dev="nebula1", network_subnet="192.168.10.0/24",
+            template,
+            "lh-1",
+            lighthouses["lh-1"],
+            "lighthouse",
+            lighthouses,
+            ["192.168.10.101"],
+            blocklist,
+            network_dev="nebula1",
+            network_subnet="192.168.10.0/24",
         )
         assert "blocklist:" in result
         assert "abcdef" in result
@@ -212,9 +236,13 @@ class TestTemplatePlaceholders:
         """Все плейсхолдеры должны быть заменены."""
         gen = ConfigGenerator()
         result = gen.render_config(
-            template, "test-node",
+            template,
+            "test-node",
             {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242"},
-            "host", lighthouses, ["192.168.10.101"], [],
+            "host",
+            lighthouses,
+            ["192.168.10.101"],
+            [],
         )
         # Ни один плейсхолдер не должен остаться
         assert "{{HOST_NAME}}" not in result

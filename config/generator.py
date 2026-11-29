@@ -175,11 +175,7 @@ class ConfigGenerator:
             port_val = str(node_data.get("port", "4242"))
             use_relays_val = "true" if port_val == "0" else "false"
 
-        relays_val = (
-            self.build_relays_servers(relay_servers)
-            if not is_relay
-            else "    # Нет relay-серверов"
-        )
+        relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
         listen_host = "[::]"
         listen_port = str(node_data.get("port", "4242"))
 

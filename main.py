@@ -126,6 +126,7 @@ async def generate_configs():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             import ipaddress
+
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
             break
 
@@ -135,9 +136,15 @@ async def generate_configs():
     for lh_name, lh_data in lighthouses.items():
         try:
             rendered = gen.render_config(
-                template, lh_name, lh_data, "lighthouse",
-                lighthouses, relay_servers, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                lh_name,
+                lh_data,
+                "lighthouse",
+                lighthouses,
+                relay_servers,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -150,9 +157,15 @@ async def generate_configs():
     for host_name, host_data in hosts.items():
         try:
             rendered = gen.render_config(
-                template, host_name, host_data, "host",
-                lighthouses, relay_servers, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                host_name,
+                host_data,
+                "host",
+                lighthouses,
+                relay_servers,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -201,9 +214,16 @@ async def generate_ca():
     ca_dir.mkdir(parents=True, exist_ok=True)
 
     cmd = [
-        nebula_cert, "ca", "-name", network_name, "-version", "2",
-        "-out-key", str(ca_dir / "ca.key"),
-        "-out-crt", str(ca_dir / "ca.crt"),
+        nebula_cert,
+        "ca",
+        "-name",
+        network_name,
+        "-version",
+        "2",
+        "-out-key",
+        str(ca_dir / "ca.key"),
+        "-out-crt",
+        str(ca_dir / "ca.crt"),
     ]
 
     try:
@@ -275,14 +295,22 @@ async def generate_host_certs():
         node_dir.mkdir(parents=True, exist_ok=True)
 
         cmd = [
-            nebula_cert, "sign",
-            "-name", cert_name,
-            "-ip", ip_string,
-            "-groups", groups,
-            "-ca-crt", str(ca_crt),
-            "-ca-key", str(ca_key),
-            "-out-crt", str(node_dir / f"{cert_name}.crt"),
-            "-out-key", str(node_dir / f"{cert_name}.key"),
+            nebula_cert,
+            "sign",
+            "-name",
+            cert_name,
+            "-ip",
+            ip_string,
+            "-groups",
+            groups,
+            "-ca-crt",
+            str(ca_crt),
+            "-ca-key",
+            str(ca_key),
+            "-out-crt",
+            str(node_dir / f"{cert_name}.crt"),
+            "-out-key",
+            str(node_dir / f"{cert_name}.key"),
         ]
 
         try:
@@ -325,11 +353,11 @@ async def certs_status():
     # Check CA cert
     try:
         result = subprocess.run(
-            [nebula_cert, "print", "-path", str(ca_crt)],
-            capture_output=True, text=True, timeout=10
+            [nebula_cert, "print", "-path", str(ca_crt)], capture_output=True, text=True, timeout=10
         )
         if result.returncode == 0:
             import json
+
             data = json.loads(result.stdout)
             not_after = data.get("details", {}).get("notAfter", "")
             results["ca"] = {"notAfter": not_after}
@@ -343,8 +371,7 @@ async def certs_status():
         for crt_file in node_dir.glob("*.crt"):
             try:
                 result = subprocess.run(
-                    [nebula_cert, "print", "-path", str(crt_file)],
-                    capture_output=True, text=True, timeout=10
+                    [nebula_cert, "print", "-path", str(crt_file)], capture_output=True, text=True, timeout=10
                 )
                 if result.returncode == 0:
                     data = json.loads(result.stdout)
@@ -358,14 +385,16 @@ async def certs_status():
                         days_left = (expiry - now).days
                     else:
                         days_left = -1
-                    results["hosts"].append({
-                        "name": crt_file.stem,
-                        "node": node_dir.name,
-                        "notAfter": not_after,
-                        "daysLeft": days_left,
-                        "expired": days_left < 0,
-                        "expiring_soon": 0 <= days_left <= 30,
-                    })
+                    results["hosts"].append(
+                        {
+                            "name": crt_file.stem,
+                            "node": node_dir.name,
+                            "notAfter": not_after,
+                            "daysLeft": days_left,
+                            "expired": days_left < 0,
+                            "expiring_soon": 0 <= days_left <= 30,
+                        }
+                    )
             except Exception:
                 results["hosts"].append({"name": crt_file.stem, "node": node_dir.name, "error": "read failed"})
 
@@ -450,12 +479,14 @@ async def deploy_dry_run():
             continue
 
         files = [f.name for f in node_dir.iterdir() if f.is_file()]
-        results["would_deploy"].append({
-            "node": node_name,
-            "host": remote_host,
-            "files": files,
-            "remote_path": remote_base,
-        })
+        results["would_deploy"].append(
+            {
+                "node": node_name,
+                "host": remote_host,
+                "files": files,
+                "remote_path": remote_base,
+            }
+        )
 
     return results
 
@@ -497,16 +528,25 @@ async def deploy_push():
         try:
             # 1. Check nebula binary
             subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
-                 f"test -f {remote_base}/nebula && test -f {remote_base}/nebula-cert"],
-                capture_output=True, text=True, timeout=10
+                [
+                    "ssh",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    remote_host,
+                    f"test -f {remote_base}/nebula && test -f {remote_base}/nebula-cert",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
 
             # 2. SCP files
             files = [f for f in node_dir.iterdir() if f.is_file()]
             scp_result = subprocess.run(
                 ["scp"] + [str(f) for f in files] + [f"{ssh_target}:{remote_base}/"],
-                capture_output=True, text=True, timeout=120
+                capture_output=True,
+                text=True,
+                timeout=120,
             )
             if scp_result.returncode != 0:
                 results["failed"].append({"node": node_name, "error": f"scp failed: {scp_result.stderr[:200]}"})
@@ -514,31 +554,55 @@ async def deploy_push():
 
             # 3. Backup config
             subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
-                 f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true"],
-                capture_output=True, text=True, timeout=10
+                [
+                    "ssh",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    remote_host,
+                    f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
 
             # 4. Test config
             test_result = subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
-                 f"{remote_base}/nebula -test -config {remote_base}/config.yaml"],
-                capture_output=True, text=True, timeout=30
+                [
+                    "ssh",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    remote_host,
+                    f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
             )
             if test_result.returncode != 0:
                 # Rollback
                 subprocess.run(
-                    ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
-                     f"test -f {remote_base}/config.yaml.bak && "
-                     f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml"],
-                    capture_output=True, text=True, timeout=10
+                    [
+                        "ssh",
+                        "-o",
+                        "StrictHostKeyChecking=no",
+                        remote_host,
+                        f"test -f {remote_base}/config.yaml.bak && "
+                        f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
                 results["failed"].append({"node": node_name, "error": "config test failed, rolled back"})
                 continue
 
             # 5. Deploy systemd service
-            service_template = (TEMPLATE_PATH / "nebula.service" if (TEMPLATE_PATH / "nebula.service").exists()
-                               else PROJECT_DIR / "templates" / "nebula.service")
+            service_template = (
+                TEMPLATE_PATH / "nebula.service"
+                if (TEMPLATE_PATH / "nebula.service").exists()
+                else PROJECT_DIR / "templates" / "nebula.service"
+            )
             with open(service_template) as f:
                 service_content = f.read().replace("{{NEBULA_PATH}}", remote_base)
 
@@ -551,14 +615,23 @@ async def deploy_push():
                     f"systemctl daemon-reload\n"
                     f"systemctl enable nebula\n"
                 ),
-                capture_output=True, text=True, timeout=30
+                capture_output=True,
+                text=True,
+                timeout=30,
             )
 
             # 6. Restart nebula
             restart = subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
-                 "systemctl restart nebula && systemctl status nebula --no-pager | head -5"],
-                capture_output=True, text=True, timeout=30
+                [
+                    "ssh",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    remote_host,
+                    "systemctl restart nebula && systemctl status nebula --no-pager | head -5",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
             )
             if restart.returncode == 0:
                 results["deployed"].append({"node": node_name, "output": restart.stdout.strip().split("\n")[-3:]})
@@ -686,46 +759,52 @@ async def export_map():
 
     # Map lighthouses to nodes
     for name, data in config.get("lighthouse", {}).items():
-        nodes.append({
-            "id": name,
-            "label": name,
-            "type": "lighthouse",
-            "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-            "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
-            "port_nebula": data.get("port", "4242"),
-            "ip_public": data.get("public_ip", ""),
-            "groups": data.get("groups", "").split(",") if data.get("groups") else [],
-            "is_lh": True,
-            "is_relay": data.get("am_relay", False),
-            "ssh_target": data.get("ssh_target", ""),
-        })
+        nodes.append(
+            {
+                "id": name,
+                "label": name,
+                "type": "lighthouse",
+                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+                "port_nebula": data.get("port", "4242"),
+                "ip_public": data.get("public_ip", ""),
+                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                "is_lh": True,
+                "is_relay": data.get("am_relay", False),
+                "ssh_target": data.get("ssh_target", ""),
+            }
+        )
 
     # Map hosts to nodes
     for name, data in config.get("hosts", {}).items():
-        nodes.append({
-            "id": name,
-            "label": name,
-            "type": "host",
-            "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-            "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
-            "port_nebula": data.get("port", "4242"),
-            "ip_public": data.get("public_ip", ""),
-            "groups": data.get("groups", "").split(",") if data.get("groups") else [],
-            "is_lh": False,
-            "ssh_target": data.get("ssh_target", ""),
-        })
+        nodes.append(
+            {
+                "id": name,
+                "label": name,
+                "type": "host",
+                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+                "port_nebula": data.get("port", "4242"),
+                "ip_public": data.get("public_ip", ""),
+                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                "is_lh": False,
+                "ssh_target": data.get("ssh_target", ""),
+            }
+        )
 
     # Generate links (connect all to lighthouses)
     lh_names = list(config.get("lighthouse", {}).keys())
     for name, _data in config.get("hosts", {}).items():
         for lh in lh_names:
-            links.append({
-                "source": lh,
-                "target": name,
-                "type": "physical",
-                "label": "",
-                "details": "",
-            })
+            links.append(
+                {
+                    "source": lh,
+                    "target": name,
+                    "type": "physical",
+                    "label": "",
+                    "details": "",
+                }
+            )
 
     return {"nodes": nodes, "links": links}
 
@@ -776,4 +855,5 @@ if PUBLIC_DIR.exists():
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="127.0.0.1", port=3000)

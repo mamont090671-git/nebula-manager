@@ -107,11 +107,13 @@ class TestDeployerDeployConfigs:
 
     def test_dry_run(self, deployer, config):
         """Dry-run должен показать что будет сделано."""
-        with patch.object(Deployer, "deploy_binaries") as mock_bin, \
-             patch.object(Deployer, "deploy_service") as mock_svc, \
-             patch("config.deployer.PROJECT_DIR"), \
-             patch("pathlib.Path.exists", return_value=True), \
-             patch("pathlib.Path.iterdir", return_value=[]):
+        with (
+            patch.object(Deployer, "deploy_binaries") as mock_bin,
+            patch.object(Deployer, "deploy_service") as mock_svc,
+            patch("config.deployer.PROJECT_DIR"),
+            patch("pathlib.Path.exists", return_value=True),
+            patch("pathlib.Path.iterdir", return_value=[]),
+        ):
             mock_bin.return_value = (True, "v1.8.0")
             mock_svc.return_value = (True, "ok")
 
@@ -131,9 +133,7 @@ class TestDeployerDeployConfigs:
             },
         }
         with patch.object(Deployer, "deploy_binaries"):
-            result = deployer.deploy_configs(
-                config_no_ssh, {}, config_no_ssh["hosts"], dry_run=True
-            )
+            result = deployer.deploy_configs(config_no_ssh, {}, config_no_ssh["hosts"], dry_run=True)
             assert len(result["skipped"]) == 1
 
     def test_invalid_ssh_target(self, deployer, config):
@@ -149,9 +149,7 @@ class TestDeployerDeployConfigs:
             },
         }
         with patch.object(Deployer, "deploy_binaries"):
-            result = deployer.deploy_configs(
-                config_bad, {}, config_bad["hosts"], dry_run=True
-            )
+            result = deployer.deploy_configs(config_bad, {}, config_bad["hosts"], dry_run=True)
             assert len(result["failed"]) == 1
 
 

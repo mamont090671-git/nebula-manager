@@ -171,11 +171,13 @@ class TestNebulaConfigValidation:
         with pytest.raises(ValueError, match="ssh_target"):
             NebulaConfig(
                 net_name="test",
-                hosts={"host-1": {
-                    "groups": "home",
-                    "nebula_ip": {"ipv4": "192.168.10.100/24"},
-                    "ssh_target": "invalid-format",
-                }},
+                hosts={
+                    "host-1": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                        "ssh_target": "invalid-format",
+                    }
+                },
             )
 
     def test_invalid_blocklist(self):
@@ -197,40 +199,46 @@ class TestValidateConfigSafe:
     """Тесты безопасной валидации (не бросает исключение)."""
 
     def test_valid_config_returns_true(self):
-        config = ConfigValidator.validate({
-            "net-name": "test",
-            "lighthouse": {
-                "lh-1": {
-                    "groups": "home",
-                    "nebula_ip": {"ipv4": "192.168.10.101/24"},
-                    "port": "4242",
-                    "public_ip": "203.0.113.1",
-                    "am_relay": True,
-                }
-            },
-            "hosts": {
-                "server-1": {
-                    "groups": "home,ssh",
-                    "nebula_ip": {"ipv4": "192.168.10.100/24"},
-                    "port": "4242",
-                    "public_ip": "203.0.113.2",
-                }
-            },
-        })
+        config = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {
+                    "lh-1": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                        "port": "4242",
+                        "public_ip": "203.0.113.1",
+                        "am_relay": True,
+                    }
+                },
+                "hosts": {
+                    "server-1": {
+                        "groups": "home,ssh",
+                        "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                        "port": "4242",
+                        "public_ip": "203.0.113.2",
+                    }
+                },
+            }
+        )
         assert config == (True, "")
 
     def test_invalid_config_returns_false(self):
-        is_valid, error = ConfigValidator.validate({
-            "net-name": "",
-            "hosts": {},
-        })
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "",
+                "hosts": {},
+            }
+        )
         assert is_valid is False
         assert "net-name" in error
 
     def test_missing_net_name(self):
-        config = ConfigValidator.validate({
-            "hosts": {},
-        })
+        config = ConfigValidator.validate(
+            {
+                "hosts": {},
+            }
+        )
         assert config[0] is False
         assert "net-name" in config[1]
 
@@ -243,6 +251,7 @@ class TestRealConfigValidation:
         from pathlib import Path
 
         import yaml
+
         example_path = Path(__file__).resolve().parent.parent / "config-nebula.example.yaml"
         with open(example_path) as f:
             data = yaml.safe_load(f)
@@ -251,17 +260,19 @@ class TestRealConfigValidation:
 
     def test_nat_hosts_need_relay(self):
         """NAT-хосты (port 0) должны иметь relay_servers."""
-        is_valid, _ = ConfigValidator.validate({
-            "net-name": "test",
-            "relay_servers": ["192.168.10.101"],
-            "hosts": {
-                "nat-client": {
-                    "groups": "home",
-                    "nebula_ip": {"ipv4": "192.168.10.102/24"},
-                    "port": "0",
-                }
-            },
-        })
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "relay_servers": ["192.168.10.101"],
+                "hosts": {
+                    "nat-client": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                        "port": "0",
+                    }
+                },
+            }
+        )
         assert is_valid is True  # relay_servers указан, всё ОК
 
 
@@ -282,10 +293,12 @@ class TestCheckCertsParsing:
             "sha256:GGGG1234567890abcdef1234567890abcdef1234567890abcdef1234567890",
         ]
         for fp in invalid_fps:
-            is_valid, _ = ConfigValidator.validate({
-                "net-name": "test",
-                "blocklist": [fp],
-            })
+            is_valid, _ = ConfigValidator.validate(
+                {
+                    "net-name": "test",
+                    "blocklist": [fp],
+                }
+            )
             assert is_valid is False, f"Should reject: {fp}"
 
 

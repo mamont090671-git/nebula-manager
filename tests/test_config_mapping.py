@@ -12,6 +12,7 @@ class TestDataMapping:
     def test_node_to_lighthouse(self):
         """node с is_lh → lighthouse в config."""
         from config.validator import ConfigValidator
+
         ConfigValidator()
 
         # Имитация import_map логики
@@ -120,16 +121,18 @@ class TestDataMapping:
 
         nodes = []
         for name, data in config.get("hosts", {}).items():
-            nodes.append({
-                "id": name,
-                "label": name,
-                "type": "host",
-                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-                "port_nebula": data.get("port", "4242"),
-                "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
-                "is_lh": False,
-            })
+            nodes.append(
+                {
+                    "id": name,
+                    "label": name,
+                    "type": "host",
+                    "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                    "port_nebula": data.get("port", "4242"),
+                    "ip_public": data.get("public_ip", ""),
+                    "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                    "is_lh": False,
+                }
+            )
 
         assert len(nodes) == 1
         assert nodes[0]["label"] == "server-1"
@@ -151,17 +154,19 @@ class TestDataMapping:
 
         nodes = []
         for name, data in config.get("lighthouse", {}).items():
-            nodes.append({
-                "id": name,
-                "label": name,
-                "type": "lighthouse",
-                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-                "port_nebula": data.get("port", "4242"),
-                "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
-                "is_lh": True,
-                "is_relay": data.get("am_relay", False),
-            })
+            nodes.append(
+                {
+                    "id": name,
+                    "label": name,
+                    "type": "lighthouse",
+                    "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                    "port_nebula": data.get("port", "4242"),
+                    "ip_public": data.get("public_ip", ""),
+                    "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                    "is_lh": True,
+                    "is_relay": data.get("am_relay", False),
+                }
+            )
 
         assert len(nodes) == 1
         assert nodes[0]["label"] == "lh-1"
