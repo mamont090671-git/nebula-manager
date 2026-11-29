@@ -92,20 +92,20 @@ hosts:
     public_ip: 203.0.113.20
     ssh_target: admin@203.0.113.20:/etc/nebula
     use_relays: true
-  Web-Server:
-    _map_id: server-web
-    _map_x: 760
-    _map_y: -80
-    _node_type: server
+  Firewall:
+    _map_id: fw-main
+    _map_x: -30
+    _map_y: 670
+    _node_type: firewall
     groups:
     - home
-    - web
+    - admin
     nebula_ip:
-      ipv4: 10.0.0.10
-      ipv6: fd00::10
+      ipv4: 10.0.0.2
+      ipv6: fd00::2
     port: '4242'
-    public_ip: 203.0.113.10
-    ssh_target: admin@203.0.113.10:/etc/nebula
+    public_ip: 203.0.113.2
+    ssh_target: admin@203.0.113.2:/etc/nebula
     use_relays: true
   Laptop:
     _map_id: client-1
@@ -134,6 +134,21 @@ hosts:
     public_ip: 203.0.113.200
     ssh_target: admin@203.0.113.200:/etc/nebula
     use_relays: false
+  Web-Server:
+    _map_id: server-web
+    _map_x: 760
+    _map_y: -80
+    _node_type: server
+    groups:
+    - home
+    - web
+    nebula_ip:
+      ipv4: 10.0.0.10
+      ipv6: fd00::10
+    port: '4242'
+    public_ip: 203.0.113.10
+    ssh_target: admin@203.0.113.10:/etc/nebula
+    use_relays: true
   Workstation:
     _map_id: client-2
     _map_x: 1570
@@ -147,27 +162,12 @@ hosts:
     port: '0'
     ssh_target: admin@192.168.1.51:/etc/nebula
     use_relays: true
-  Firewall:
-    _map_id: fw-main
-    _map_x: -30
-    _map_y: 670
-    _node_type: firewall
-    groups:
-    - home
-    - admin
-    nebula_ip:
-      ipv4: 10.0.0.2
-      ipv6: fd00::2
-    port: '4242'
-    public_ip: 203.0.113.2
-    ssh_target: admin@203.0.113.2:/etc/nebula
-    use_relays: true
 in_pub: ''
 lighthouse:
   LH-Msk:
     _map_id: lh-1
-    _map_x: -80
-    _map_y: -120
+    _map_x: 10
+    _map_y: 30
     _node_type: lighthouse
     am_lighthouse: true
     am_relay: true

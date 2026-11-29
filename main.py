@@ -203,12 +203,17 @@ async def generate_configs():
             if isinstance(groups, list):
                 groups = ",".join(groups)
             cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
-            # Файлы сертификатов — ТОЛЬКО node_name (ASCII-safe, без пробелов и кириллицы)
-            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\/:*?"<>|')
+            # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
+            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in '\\/:*"<>|')
             if not safe_cert_name:
                 safe_cert_name = "node"
             node_dir = OUTPUT_DIR / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
+            # Удалить старые сертификаты — nebula-cert не перезаписывает
+            for ext in (".crt", ".key"):
+                old = node_dir / f"{safe_cert_name}{ext}"
+                if old.exists():
+                    old.unlink()
             cmd = [
                 nebula_cert,
                 "sign",
