@@ -11,7 +11,16 @@ from pathlib import Path
 # API Authentication
 # ─────────────────────────────────────────────
 
-API_TOKEN: str | None = os.environ.get("NEBULA_MANAGER_API_TOKEN", "")
+API_TOKEN: str | None = None
+
+# Load from .env if exists
+def _load_token(env_dir: Path) -> str | None:
+    _env_path = env_dir / ".env"
+    if _env_path.exists():
+        for line in _env_path.read_text().splitlines():
+            if line.startswith("NEBULA_MANAGER_API_TOKEN="):
+                return line.split("=", 1)[1]
+    return None
 
 
 def require_auth(headers: dict) -> bool:
