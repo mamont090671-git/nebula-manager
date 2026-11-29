@@ -979,3 +979,52 @@ async function shutdownApp() {
     document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
   }
 }
+
+// ─────────────────────────────────────────────
+//  NETWORK SETTINGS
+// ─────────────────────────────────────────────
+let currentNetSettings = null;
+
+async function openNetSettings() {
+  try {
+    const res = await fetch('/api/config');
+    currentNetSettings = await res.json();
+    document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
+    document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
+    document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
+    document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
+    document.getElementById('net-settings-modal').classList.add('open');
+  } catch (e) {
+    showStatus('Ошибка загрузки настроек: ' + e.message, false);
+  }
+}
+
+function closeNetSettings() {
+  document.getElementById('net-settings-modal').classList.remove('open');
+  currentNetSettings = null;
+}
+
+async function saveNetSettings() {
+  if (!currentNetSettings) return;
+  currentNetSettings['net-name'] = document.getElementById('ns-net-name').value.trim();
+  currentNetSettings['dev'] = document.getElementById('ns-dev').value.trim();
+  currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
+  currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
+
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(currentNetSettings),
+    });
+    if (res.ok) {
+      showStatus('Настройки сохранены ✓', true);
+      closeNetSettings();
+    } else {
+      const err = await res.json();
+      showStatus('Ошибка: ' + err.detail, false);
+    }
+  } catch (e) {
+    showStatus('Ошибка: ' + e.message, false);
+  }
+}
