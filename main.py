@@ -4,8 +4,8 @@ nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
 """
 
-import os
 import json
+import os
 import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -121,7 +121,12 @@ async def generate_configs():
 
     # ── Step 1: Ensure nebula-cert is available (download if missing) ──
     def find_nebula_cert():
-        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+        candidates = [
+            FOR_ALL_DIR / "nebula-cert",
+            Path("/usr/local/bin/nebula-cert"),
+            Path("/usr/bin/nebula-cert"),
+        ]
+        for candidate in candidates:
             if candidate.exists():
                 return str(candidate)
         result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
@@ -132,10 +137,10 @@ async def generate_configs():
     nebula_cert = find_nebula_cert()
     if not nebula_cert:
         # Download nebula-cert from GitHub
-        import urllib.request
+        import io
         import ssl
         import tarfile
-        import io
+        import urllib.request
 
         os.makedirs(FOR_ALL_DIR, exist_ok=True)
         platform = "linux-amd64"
@@ -158,7 +163,11 @@ async def generate_configs():
         ca_dir = OUTPUT_DIR / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
-        cmd = [nebula_cert, "ca", "-name", network_name, "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
+        cmd = [
+            nebula_cert, "ca", "-name", network_name,
+            "-out-key", str(ca_dir / "ca.key"),
+            "-out-crt", str(ca_dir / "ca.crt"),
+        ]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             if result.returncode != 0:
@@ -225,7 +234,11 @@ async def generate_configs():
 
     for lh_name, lh_data in lighthouses.items():
         try:
-            rendered = gen.render_config(template, lh_name, lh_data, "lighthouse", lighthouses, relay_servers, blocklist, network_dev=network_dev, network_subnet=network_subnet)
+            rendered = gen.render_config(
+                template, lh_name, lh_data, "lighthouse",
+                lighthouses, relay_servers, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
+            )
             node_dir = OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
@@ -235,7 +248,11 @@ async def generate_configs():
 
     for host_name, host_data in hosts.items():
         try:
-            rendered = gen.render_config(template, host_name, host_data, "host", lighthouses, relay_servers, blocklist, network_dev=network_dev, network_subnet=network_subnet)
+            rendered = gen.render_config(
+                template, host_name, host_data, "host",
+                lighthouses, relay_servers, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
+            )
             node_dir = OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
@@ -252,8 +269,13 @@ REMOTE="{{SSH_TARGET}}"
 REMOTE_DIR="{{REMOTE_DIR}}"
 
 # Install nebula binary if missing
-ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula || (curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-amd64.tgz && tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ && chmod +x ${REMOTE_DIR}/nebula && rm /tmp/nebula.tgz)"
-ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula-cert || cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
+ssh -o StrictHostKeyChecking=no "$REMOTE" \
+    'test -f ${REMOTE_DIR}/nebula || (' \
+    'curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-amd64.tgz ' \
+    '&& tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ ' \
+    '&& chmod +x ${REMOTE_DIR}/nebula && rm /tmp/nebula.tgz)'
+ssh -o StrictHostKeyChecking=no "$REMOTE" \
+    "test -f ${REMOTE_DIR}/nebula-cert || cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
 
 # SCP files
 scp -o StrictHostKeyChecking=no config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
@@ -274,7 +296,8 @@ RestartSec=5
 WantedBy=multi-user.target
 SVCEOF"
 
-ssh -o StrictHostKeyChecking=no "$REMOTE" "systemctl daemon-reload && systemctl enable nebula && systemctl restart nebula"
+ssh -o StrictHostKeyChecking=no "$REMOTE" \
+    "systemctl daemon-reload && systemctl enable nebula && systemctl restart nebula"
 
 echo "Deployed to $REMOTE"
 '''
@@ -294,8 +317,8 @@ echo "Deployed to $REMOTE"
         cert_name = node_data.get("name", node_name)
 
         # Find node cert
-        node_crt = node_dir / f"{cert_name}.crt"
-        node_key = node_dir / f"{cert_name}.key"
+        node_dir / f"{cert_name}.crt"
+        node_dir / f"{cert_name}.key"
 
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target)
@@ -926,7 +949,9 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "") if isinstance(data.get("groups"), list) else (data.get("groups", "").split(",") if data.get("groups") else []),
+                "groups": (data.get("groups", "")
+                           if isinstance(data.get("groups"), list)
+                           else (data.get("groups", "").split(",") if data.get("groups") else [])),
                 "is_lh": True,
                 "is_relay": data.get("am_relay", False),
                 "ssh_target": data.get("ssh_target", ""),
@@ -946,7 +971,9 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "") if isinstance(data.get("groups"), list) else (data.get("groups", "").split(",") if data.get("groups") else []),
+                "groups": (data.get("groups", "")
+                           if isinstance(data.get("groups"), list)
+                           else (data.get("groups", "").split(",") if data.get("groups") else [])),
                 "is_lh": False,
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),

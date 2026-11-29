@@ -2,11 +2,11 @@
 Integration tests for certificates and deploy APIs with mocks.
 """
 
+import os
 import pathlib
 import subprocess
 import sys
-import os
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -105,7 +105,7 @@ class TestCertsGenerateCA:
                 return r
             return mock_result
 
-        with patch("subprocess.run", side_effect=side_effect) as mock_run, patch("main.OUTPUT_DIR", ca_dir):
+        with patch("subprocess.run", side_effect=side_effect), patch("main.OUTPUT_DIR", ca_dir):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code == 500
             assert "CA generation failed" in resp.json()["detail"]
@@ -150,7 +150,7 @@ class TestCertsGenerateHostCerts:
         ca_crt.write_text("FAKE CA CERT")
 
         with (
-            patch("subprocess.run", return_value=mock_result) as mock_run,
+            patch("subprocess.run", return_value=mock_result),
             patch("main.OUTPUT_DIR", tmp_path / "output"),
         ):
             resp = client.post("/api/certs/generate-host-certs")
@@ -234,7 +234,7 @@ class TestDeployPush:
         service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "nebula.service"
 
         with (
-            patch("subprocess.run", side_effect=side_effect) as mock_run,
+            patch("subprocess.run", side_effect=side_effect),
             patch("main.OUTPUT_DIR", output_dir),
             patch("main.TEMPLATE_PATH", service_template),
         ):
