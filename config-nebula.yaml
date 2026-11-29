@@ -109,8 +109,8 @@ in_pub: ''
 lighthouse:
   LH-Msk:
     _map_id: lh-1
-    _map_x: -70
-    _map_y: 70
+    _map_x: 70
+    _map_y: 40
     _node_type: lighthouse
     am_lighthouse: true
     am_relay: true

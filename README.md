@@ -62,9 +62,14 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Чтобы включить — на сервере:
 ```bash
+# Через скрипт (автоматически перезапустит сервер):
+./enable-auth.sh --enable "moya-sekretnaya-fraza"
+
+# Или вручную (токен пишется в .env):
 export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 ```
-Перезапустить сервер.
+
+Проверить статус: `./enable-auth.sh --status`
 
 После этого в браузере появится 🔑 при входе — ввести тот же токен.
 
@@ -125,7 +130,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | GET | `/api/certs/status` | Статус сертификатов |
-| POST | `/api/certs/renew-expiring` | Реновация истекающих |
+| GET | `/api/certs/renew-expiring` | Реновация истекающих |
 | GET | `/api/certs/download-ca` | Скачать CA |
 | POST | `/api/deploy/dry-run` | Dry-run деплой |
 | POST | `/api/deploy/push` | Деплой |
@@ -136,6 +141,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/config/export` | Скачать config-nebula.yaml |
 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
+| POST | `/api/shutdown` | Остановить сервер |
 
 ## Структура проекта
 
@@ -161,6 +167,8 @@ nebula-manager/
 │   ├── test_generator.py      # Тесты генерации
 │   ├── test_deployer.py       # Тесты деплоя
 │   ├── test_inventory.py      # Тесты inventory
+│   ├── test_api.py            # Тесты API
+│   ├── test_api_integration.py # Интеграционные тесты
 │   └── test_config_mapping.py # Тесты маппинга
 ├── config-nebula.example.yaml # Пример master config
 ├── requirements.txt
@@ -180,17 +188,3 @@ pytest tests/ -v
 
 MIT License — см. [LICENSE](LICENSE).
 
-## Включение API токена
-
-```bash
-# Включить:
-./enable-auth.sh --enable "мой-пароль"
-
-# Выключить:
-./enable-auth.sh --disable
-
-# Проверить:
-./enable-auth.sh --status
-```
-
-Перезапустить сервер после изменения.
