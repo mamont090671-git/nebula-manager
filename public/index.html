@@ -492,21 +492,13 @@
     </style>
   </head>
   <body>
-    <!-- Toolbar -->
     <div id="toolbar">
       <div id="toolbar-row">
         <button class="primary" onclick="openAddNode()">＋ Узел</button>
         <button onclick="startLinkMode()">🔗 Связь</button>
         <div class="sep"></div>
-        <button onclick="zoomIn()">＋</button>
-        <button onclick="zoomOut()">－</button>
-        <button onclick="resetView()">⟲</button>
-        <div class="sep"></div>
-        <button onclick="exportMap()">📥 Экспорт</button>
         <button onclick="openNetSettings()">⚙️ Настройки</button>
         <button onclick="exportNebulaConfig()">🌐 Nebula</button>
-        <button onclick="document.getElementById('import-input').click()">📤 Импорт</button>
-        <input type="file" id="import-input" accept=".json" style="display:none" onchange="importMap(event)" />
         <div class="sep"></div>
         <button onclick="shutdownApp()" style="background:var(--red);border-color:var(--red)">🔴 Выход</button>
         <span class="status" id="status-text"></span>
