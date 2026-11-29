@@ -114,6 +114,10 @@ async def generate_configs():
     if config is None:
         raise HTTPException(status_code=400, detail="Invalid config")
 
+    # Node lists (used throughout)
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+
     # ── Step 1: Generate CA if missing ──
     ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
     if not ca_crt.exists():
@@ -151,8 +155,6 @@ async def generate_configs():
                 nebula_cert = result.stdout.strip()
 
         if nebula_cert:
-            lighthouses = config.get("lighthouse", {})
-            hosts = config.get("hosts", {})
             all_nodes = {**lighthouses, **hosts}
             ca_key = OUTPUT_DIR / "ca" / "ca.key"
             env = {}
