@@ -349,6 +349,9 @@ echo "Deployed to $REMOTE"
         ssh_target = node_data.get("ssh_target", "")
         if not ssh_target:
             continue
+        # Физические устройства — не деплоятся
+        if not node_data.get("_deployable", True):
+            continue
         node_dir = OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
 
@@ -670,6 +673,11 @@ async def deploy_dry_run():
             results["would_skip"].append({"node": node_name, "reason": "no ssh_target"})
             continue
 
+        # Физические устройства (printer/phone/storage) — не деплоятся
+        if not node_data.get("_deployable", True):
+            results["would_skip"].append({"node": node_name, "reason": "physical device — no nebula agent"})
+            continue
+
         # Parse user@host:/path
         parts = ssh_target.split(":", 1)
         if len(parts) != 2:
@@ -717,6 +725,11 @@ async def deploy_push():
         ssh_target = node_data.get("ssh_target", "")
         if not ssh_target:
             results["skipped"].append(node_name)
+            continue
+
+        # Физические устройства (printer/phone/storage) — не деплоятся
+        if not node_data.get("_deployable", True):
+            results["skipped"].append(node_name + " (physical device)")
             continue
 
         parts = ssh_target.split(":", 1)
@@ -950,6 +963,8 @@ async def import_map(data: dict):
             entry["am_relay"] = node.get("is_relay", False)
             new_lighthouse[name] = entry
         else:
+            # printer/phone/storage — физические устройства, не деплоятся
+            entry["_deployable"] = node.get("type") not in ("printer", "phone", "storage")
             new_hosts[name] = entry
 
         # use_relays для всех типов узлов
@@ -1040,6 +1055,7 @@ async def export_map():
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
+                "deployable": data.get("_deployable", True),
             }
         )
 

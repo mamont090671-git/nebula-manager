@@ -136,8 +136,8 @@ hosts:
     use_relays: false
   Web-Server:
     _map_id: server-web
-    _map_x: 760
-    _map_y: -80
+    _map_x: 840
+    _map_y: -110
     _node_type: server
     groups:
     - home
@@ -166,8 +166,8 @@ in_pub: ''
 lighthouse:
   LH-Msk:
     _map_id: lh-1
-    _map_x: 10
-    _map_y: 30
+    _map_x: -70
+    _map_y: 70
     _node_type: lighthouse
     am_lighthouse: true
     am_relay: true
