@@ -939,7 +939,7 @@ async def import_map(data: dict):
     new_hosts = {}
 
     def _has_cyrillic(text):
-        return any("\u0400" <= c <= "\u04FF" for c in text)
+        return any("\u0400" <= c <= "\u04ff" for c in text)
 
     for node in nodes:
         name = node.get("label", node.get("name", ""))
