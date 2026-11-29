@@ -80,8 +80,8 @@ hosts:
   DB-Server:
     _deployable: true
     _map_id: server-db
-    _map_x: 810
-    _map_y: 320
+    _map_x: 750
+    _map_y: 200
     _node_type: server
     groups:
     - home
@@ -126,8 +126,8 @@ hosts:
   Printer:
     _deployable: false
     _map_id: printer
-    _map_x: 790
-    _map_y: 700
+    _map_x: 810
+    _map_y: 590
     _node_type: printer
     groups:
     - home
@@ -157,8 +157,8 @@ hosts:
   Workstation:
     _deployable: true
     _map_id: client-2
-    _map_x: 1570
-    _map_y: 580
+    _map_x: 1510
+    _map_y: 560
     _node_type: pc
     groups:
     - home

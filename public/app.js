@@ -201,8 +201,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
-        <button class="edit" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Редактировать">✏</button>
-        <button class="del" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Удалить">✕</button>
+        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Редактировать">✏</button>
+        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Удалить">✕</button>
       </div>
       <div class="conn-dot top" data-side="top" data-node="${n.id}"></div>
       <div class="conn-dot bottom" data-side="bottom" data-node="${n.id}"></div>
