@@ -786,7 +786,7 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                "groups": data.get("groups", "") if isinstance(data.get("groups"), list) else (data.get("groups", "").split(",") if data.get("groups") else []),
                 "is_lh": True,
                 "is_relay": data.get("am_relay", False),
                 "ssh_target": data.get("ssh_target", ""),
@@ -804,7 +804,7 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+                "groups": data.get("groups", "") if isinstance(data.get("groups"), list) else (data.get("groups", "").split(",") if data.get("groups") else []),
                 "is_lh": False,
                 "ssh_target": data.get("ssh_target", ""),
             }
