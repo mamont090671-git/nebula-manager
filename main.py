@@ -12,9 +12,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+# ── Security ──
+from config.security import require_auth, secure_output_dir  # noqa: E402
 
 # Project paths
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -41,6 +44,7 @@ async def lifespan(app: FastAPI):
 
             shutil.copy(example, CONFIG_PATH)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    secure_output_dir(OUTPUT_DIR)
     yield
 
 
@@ -56,6 +60,26 @@ val = val_module.ConfigValidator()
 gen = gen_module.ConfigGenerator()
 dep = dep_mod.Deployer()
 inv = inv_module.InventoryManager()
+
+
+# ─────────────────────────────────────────────
+# Middleware: API authentication
+# ─────────────────────────────────────────────
+
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    """Require API token on all /api/* routes."""
+    if request.url.path.startswith("/api/"):
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        if not require_auth(headers):
+            return JSONResponse(
+                status_code=401,
+                content={"error": "unauthorized"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    response = await call_next(request)
+    return response
 
 
 # ─────────────────────────────────────────────
@@ -389,6 +413,10 @@ echo "Deployed to $REMOTE"
         # ca.key stays ONLY in output/ca/ — never copied to node directories
 
     generated["errors"].extend(cert_errors)
+
+    # ── Step 6: Secure all output files ──
+    secure_output_dir(OUTPUT_DIR)
+
     return generated
 
 
@@ -399,7 +427,7 @@ echo "Deployed to $REMOTE"
 
 @app.post("/api/certs/generate-ca")
 async def generate_ca():
-    """Generate CA certificate."""
+    """Generate CA certificate (with optional passphrase)."""
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -408,6 +436,7 @@ async def generate_ca():
         raise HTTPException(status_code=400, detail="Invalid config")
 
     network_name = config.get("net-name", "nebula-net")
+    passphrase = config.get("ca_passphrase", "")
 
     # Check for nebula-cert
     nebula_cert = None
@@ -441,11 +470,17 @@ async def generate_ca():
         str(ca_dir / "ca.crt"),
     ]
 
+    env = {}
+    if passphrase:
+        cmd.append("-encrypt")
+        env["NEBULA_CA_PASSPHRASE"] = passphrase
+
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
         if result.returncode != 0:
             raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
-        return {"ok": True, "ca_dir": str(ca_dir)}
+        secure_output_dir(OUTPUT_DIR)
+        return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(passphrase)}
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=500, detail="CA generation timed out")
     except Exception as e:

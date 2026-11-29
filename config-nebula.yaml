@@ -13,38 +13,6 @@ _links:
   target: server-db
   targetSide: top
   type: physical
-- id: l3
-  label: mgmt
-  source: lh-1
-  sourceSide: bottom
-  target: fw-main
-  targetSide: top
-  type: physical
-- id: l7
-  label: eth0
-  source: fw-main
-  sourceSide: right
-  target: printer
-  targetSide: left
-  type: physical
-- created_at: '2026-11-29T16:27:43.436Z'
-  details: ''
-  id: 3fbb26ae-8995-4fde-ab06-92ebc1ce1a53
-  label: ''
-  source: printer
-  sourceSide: right
-  target: client-2
-  targetSide: right
-  type: virtual
-- created_at: '2026-11-29T17:24:36.677Z'
-  details: ''
-  id: 2712903b-f728-474c-8fc8-e4160c3ae055
-  label: ''
-  source: printer
-  sourceSide: top
-  target: server-db
-  targetSide: top
-  type: virtual
 - created_at: '2026-11-29T17:29:07.193Z'
   details: ''
   id: 5fc40e01-e81b-4def-bdf1-ed8e411e591e
@@ -93,22 +61,6 @@ hosts:
     public_ip: 203.0.113.20
     ssh_target: admin@203.0.113.20:/etc/nebula
     use_relays: true
-  Firewall:
-    _deployable: true
-    _map_id: fw-main
-    _map_x: -30
-    _map_y: 670
-    _node_type: firewall
-    groups:
-    - home
-    - admin
-    nebula_ip:
-      ipv4: 10.0.0.2
-      ipv6: fd00::2
-    port: '4242'
-    public_ip: 203.0.113.2
-    ssh_target: admin@203.0.113.2:/etc/nebula
-    use_relays: true
   Laptop:
     _deployable: true
     _map_id: client-1
@@ -123,21 +75,6 @@ hosts:
     port: '0'
     ssh_target: admin@192.168.1.50:/etc/nebula
     use_relays: true
-  Printer:
-    _deployable: false
-    _map_id: printer
-    _map_x: 810
-    _map_y: 590
-    _node_type: printer
-    groups:
-    - home
-    nebula_ip:
-      ipv4: 10.0.0.200
-      ipv6: fd00::c8
-    port: '4242'
-    public_ip: 203.0.113.200
-    ssh_target: admin@203.0.113.200:/etc/nebula
-    use_relays: false
   Web-Server:
     _deployable: true
     _map_id: server-web
@@ -157,8 +94,8 @@ hosts:
   Workstation:
     _deployable: true
     _map_id: client-2
-    _map_x: 1510
-    _map_y: 560
+    _map_x: 1010
+    _map_y: 470
     _node_type: pc
     groups:
     - home

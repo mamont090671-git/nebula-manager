@@ -639,6 +639,16 @@
         <div class="field"><label>Dev</label><input id="ns-dev" placeholder="nebula1" /></div>
         <div class="field"><label>CA PEM</label><textarea id="ns-ca-pem" rows="4" placeholder="Вставьте CA certificate..."></textarea></div>
         <div class="field"><label>Public IP</label><input id="ns-in-pub" placeholder="Публичный IP для CA" /></div>
+      <div class="field">
+          <label>
+            <input type="checkbox" id="ns-encrypted-ca" style="width:auto;margin-right:6px" onchange="document.getElementById('ns-passphrase-field').style.display=this.checked?'block':'none'" />
+            Зашифровать CA ключ (nebula-cert ca -encrypt)
+          </label>
+        </div>
+        <div class="field" id="ns-passphrase-field" style="display:none">
+          <label>Passphrase</label>
+          <input id="ns-ca-passphrase" type="password" placeholder="Пароль для шифрования CA ключа" />
+        </div>
         <div class="btns">
           <button onclick="closeNetSettings()">Отмена</button>
           <button class="primary" onclick="saveNetSettings()">Сохранить</button>

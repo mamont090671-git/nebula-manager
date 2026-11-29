@@ -90,6 +90,7 @@ class NebulaConfig:
     ca_pem: str = ""
     in_pub: str | dict | None = None
     ca_key_path: str = ""
+    ca_passphrase: str = ""
     blocklist: list = field(default_factory=list)
     lighthouse: dict = field(default_factory=dict)
     hosts: dict = field(default_factory=dict)
@@ -151,6 +152,7 @@ class ConfigValidator:
                 ca_pem=config_dict.get("ca_pem", ""),
                 in_pub=config_dict.get("in_pub", ""),
                 ca_key_path=config_dict.get("ca_key_path", ""),
+                ca_passphrase=config_dict.get("ca_passphrase", ""),
                 blocklist=config_dict.get("blocklist", []) or [],
                 lighthouse=config_dict.get("lighthouse", {}),
                 hosts=config_dict.get("hosts", {}),

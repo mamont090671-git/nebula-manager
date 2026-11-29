@@ -915,6 +915,10 @@ async function openNetSettings() {
     document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
+    const hasPassphrase = !!(currentNetSettings['ca_passphrase'] && currentNetSettings['ca_passphrase'].length > 0);
+    document.getElementById('ns-encrypted-ca').checked = hasPassphrase;
+    document.getElementById('ns-passphrase-field').style.display = hasPassphrase ? 'block' : 'none';
+    document.getElementById('ns-ca-passphrase').value = currentNetSettings['ca_passphrase'] || '';
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Ошибка загрузки настроек: ' + e.message, false);
@@ -932,6 +936,13 @@ async function saveNetSettings() {
   currentNetSettings['dev'] = document.getElementById('ns-dev').value.trim();
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
+  const encrypted = document.getElementById('ns-encrypted-ca').checked;
+  const passphrase = document.getElementById('ns-ca-passphrase').value.trim();
+  if (encrypted && passphrase) {
+    currentNetSettings['ca_passphrase'] = passphrase;
+  } else {
+    delete currentNetSettings['ca_passphrase'];
+  }
 
   try {
     const res = await fetch('/api/config', {
