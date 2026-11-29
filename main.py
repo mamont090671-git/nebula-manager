@@ -908,10 +908,15 @@ async def import_map(data: dict):
     new_lighthouse = {}
     new_hosts = {}
 
+    def _has_cyrillic(text):
+        return any("\u0400" <= c <= "\u04FF" for c in text)
+
     for node in nodes:
         name = node.get("label", node.get("name", ""))
         if not name:
             continue
+        if _has_cyrillic(name):
+            raise HTTPException(status_code=400, detail=f"Имя узла содержит кириллицу: '{name}'. Только a-z, A-Z, 0-9, -, _")
 
         entry = {
             "groups": node.get("groups", "home"),
