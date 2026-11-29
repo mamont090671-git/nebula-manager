@@ -101,7 +101,18 @@ async function loadMap() {
     renderAll();
   }
 }
+let _saveTimer = null;
+let _savePending = false;
+
+// Мгновенное сохранение при закрытии страницы
+window.addEventListener('beforeunload', () => {
+  if (_savePending) {
+    navigator.sendBeacon('/api/map/import', JSON.stringify({ nodes, links }));
+  }
+});
+
 async function saveMap() {
+  _savePending = true;
   clearTimeout(_saveTimer);
   _saveTimer = setTimeout(async () => {
     try {
@@ -110,6 +121,7 @@ async function saveMap() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodes, links }),
       });
+      _savePending = false;
       showStatus('Сохранено ✓', true);
     } catch (e) {
       showStatus('Ошибка сохранения: ' + e.message, false);
