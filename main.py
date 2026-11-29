@@ -183,7 +183,7 @@ async def generate_configs():
             ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
             if not ipv4 and not ipv6:
                 continue
-            ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
+            ip_string = f"{ipv4}/24" if ipv4 else (f"{ipv6.split('/')[0]}/64" if ipv6 else "")
             groups = node_data.get("groups", "home")
             if isinstance(groups, list):
                 groups = ",".join(groups)
