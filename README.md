@@ -16,6 +16,9 @@
 - CRUD узлов (серверы, роутеры, ПК, телефоны и т.д.)
 - CRUD связей (физические, WiFi, виртуальные)
 - Minimap для навигации по большой карте
+- **Имена узлов:** ТОЛЬКО ASCII (a-z, A-Z, 0-9, -, _) — кириллица запрещена
+- **Физические устройства** (printer/phone/storage): бейдж "📌 IP only", не деплоятся, config.yaml не генерируется
+- Авто-транслитерация кириллицы в именах узлов при загрузке карты
 
 ### Генерация и деплой Nebula
 - Генерация `config-nebula.yaml` из карты
@@ -24,7 +27,7 @@
 - Генерация CA-сертификатов
 - Генерация сертификатов узлов (node.crt/node.key)
 - Реновация истекающих сертификатов
-- Деплой конфигов на сервера (SSH)
+- Деплой конфигов на сервера (SSH) — пропускает физические устройства
 - Ansible dynamic inventory
 - Шаблоны systemd service
 
@@ -56,6 +59,7 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 - Добавьте узлы через `＋ Узел`
 - Соедините связи через `🔗 Связь`
 - Настройте IP, группы, SSH target
+- **Имя узла:** только a-z, A-Z, 0-9, -, _ (кириллица не допускается)
 
 ### 2. Экспорт в config-nebula.yaml
 ```bash
@@ -103,7 +107,6 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/config/validate` | Валидация конфига |
 | GET | `/api/config/template` | Получить шаблон конфига |
 | POST | `/api/config/generate` | Сгенерировать конфиги |
-| GET | `/api/certs/generate-ca` | Сгенерировать CA |
 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | GET | `/api/certs/status` | Статус сертификатов |

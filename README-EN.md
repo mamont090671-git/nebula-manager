@@ -16,6 +16,9 @@ Combines capabilities from:
 - Node CRUD (servers, routers, PCs, phones, etc.)
 - Link CRUD (physical, WiFi, virtual)
 - Minimap for navigation
+- **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _) — Cyrillic rejected
+- **Physical devices** (printer/phone/storage): "IP only" badge, no deploy, no config.yaml generated
+- Auto-transliteration of Cyrillic node labels on map load
 
 ### Nebula Config & Deploy
 - Generate `config-nebula.yaml` from map
@@ -24,7 +27,7 @@ Combines capabilities from:
 - CA certificate generation
 - Host certificate generation (node.crt/node.key)
 - Expiring certificate renewal
-- SSH config deployment to servers
+- SSH config deployment to servers — skips physical devices
 - Ansible dynamic inventory
 - Systemd service templates
 
@@ -56,6 +59,7 @@ Server on `http://127.0.0.1:3000` (localhost only).
 - Add nodes via `＋ Node`
 - Connect links via `🔗 Link`
 - Configure IP, groups, SSH target
+- **Node name:** only a-z, A-Z, 0-9, -, _ (Cyrillic not allowed)
 
 ### 2. Export to config-nebula.yaml
 ```bash
