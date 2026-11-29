@@ -9,11 +9,14 @@ services:
     ports:
       - "3000:3000"
     volumes:
-      - ./config-nebula.yaml:/app/config-nebula.yaml:ro
+      - ./config-nebula.yaml:/app/config-nebula.yaml
       - ./output:/app/output
       - ./for-all:/app/for-all
       - ./.env:/app/.env:ro
     environment:
       - NEBULA_MANAGER_API_TOKEN=${NEBULA_MANAGER_API_TOKEN:-}
       - NEBULA_CA_PASSPHRASE=${NEBULA_CA_PASSPHRASE:-}
+    # Опционально: SSH-ключи для деплоя
+    # volumes:
+    #   - ~/.ssh:/app/.ssh:ro
     restart: unless-stopped

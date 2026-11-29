@@ -74,7 +74,7 @@ docker compose build
 
 | Volume | Purpose |
 |--------|---------|
-| `config-nebula.yaml` | Master config (read-only) |
+| `config-nebula.yaml` | Master config (writable via os.replace) |
 | `output/` | Certificates + generated configs (0700) |
 | `for-all/` | Nebula binaries |
 | `.env` | Secrets (API token, CA passphrase) |
@@ -90,6 +90,16 @@ docker run -p 3000:3000 \\
   -v $(pwd)/.env:/app/.env:ro \\
   -e NEBULA_MANAGER_API_TOKEN=\\$NEBULA_MANAGER_API_TOKEN \\
   nebula-manager
+```
+
+### SSH Keys for Deploy
+
+For `POST /api/deploy/push` from the container:
+
+```yaml
+# In docker-compose.yml:
+volumes:
+  - ~/.ssh:/app/.ssh:ro
 ```
 
 ## Authentication

@@ -74,7 +74,7 @@ docker compose build
 
 | Volume | Назначение |
 |--------|-----------|
-| `config-nebula.yaml` | Мастер-конфиг (только чтение) |
+| `config-nebula.yaml` | Мастер-конфиг (запись через os.replace) |
 | `output/` | Сертификаты + сгенерированные конфиги (0700) |
 | `for-all/` | Бинарники nebula/nebula-cert |
 | `.env` | Секреты (API-токен, CA passphrase) |
@@ -90,6 +90,16 @@ docker run -p 3000:3000 \
   -v $(pwd)/.env:/app/.env:ro \
   -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
   nebula-manager
+```
+
+### SSH-ключи для деплоя
+
+Для `POST /api/deploy/push` из контейнера:
+
+```yaml
+# В docker-compose.yml:
+volumes:
+  - ~/.ssh:/app/.ssh:ro
 ```
 
 ## Аутентификация
