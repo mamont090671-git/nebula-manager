@@ -38,6 +38,7 @@ async def lifespan(app: FastAPI):
         example = PROJECT_DIR / "config-nebula.example.yaml"
         if example.exists():
             import shutil
+
             shutil.copy(example, CONFIG_PATH)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     yield
@@ -164,9 +165,14 @@ async def generate_configs():
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
         cmd = [
-            nebula_cert, "ca", "-name", network_name,
-            "-out-key", str(ca_dir / "ca.key"),
-            "-out-crt", str(ca_dir / "ca.crt"),
+            nebula_cert,
+            "ca",
+            "-name",
+            network_name,
+            "-out-key",
+            str(ca_dir / "ca.key"),
+            "-out-crt",
+            str(ca_dir / "ca.crt"),
         ]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
@@ -200,10 +206,22 @@ async def generate_configs():
             node_dir = OUTPUT_DIR / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
             cmd = [
-                nebula_cert, "sign", "-name", cert_name, "-ip", ip_string,
-                "-groups", groups, "-ca-crt", str(ca_crt), "-ca-key", str(ca_key),
-                "-out-crt", str(node_dir / f"{cert_name}.crt"),
-                "-out-key", str(node_dir / f"{cert_name}.key"),
+                nebula_cert,
+                "sign",
+                "-name",
+                cert_name,
+                "-ip",
+                ip_string,
+                "-groups",
+                groups,
+                "-ca-crt",
+                str(ca_crt),
+                "-ca-key",
+                str(ca_key),
+                "-out-crt",
+                str(node_dir / f"{cert_name}.crt"),
+                "-out-key",
+                str(node_dir / f"{cert_name}.key"),
             ]
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
@@ -227,6 +245,7 @@ async def generate_configs():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             import ipaddress
+
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
             break
 
@@ -235,9 +254,15 @@ async def generate_configs():
     for lh_name, lh_data in lighthouses.items():
         try:
             rendered = gen.render_config(
-                template, lh_name, lh_data, "lighthouse",
-                lighthouses, relay_servers, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                lh_name,
+                lh_data,
+                "lighthouse",
+                lighthouses,
+                relay_servers,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -249,9 +274,15 @@ async def generate_configs():
     for host_name, host_data in hosts.items():
         try:
             rendered = gen.render_config(
-                template, host_name, host_data, "host",
-                lighthouses, relay_servers, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                host_name,
+                host_data,
+                "host",
+                lighthouses,
+                relay_servers,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -261,7 +292,7 @@ async def generate_configs():
             generated["errors"].append(f"host {host_name}: {e}")
 
     # ── Step 5: Generate deploy.sh for each node ──
-    deploy_script_template = '''#!/bin/bash
+    deploy_script_template = """#!/bin/bash
 # Deploy script for {{NODE_NAME}}
 set -e
 
@@ -300,7 +331,7 @@ ssh -o StrictHostKeyChecking=no "$REMOTE" \
     "systemctl daemon-reload && systemctl enable nebula && systemctl restart nebula"
 
 echo "Deployed to $REMOTE"
-'''
+"""
 
     ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
     ca_key = OUTPUT_DIR / "ca" / "ca.key"
@@ -331,9 +362,11 @@ echo "Deployed to $REMOTE"
         # Copy CA to node dir if not exists
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             import shutil
+
             shutil.copy2(ca_crt, node_dir / "ca.crt")
         if ca_key.exists() and not (node_dir / "ca.key").exists():
             import shutil
+
             shutil.copy2(ca_key, node_dir / "ca.key")
 
     generated["errors"].extend(cert_errors)
@@ -858,6 +891,7 @@ async def import_map(data: dict):
         example = PROJECT_DIR / "config-nebula.example.yaml"
         if example.exists():
             import shutil
+
             shutil.copy(example, CONFIG_PATH)
 
     nodes = data.get("nodes", [])
@@ -879,7 +913,7 @@ async def import_map(data: dict):
             "nebula_ip": {},
             "port": node.get("port_nebula", "4242"),
             "_map_id": node.get("id", ""),  # сохранить frontend id
-            "_map_x": node.get("x", 0),    # координаты позиции
+            "_map_x": node.get("x", 0),  # координаты позиции
             "_map_y": node.get("y", 0),
         }
         if node.get("ip_nebula"):
@@ -929,6 +963,7 @@ async def export_map():
         example = PROJECT_DIR / "config-nebula.example.yaml"
         if example.exists():
             import shutil
+
             shutil.copy(example, CONFIG_PATH)
 
     config = val.load_config()
@@ -949,9 +984,11 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": (data.get("groups", "")
-                           if isinstance(data.get("groups"), list)
-                           else (data.get("groups", "").split(",") if data.get("groups") else [])),
+                "groups": (
+                    data.get("groups", "")
+                    if isinstance(data.get("groups"), list)
+                    else (data.get("groups", "").split(",") if data.get("groups") else [])
+                ),
                 "is_lh": True,
                 "is_relay": data.get("am_relay", False),
                 "ssh_target": data.get("ssh_target", ""),
@@ -971,9 +1008,11 @@ async def export_map():
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
                 "ip_public": data.get("public_ip", ""),
-                "groups": (data.get("groups", "")
-                           if isinstance(data.get("groups"), list)
-                           else (data.get("groups", "").split(",") if data.get("groups") else [])),
+                "groups": (
+                    data.get("groups", "")
+                    if isinstance(data.get("groups"), list)
+                    else (data.get("groups", "").split(",") if data.get("groups") else [])
+                ),
                 "is_lh": False,
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),
