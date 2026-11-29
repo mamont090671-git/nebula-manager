@@ -6,7 +6,7 @@
 let nodes = [];
 let links = [];
 
-// Транслитерация кириллицы → латиница
+// Transliteration Cyrillic → Latin
 // ── API Token ──
 const API_TOKEN_STORAGE = 'nebula_api_token';
 function getToken() {
@@ -25,7 +25,7 @@ async function apiFetch(url, options = {}) {
   const res = await fetch(url, { ...options, headers });
   if (res.status === 401) {
     clearToken();
-    showStatus('Сессия истекла — введите токен', false);
+    showStatus('Session expired — enter token', false);
     openTokenModal();
     throw new Error('Unauthorized');
   }
@@ -44,7 +44,7 @@ function submitToken() {
   const token = document.getElementById('token-input').value.trim();
   setToken(token);
   closeTokenModal();
-  showStatus(token ? 'Токен сохранён ✓' : 'Сессия сброшена', true);
+  showStatus(token ? 'Token saved ✓' : 'Session cleared', true);
   if (token) location.reload();
 }
 document.addEventListener('keydown', (e) => {
@@ -61,8 +61,7 @@ function clearToken() {
 function toASCII(text) {
   if (!text) return '';
   const map = {
-    'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya',
-    'А':'A','Б':'B','В':'V','Г':'G','Д':'D','Е':'E','Ё':'Yo','Ж':'Zh','З':'Z','И':'I','Й':'Y','К':'K','Л':'L','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Kh','Ц':'Ts','Ч':'Ch','Ш':'Sh','Щ':'Shch','Ъ':'','Ы':'Y','Ь':'','Э':'E','Ю':'Yu','Я':'Ya',
+
   };
   return text.split('').map(c => map[c] !== undefined ? map[c] : (c.match(/[a-zA-Z0-9_-]/) ? c : '')).join('');
 }
@@ -181,16 +180,16 @@ async function loadMap() {
     links = data.links || [];
     loadViewport();
     renderAll();
-    showStatus('Карта загружена', true);
+    showStatus('Map loaded', true);
   } catch (e) {
-    showStatus('Ошибка загрузки карты: ' + e.message, false);
+    showStatus('Map load error: ' + e.message, false);
     renderAll();
   }
 }
 let _saveTimer = null;
 let _savePending = false;
 
-// Мгновенное сохранение при закрытии страницы
+// Auto-save on page close
 window.addEventListener('beforeunload', () => {
   if (_savePending) {
     navigator.sendBeacon('/api/map/import', JSON.stringify({ nodes, links }));
@@ -208,9 +207,9 @@ async function saveMap() {
         body: JSON.stringify({ nodes, links }),
       });
       _savePending = false;
-      showStatus('Сохранено ✓', true);
+      showStatus('Saved ✓', true);
     } catch (e) {
-      showStatus('Ошибка сохранения: ' + e.message, false);
+      showStatus('Save error: ' + e.message, false);
     }
   }, 300);
 }
@@ -252,8 +251,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
-        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Редактировать">✏</button>
-        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Удалить">✕</button>
+        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Edit">✏</button>
+        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Delete">✕</button>
       </div>
       <div class="conn-dot top" data-side="top" data-node="${n.id}"></div>
       <div class="conn-dot bottom" data-side="bottom" data-node="${n.id}"></div>
@@ -269,7 +268,7 @@ function renderNodes() {
         linkSourceSide = dot.dataset.side;
         dot.style.background = '#fff';
         dot.style.transform = 'scale(2)';
-        showStatus('Тяните к целевому узлу...', false);
+        showStatus('Drag to target node...', false);
       });
     });
     canvas.appendChild(el);
@@ -378,7 +377,7 @@ function renderLinks() {
     delGroup.addEventListener('click', e => {
       e.stopPropagation();
       links = links.filter(l => l.id !== link.id);
-      saveMap(); renderAll(); showStatus('Связь удалена', true);
+      saveMap(); renderAll(); showStatus('Link deleted', true);
     });
 
     delGroup.appendChild(delBtn);
@@ -531,7 +530,7 @@ document.addEventListener('mouseup', e => {
           sourceSide, targetSide, type: currentLinkType, label: '', details: '',
           created_at: new Date().toISOString(),
         });
-        saveMap(); renderAll(); showStatus('Связь создана', true);
+        saveMap(); renderAll(); showStatus('Link created', true);
       }
     }
     clearLinkPreview(); return;
@@ -584,10 +583,10 @@ if (linkTypePicker) {
 }
 
 function startLinkMode() {
-  if (nodes.length < 2) { showStatus('Нужно минимум 2 узла', false); return; }
+  if (nodes.length < 2) { showStatus('Need at least 2 nodes', false); return; }
   currentLinkType = 'physical';
   updateLinkTypePicker(); showLinkTypePicker();
-  showStatus('Тяни от коннектора (🔴) к целевому узлу', false);
+  showStatus('Drag from the red connector (🔴) to the target node', false);
 }
 function showLinkTypePicker() {
   if (!linkTypePicker) return;
@@ -611,7 +610,7 @@ function pickLinkType(type) { currentLinkType = type; updateLinkTypePicker(); }
 // ═══════════════════════════════════════════
 function openAddNode() {
   editingNode = null;
-  document.getElementById('node-modal-title').textContent = 'Новый узел';
+  document.getElementById('node-modal-title').textContent = 'New Node';
   document.getElementById('nm-label').value = '';
   document.getElementById('nm-type').value = 'server';
   document.getElementById('nm-ip-nebula').value = '';
@@ -632,7 +631,7 @@ function openEditNode(id) {
   const n = nodes.find(x => x.id === id);
   if (!n) return;
   editingNode = n;
-  document.getElementById('node-modal-title').textContent = 'Редактировать узел';
+  document.getElementById('node-modal-title').textContent = 'Edit Node';
   document.getElementById('nm-label').value = n.label;
   document.getElementById('nm-type').value = n.type;
   document.getElementById('nm-ip-nebula').value = n.ip_nebula || '';
@@ -655,7 +654,7 @@ function closeNodeModal() {
 }
 
 function saveNodeModal() {
-  const label = document.getElementById('nm-label').value.trim() || 'Без названия';
+  const label = document.getElementById('nm-label').value.trim() || 'Unnamed';
   const type = document.getElementById('nm-type').value;
   const ip_nebula = document.getElementById('nm-ip-nebula').value.trim();
   const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim();
@@ -668,9 +667,9 @@ function saveNodeModal() {
   const ssh_target = document.getElementById('nm-ssh-target').value.trim();
   const desc = document.getElementById('nm-desc').value.trim();
 
-  // Валидация имени: ТОЛЬКО латиница, цифры, -, _
+  // Name validation: ONLY Latin, digits, -, _
   if (label && !/^[a-zA-Z0-9_-]+$/.test(label)) {
-    showStatus('Ошибка: имя узла — ТОЛЬКО a-z, 0-9, -, _. Кириллица запрещена.', false);
+    showStatus('Error: node name — ONLY a-z, 0-9, -, _. Cyrillic is not allowed.', false);
     return;
   }
 
@@ -682,7 +681,7 @@ function saveNodeModal() {
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
-    showStatus('Узел обновлён', true);
+    showStatus('Node updated', true);
   } else {
     const wSize = wrap.getBoundingClientRect();
     const cx = (wSize.width / 2 - panX) / zoom - 150;
@@ -698,7 +697,7 @@ function saveNodeModal() {
     };
     nodes.push(newNode);
     editingNode = newNode;
-    showStatus('Узел создан', true);
+    showStatus('Node created', true);
   }
   closeNodeModal(); saveMap(); renderAll();
 }
@@ -706,11 +705,11 @@ function saveNodeModal() {
 function deleteNode(id) {
   const n = nodes.find(x => x.id === id);
   if (!n) return;
-  if (!confirm(`Удалить узел "${n.label}" и все связанные связи?`)) return;
+  if (!confirm(`Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
   links = links.filter(l => l.source !== id && l.target !== id);
   selectedNodeId = null; saveMap(); renderAll();
-  showStatus('Узел удалён', true);
+  showStatus('Node deleted', true);
 }
 
 function editNodeFromPopup() {
@@ -733,7 +732,7 @@ function editLink() {
   if (!editingLink) return;
   const n1 = nodes.find(n => n.id === editingLink.source);
   const n2 = nodes.find(n => n.id === editingLink.target);
-  document.getElementById('link-modal-title').textContent = `Связь: ${n1?.label || '?'} ↔ ${n2?.label || '?'}`;
+  document.getElementById('link-modal-title').textContent = `Link: ${n1?.label || '?'} ↔ ${n2?.label || '?'}`;
   document.getElementById('lm-type').value = editingLink.type;
   document.getElementById('lm-label').value = editingLink.label || '';
   document.getElementById('lm-details').value = editingLink.details || '';
@@ -751,7 +750,7 @@ function saveLinkModal() {
   editingLink.label = document.getElementById('lm-label').value.trim();
   editingLink.details = document.getElementById('lm-details').value.trim();
   closeLinkModal(); saveMap(); renderAll();
-  showStatus('Связь обновлена', true);
+  showStatus('Link updated', true);
 }
 
 function deleteLink() {
@@ -759,10 +758,10 @@ function deleteLink() {
   if (!editingLink) return;
   const n1 = nodes.find(n => n.id === editingLink.source);
   const n2 = nodes.find(n => n.id === editingLink.target);
-  if (!confirm(`Удалить связь ${n1?.label || '?'} → ${n2?.label || '?'}`)) return;
+  if (!confirm(`Delete link ${n1?.label || '?'} → ${n2?.label || '?'}`)) return;
   links = links.filter(l => l.id !== editingLink.id);
   editingLink = null; saveMap(); renderAll();
-  showStatus('Связь удалена', true);
+  showStatus('Link deleted', true);
 }
 
 // ═══════════════════════════════════════════
@@ -788,7 +787,7 @@ function resetView() {
 }
 
 async function deployNebula() {
-  showStatus('Проверка...', false);
+  showStatus('Checking...', false);
   try {
     const dryRes = await apiFetch('/api/deploy/dry-run', { method: 'POST' });
     const dryData = await dryRes.json();
@@ -798,23 +797,23 @@ async function deployNebula() {
     const errors = dryData.errors || [];
 
     if (errors.length > 0) {
-      showStatus('Ошибки: ' + errors.map(e => e.node + ': ' + e.error).join('; '), false);
+      showStatus('Errors: ' + errors.map(e => e.node + ': ' + e.error).join('; '), false);
       return;
     }
 
     if (deployable.length === 0) {
-      showStatus('Нет узлов для деплоя', false);
+      showStatus('No deployable nodes', false);
       return;
     }
 
     const names = deployable.map(n => n.node).join(', ');
-    const skipMsg = skipped.length ? '\nПропущено: ' + skipped.map(s => s.node).join(', ') : '';
-    if (!confirm(`Деплой на ${deployable.length} узел(ов):\n${names}\n${skipMsg}\n\nПродолжить?`)) {
-      showStatus('Деплой отменён', false);
+    const skipMsg = skipped.length ? '\nSkipped: ' + skipped.map(s => s.node).join(', ') : '';
+    if (!confirm(`Deploy to ${deployable.length} node(s):\n${names}\n${skipMsg}\n\nContinue?`)) {
+      showStatus('Deploy cancelled', false);
       return;
     }
 
-    showStatus('Деплой...', false);
+    showStatus('Deploying...', false);
     const pushRes = await apiFetch('/api/deploy/push', { method: 'POST' });
     const pushData = await pushRes.json();
 
@@ -825,10 +824,10 @@ async function deployNebula() {
     if (failed.length > 0) {
       showStatus(`Deployed: ${deployed.length}, Failed: ${failed.length}`, false);
     } else {
-      showStatus(`Готово: ${deployed.length} deployed, ${skippedPush.length} skipped ✓`, true);
+      showStatus(`Done: ${deployed.length} deployed, ${skippedPush.length} skipped ✓`, true);
     }
   } catch (e) {
-    showStatus('Ошибка деплоя: ' + e.message, false);
+    showStatus('Deploy error: ' + e.message, false);
   }
 }
 
@@ -842,7 +841,7 @@ function exportMap() {
   const a = document.createElement('a');
   a.href = url; a.download = 'nebula-map-' + new Date().toISOString().slice(0, 10) + '.json';
   a.click(); URL.revokeObjectURL(url);
-  showStatus('Карта экспортирована', true);
+  showStatus('Map exported', true);
 }
 
 function importMap(event) {
@@ -853,19 +852,19 @@ function importMap(event) {
     try {
       const data = JSON.parse(e.target.result);
       nodes = data.nodes || []; links = data.links || [];
-      saveMap(); renderAll(); showStatus('Карта импортирована', true);
-    } catch { showStatus('Ошибка чтения файла', false); }
+      saveMap(); renderAll(); showStatus('Map imported', true);
+    } catch { showStatus('File read error', false); }
   };
   reader.readAsText(file); event.target.value = '';
 }
 
 async function exportNebulaConfig() {
-  showStatus('Валидация и генерация...', false);
+  showStatus('Validating and generating...', false);
   try {
-    // Валидация
+    // Validation
     const configRes = await apiFetch('/api/config');
     if (!configRes.ok) {
-      showStatus('Нет config-nebula.yaml', false);
+      showStatus('No config-nebula.yaml found', false);
       return;
     }
     const configData = await configRes.json();
@@ -877,23 +876,23 @@ async function exportNebulaConfig() {
     });
     const valResult = await valRes.json();
     if (!valResult.valid) {
-      showStatus('Ошибка валидации: ' + valResult.error, false);
+      showStatus('Validation error: ' + valResult.error, false);
       return;
     }
 
-    // Генерация
+    // Generation
     const genRes = await apiFetch('/api/config/generate', { method: 'POST' });
     const genData = await genRes.json();
 
     if (genData.errors && genData.errors.length > 0) {
-      showStatus('Ошибки: ' + genData.errors.join('; '), false);
+      showStatus('Errors: ' + genData.errors.join('; '), false);
     } else if (genData.skipped && genData.skipped.length > 0) {
-      showStatus(`Готово: ${(genData.deployed||[]).length} deployed, ${(genData.skipped||[]).length} skipped (physical/no-ssh) ✓`, true);
+      showStatus(`Done: ${(genData.deployed||[]).length} deployed, ${(genData.skipped||[]).length} skipped (physical/no-ssh) ✓`, true);
     } else {
-      showStatus(`Готово: ${(genData.deployed||[]).length} deployed, ${(genData.failed||[]).length} failed ✓`, true);
+      showStatus(`Done: ${(genData.deployed||[]).length} deployed, ${(genData.failed||[]).length} failed ✓`, true);
     }
   } catch (e) {
-    showStatus('Ошибка: ' + e.message, false);
+    showStatus('Error: ' + e.message, false);
   }
 }
 
@@ -922,7 +921,7 @@ document.addEventListener('keydown', e => {
 //  INIT
 // ═══════════════════════════════════════════
 const CANVAS_SIZE = 100000;
-const SVG_PADD = 50000;  // SVG покрывает отрицательные координаты
+const SVG_PADD = 50000;  // SVG covers negative coordinates
 
 function resizeCanvas() {
   canvas.style.width = CANVAS_SIZE + 'px';
@@ -944,12 +943,12 @@ window.addEventListener('resize', resizeCanvas);
 //  SHUTDOWN
 // ─────────────────────────────────────────────
 async function shutdownApp() {
-  if (!confirm('Завершить сервер?')) return;
+  if (!confirm('Shutdown server?')) return;
   try {
     await apiFetch('/api/shutdown', { method: 'POST' });
-    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
+    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Server stopped</h1>';
   } catch {
-    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
+    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Server stopped</h1>';
   }
 }
 
@@ -972,7 +971,7 @@ async function openNetSettings() {
     document.getElementById('ns-ca-passphrase').value = currentNetSettings['ca_passphrase'] || '';
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
-    showStatus('Ошибка загрузки настроек: ' + e.message, false);
+    showStatus('Settings load error: ' + e.message, false);
   }
 }
 
@@ -1002,13 +1001,13 @@ async function saveNetSettings() {
       body: JSON.stringify(currentNetSettings),
     });
     if (res.ok) {
-      showStatus('Настройки сохранены ✓', true);
+      showStatus('Settings saved ✓', true);
       closeNetSettings();
     } else {
       const err = await res.json();
-      showStatus('Ошибка: ' + err.detail, false);
+      showStatus('Error: ' + err.detail, false);
     }
   } catch (e) {
-    showStatus('Ошибка: ' + e.message, false);
+    showStatus('Error: ' + e.message, false);
   }
 }

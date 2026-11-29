@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>nebula-manager — Карта сети Nebula</title>
+    <title>nebula-manager — Nebula Network Map</title>
     <style>
       :root {
         --bg: #0d1117;
@@ -535,14 +535,14 @@
   <body>
     <div id="toolbar">
       <div id="toolbar-row">
-        <button onclick="openAddNode()">＋ Узел</button>
-        <button onclick="startLinkMode()">🔗 Связь</button>
+        <button onclick="openAddNode()">+ Node</button>
+        <button onclick="startLinkMode()">🔗 Link</button>
         <div class="sep"></div>
-        <button onclick="openNetSettings()">⚙️ Настройки</button>
+        <button onclick="openNetSettings()">⚙️ Settings</button>
         <button onclick="exportNebulaConfig()">🌐 Nebula</button>
         <button onclick="deployNebula()">🚀 Deploy</button>
         <div class="sep"></div>
-        <button onclick="shutdownApp()">🔴 Выход</button>
+        <button onclick="shutdownApp()">🔴 Exit</button>
         <span class="status" id="status-text"></span>
       </div>
     </div>
@@ -559,39 +559,39 @@
         <button onclick="resetView()">⟲</button>
       </div>
       <div id="help-tip">
-        Колесо — масштаб · Фон — пан · ПКМ на узле — меню · Тяни от точки — связь · 📶 тип внизу
+        Scroll — zoom · Middle — pan · Right-click on node — menu · Drag from dot — link · 📶 type at bottom
       </div>
     </div>
 
     <!-- Node Modal -->
     <div class="modal-overlay" id="node-modal">
       <div class="modal">
-        <h3 id="node-modal-title">Новый узел</h3>
-        <div class="field"><label>Название</label><input id="nm-label" pattern="[a-zA-Z0-9_-]+" placeholder="Имя узла (a-z, 0-9, -, _)" /></div>
+        <h3 id="node-modal-title">New Node</h3>
+        <div class="field"><label>Name</label><input id="nm-label" pattern="[a-zA-Z0-9_-]+" placeholder="Node name (a-z, 0-9, -, _)" /></div>
         <div class="row">
-          <div class="field"><label>Тип</label>
+          <div class="field"><label>Type</label>
             <select id="nm-type">
-              <option value="server">🖥 Сервер</option>
-              <option value="switch">🔀 Свитч</option>
-              <option value="router">🌐 Роутер</option>
-              <option value="firewall">🛡 Фаервол</option>
-              <option value="pc">💻 Компьютер</option>
-              <option value="printer">🖨 Принтер</option>
-              <option value="storage">💾 Хранилище</option>
-              <option value="phone">📱 Телефон</option>
-              <option value="ap">📡 Точка доступа</option>
-              <option value="other">⚙️ Другое</option>
+              <option value="server">🖥 Server</option>
+              <option value="switch">🔀 Switch</option>
+              <option value="router">🌐 Router</option>
+              <option value="firewall">🛡 Firewall</option>
+              <option value="pc">💻 Computer</option>
+              <option value="printer">🖨 Printer</option>
+              <option value="storage">💾 Storage</option>
+              <option value="phone">📱 Phone</option>
+              <option value="ap">📡 Access Point</option>
+              <option value="other">⚙️ Other</option>
             </select>
           </div>
-          <div class="field"><label>IP Nebula</label><input id="nm-ip-nebula" placeholder="10.128.x.x" /></div>
+          <div class="field"><label>Nebula IP</label><input id="nm-ip-nebula" placeholder="10.128.x.x" /></div>
           <div class="field"><label>IPv6 Nebula</label><input id="nm-ipv6-nebula" placeholder="fd00:1234::x" /></div>
-          <div class="field"><label>Порт Nebula</label><input id="nm-port-nebula" type="number" placeholder="1194" /></div>
+          <div class="field"><label>Nebula Port</label><input id="nm-port-nebula" type="number" placeholder="1194" /></div>
         </div>
         <div class="row">
           <div class="field"><label>Groups</label><input id="nm-groups" placeholder="home,ssh" /></div>
-          <div class="field"><label>IP публичный</label><input id="nm-ip-public" placeholder="85.140.x.x" /></div>
+          <div class="field"><label>Public IP</label><input id="nm-ip-public" placeholder="85.140.x.x" /></div>
         </div>
-        <div class="field"><label>IP локальный</label><input id="nm-ip-local" placeholder="192.168.x.x" /></div>
+        <div class="field"><label>Local IP</label><input id="nm-ip-local" placeholder="192.168.x.x" /></div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
             <input type="checkbox" id="nm-is-lh" style="width:auto;margin:0" /> Lighthouse / Relay
@@ -599,14 +599,14 @@
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-use-relays" style="width:auto;margin:0" /> Использовать relay
+            <input type="checkbox" id="nm-use-relays" style="width:auto;margin:0" /> Use relay
           </label>
         </div>
         <div class="field"><label>SSH target</label><input id="nm-ssh-target" placeholder="root@192.168.1.10:/etc/nebula" /></div>
-        <div class="field"><label>Описание</label><textarea id="nm-desc" rows="2" placeholder="Описание узла"></textarea></div>
+        <div class="field"><label>Description</label><textarea id="nm-desc" rows="2" placeholder="DeNode description"></textarea></div>
         <div class="btns">
-          <button onclick="closeNodeModal()">Отмена</button>
-          <button class="primary" onclick="saveNodeModal()">Сохранить</button>
+          <button onclick="closeNodeModal()">Cancel</button>
+          <button class="primary" onclick="saveNodeModal()">Save</button>
         </div>
       </div>
     </div>
@@ -614,19 +614,19 @@
     <!-- Link Modal -->
     <div class="modal-overlay" id="link-modal">
       <div class="modal">
-        <h3 id="link-modal-title">Связь</h3>
-        <div class="field"><label>Тип</label>
+        <h3 id="link-modal-title">Link</h3>
+        <div class="field"><label>Type</label>
           <select id="lm-type">
-            <option value="physical">Физическая</option>
+            <option value="physical">Physical</option>
             <option value="wifi">WiFi</option>
-            <option value="virtual">Виртуальная</option>
+            <option value="virtual">Virtual</option>
           </select>
         </div>
-        <div class="field"><label>Метка</label><input id="lm-label" placeholder="Метка" /></div>
-        <div class="field"><label>Детали</label><textarea id="lm-details" rows="2" placeholder="VLAN ID и т.д."></textarea></div>
+        <div class="field"><label>Label</label><input id="lm-label" placeholder="Label" /></div>
+        <div class="field"><label>Details</label><textarea id="lm-details" rows="2" placeholder="VLAN ID, etc."></textarea></div>
         <div class="btns">
-          <button onclick="closeLinkModal()">Отмена</button>
-          <button class="primary" onclick="saveLinkModal()">Сохранить</button>
+          <button onclick="closeLinkModal()">Cancel</button>
+          <button class="primary" onclick="saveLinkModal()">Save</button>
         </div>
       </div>
     </div>
@@ -634,63 +634,63 @@
     <!-- Network Settings Modal -->
     <div class="modal-overlay" id="net-settings-modal">
       <div class="modal">
-        <h3>Настройки сети</h3>
+        <h3>Network Settings</h3>
         <div class="field"><label>Net Name</label><input id="ns-net-name" placeholder="my-vpn-network" /></div>
         <div class="field"><label>Dev</label><input id="ns-dev" placeholder="nebula1" /></div>
-        <div class="field"><label>CA PEM</label><textarea id="ns-ca-pem" rows="4" placeholder="Вставьте CA certificate..."></textarea></div>
-        <div class="field"><label>Public IP</label><input id="ns-in-pub" placeholder="Публичный IP для CA" /></div>
+        <div class="field"><label>CA PEM</label><textarea id="ns-ca-pem" rows="4" placeholder="Paste CA certificate..."></textarea></div>
+        <div class="field"><label>Public IP</label><input id="ns-in-pub" placeholder="Public IP for CA" /></div>
       <div class="field">
           <label>
             <input type="checkbox" id="ns-encrypted-ca" style="width:auto;margin-right:6px" onchange="document.getElementById('ns-passphrase-field').style.display=this.checked?'block':'none'" />
-            Зашифровать CA ключ (nebula-cert ca -encrypt)
+            Encrypt CA key (nebula-cert ca -encrypt)
           </label>
         </div>
         <div class="field" id="ns-passphrase-field" style="display:none">
           <label>Passphrase</label>
-          <input id="ns-ca-passphrase" type="password" placeholder="Пароль для шифрования CA ключа" />
+          <input id="ns-ca-passphrase" type="password" placeholder="Password for CA key encryption" />
         </div>
         <div class="btns">
-          <button onclick="closeNetSettings()">Отмена</button>
-          <button class="primary" onclick="saveNetSettings()">Сохранить</button>
+          <button onclick="closeNetSettings()">Cancel</button>
+          <button class="primary" onclick="saveNetSettings()">Save</button>
         </div>
       </div>
     </div>
 
     <!-- Link Popup -->
     <div class="link-popup" id="link-popup">
-      <button onclick="editLink()">✏️ Редактировать</button>
-      <button class="del" onclick="deleteLink()">🗑 Удалить</button>
+      <button onclick="editLink()">✏️ Edit</button>
+      <button class="del" onclick="deleteLink()">🗑 Delete</button>
     </div>
 
     <!-- Node Popup -->
     <div class="node-popup" id="node-popup">
-      <button onclick="editNodeFromPopup()">✏️ Редактировать</button>
+      <button onclick="editNodeFromPopup()">✏️ Edit</button>
       <div class="separator"></div>
-      <button class="del" onclick="deleteNodeFromPopup()">🗑 Удалить узел</button>
+      <button class="del" onclick="deleteNodeFromPopup()">🗑 Delete node</button>
     </div>
 
     <!-- Link Type Picker -->
     <div id="link-type-picker" class="link-type-picker">
-      <div class="ltl">Тип связи:</div>
+      <div class="ltl">Link type:</div>
       <div class="ltb">
-        <button data-type="physical" class="lt-btn" title="Физическая">🔌</button>
+        <button data-type="physical" class="lt-btn" title="Physical">🔌</button>
         <button data-type="wifi" class="lt-btn" title="WiFi">📶</button>
-        <button data-type="virtual" class="lt-btn" title="Виртуальная">🌐</button>
+        <button data-type="virtual" class="lt-btn" title="Virtual">🌐</button>
       </div>
     </div>
 
     <!-- API Token Modal -->
     <div class="modal-overlay" id="token-modal">
       <div class="modal">
-        <h3>🔑 API Токен</h3>
-        <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">Сервер требует аутентификацию. Введите токен, полученный от администратора.</p>
+        <h3>🔑 API Token</h3>
+        <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">Server requires authentication. Enter the token provided by the administrator.</p>
         <div class="field">
-          <label>Токен</label>
+          <label>Token</label>
           <input id="token-input" type="password" placeholder="NEBULA_MANAGER_API_TOKEN" />
         </div>
         <div class="btns">
-          <button onclick="closeTokenModal()">Отмена</button>
-          <button class="primary" onclick="submitToken()">Войти</button>
+          <button onclick="closeTokenModal()">Cancel</button>
+          <button class="primary" onclick="submitToken()">Login</button>
         </div>
       </div>
     </div>
