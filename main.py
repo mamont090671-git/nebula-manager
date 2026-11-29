@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 # ── Security ──
-from config.security import require_auth, secure_output_dir, _load_token  # noqa: E402
+from config.security import _load_token, require_auth, secure_output_dir  # noqa: E402
 
 # Project paths
 PROJECT_DIR = Path(__file__).resolve().parent
@@ -27,12 +27,13 @@ OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
 
 # Load API token from .env
-from config.security import API_TOKEN as _AT
+from config.security import API_TOKEN as _AT  # noqa: E402
+
 if not _AT:
-    from config.security import _load_token
     loaded = _load_token(PROJECT_DIR)
     if loaded:
         import config.security as sec
+
         sec.API_TOKEN = loaded
 
 # Sub-modules

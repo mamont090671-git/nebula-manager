@@ -13,6 +13,7 @@ from pathlib import Path
 
 API_TOKEN: str | None = None
 
+
 # Load from .env if exists
 def _load_token(env_dir: Path) -> str | None:
     _env_path = env_dir / ".env"
