@@ -771,12 +771,16 @@ document.addEventListener('keydown', e => {
 //  INIT
 // ═══════════════════════════════════════════
 const CANVAS_SIZE = 100000;
+const SVG_PADD = 50000;  // SVG покрывает отрицательные координаты
 
 function resizeCanvas() {
   canvas.style.width = CANVAS_SIZE + 'px';
   canvas.style.height = CANVAS_SIZE + 'px';
-  svgLayer.style.width = CANVAS_SIZE + 'px';
-  svgLayer.style.height = CANVAS_SIZE + 'px';
+  // SVG покрывает canvas + отступ на отрицательные координаты
+  svgLayer.style.top = -SVG_PADD + 'px';
+  svgLayer.style.left = -SVG_PADD + 'px';
+  svgLayer.style.width = (CANVAS_SIZE + SVG_PADD * 2) + 'px';
+  svgLayer.style.height = (CANVAS_SIZE + SVG_PADD * 2) + 'px';
 }
 
 window.addEventListener('load', () => {
