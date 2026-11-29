@@ -359,15 +359,12 @@ echo "Deployed to $REMOTE"
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-        # Copy CA to node dir if not exists
+        # Copy CA cert to node dir if not exists (ca.key NEVER goes to nodes)
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             import shutil
 
             shutil.copy2(ca_crt, node_dir / "ca.crt")
-        if ca_key.exists() and not (node_dir / "ca.key").exists():
-            import shutil
-
-            shutil.copy2(ca_key, node_dir / "ca.key")
+        # ca.key stays ONLY in output/ca/ — never copied to node directories
 
     generated["errors"].extend(cert_errors)
     return generated
