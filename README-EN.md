@@ -8,14 +8,21 @@ Combines capabilities from:
 
 ## Features
 
-- Visual Nebula network topology editor
+### Topology Editor
+- 100000×100000px canvas, pannable and zoomable
+- Nodes draggable to negative coordinates
+- Connections with **auto-closest edge** selection (no loops when dragging)
+- Dynamic card sizing (reads DOM `offsetWidth/Height`, no hardcoded values)
 - Node CRUD (servers, routers, PCs, phones, etc.)
 - Link CRUD (physical, WiFi, virtual)
-- Export to `config-nebula.yaml`
-- Import from `config-nebula.yaml`
+- Minimap for navigation
+
+### Nebula Config & Deploy
+- Generate `config-nebula.yaml` from map
+- Import `config-nebula.yaml` into map
 - Config validation (CIDR, port, ssh_target, blocklist)
 - CA certificate generation
-- Host certificate generation
+- Host certificate generation (node.crt/node.key)
 - Expiring certificate renewal
 - SSH config deployment to servers
 - Ansible dynamic inventory
