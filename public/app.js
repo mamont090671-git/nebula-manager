@@ -5,6 +5,20 @@
 // ═══════════════════════════════════════════
 let nodes = [];
 let links = [];
+
+// Транслитерация кириллицы → латиница
+function toASCII(text) {
+  if (!text) return '';
+  const map = {
+    'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'yo','ж':'zh','з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'kh','ц':'ts','ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya',
+    'А':'A','Б':'B','В':'V','Г':'G','Д':'D','Е':'E','Ё':'Yo','Ж':'Zh','З':'Z','И':'I','Й':'Y','К':'K','Л':'L','М':'M','Н':'N','О':'O','П':'P','Р':'R','С':'S','Т':'T','У':'U','Ф':'F','Х':'Kh','Ц':'Ts','Ч':'Ch','Ш':'Sh','Щ':'Shch','Ъ':'','Ы':'Y','Ь':'','Э':'E','Ю':'Yu','Я':'Ya',
+  };
+  return text.split('').map(c => map[c] !== undefined ? map[c] : (c.match(/[a-zA-Z0-9_-]/) ? c : '')).join('');
+}
+function stripNonAscii(text) {
+  if (!text) return '';
+  return text.replace(/[^\x20-\x7E]/g, '');
+}
 let panX = 0, panY = 0, zoom = 1;
 
 function saveViewport() {
@@ -109,7 +123,10 @@ async function loadMap() {
   try {
     const res = await fetch('/api/map/export');
     const data = await res.json();
-    nodes = data.nodes || [];
+    nodes = (data.nodes || []).map(n => ({
+      ...n,
+      label: toASCII(n.label || n.name || 'node'),
+    }));
     links = data.links || [];
     loadViewport();
     renderAll();
