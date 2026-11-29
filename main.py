@@ -186,40 +186,6 @@ async def generate_configs():
                 except Exception:
                     pass
 
-    # ── Step 3: Copy nebula + nebula-cert binaries to each node dir ──
-    for candidate in [FOR_ALL_DIR / "nebula", Path("/usr/bin/nebula")]:
-        if candidate.exists():
-            nebula_bin = str(candidate)
-            break
-    else:
-        nebula_bin = None
-
-    for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/bin/nebula-cert")]:
-        if candidate.exists():
-            nebula_cert_bin = str(candidate)
-            break
-    else:
-        nebula_cert_bin = None
-
-    lighthouses = config.get("lighthouse", {})
-    hosts = config.get("hosts", {})
-    all_nodes = {**lighthouses, **hosts}
-    for node_name in all_nodes:
-        node_dir = OUTPUT_DIR / node_name
-        node_dir.mkdir(parents=True, exist_ok=True)
-        if nebula_bin:
-            dest = node_dir / "nebula"
-            if not dest.exists():
-                import shutil
-                shutil.copy2(nebula_bin, dest)
-                dest.chmod(0o755)
-        if nebula_cert_bin:
-            dest = node_dir / "nebula-cert"
-            if not dest.exists():
-                import shutil
-                shutil.copy2(nebula_cert_bin, dest)
-                dest.chmod(0o755)
-
     # ── Step 4: Generate config.yaml for each node ──
     if not TEMPLATE_PATH.exists():
         raise HTTPException(status_code=404, detail="Template not found")
