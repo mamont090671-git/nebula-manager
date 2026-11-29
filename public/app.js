@@ -599,6 +599,12 @@ function saveNodeModal() {
   const ssh_target = document.getElementById('nm-ssh-target').value.trim();
   const desc = document.getElementById('nm-desc').value.trim();
 
+  // Валидация имени: ТОЛЬКО латиница, цифры, -, _
+  if (label && !/^[a-zA-Z0-9_-]+$/.test(label)) {
+    showStatus('Ошибка: имя узла — ТОЛЬКО a-z, 0-9, -, _. Кириллица запрещена.', false);
+    return;
+  }
+
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
