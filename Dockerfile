@@ -20,25 +20,24 @@ COPY tests/ tests/
 # ── Runtime stage ──
 FROM python:3.14-slim
 
-# Архитектура определяется на этапе сборки
+ARG NEBULA_VERSION=1.9.2
 ARG TARGETARCH
 
-# Установка nebula-cert
+# Установить зависимости
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates ssh-client && \
+    rm -rf /var/lib/apt/lists/*
+
+# Скачать nebula-cert
 RUN ARCH="${TARGETARCH:-amd64}" && \
     if [ "$ARCH" = "arm64" ]; then \
         NEBULA_ARCH="linux-arm64"; \
     else \
         NEBULA_ARCH="linux-amd64"; \
     fi && \
-    curl -fsSL "https://github.com/slackhq/nebula/releases/download/v1.9.2/nebula-amd64-v1.9.2.tar.gz" \
+    curl -fsSL "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}-v${NEBULA_VERSION}.tar.gz" \
       | tar xz -C /tmp && \
     mv /tmp/nebula-cert /usr/local/bin/nebula-cert && \
-    chmod +x /usr/local/bin/nebula-cert && \
-    rm -rf /tmp/* && \
-    apt-get update && \
-    apt-get install -y --no-install-recommends curl ca-certificates ssh-client && \
-    apt-get purge -y --auto-remove && \
-    rm -rf /var/lib/apt/lists/*
+    chmod +x /usr/local/bin/nebula-cert
 
 # Пользователь
 RUN groupadd -r nebula && useradd -r -g nebula -d /app -s /sbin/nologin nebula
