@@ -14,6 +14,7 @@ function getToken() {
 }
 function setToken(token) {
   if (token) { sessionStorage.setItem(API_TOKEN_STORAGE, token); }
+}
 
 // ── Token-aware fetch ──
 async function apiFetch(url, options = {}) {
