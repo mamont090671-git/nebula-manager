@@ -26,10 +26,23 @@ if [ "$1" = "--enable" ]; then
     fi
     TOKEN="$2"
     echo "NEBULA_MANAGER_API_TOKEN=$TOKEN" > "$ENV_FILE"
-    echo "API токен включён. Перезапустите сервер."
+    echo "API токен включён. Перезапуск сервера..."
+    # Перезапуск uvicorn
+    pkill -f "uvicorn main:app" 2>/dev/null || true
+    sleep 1
+    cd "$SCRIPT_DIR"
+    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
+    sleep 2
+    echo "Сервер перезапущен."
 elif [ "$1" = "--disable" ]; then
     rm -f "$ENV_FILE"
-    echo "API токен выключен."
+    echo "API токен выключен. Перезапуск сервера..."
+    pkill -f "uvicorn main:app" 2>/dev/null || true
+    sleep 1
+    cd "$SCRIPT_DIR"
+    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
+    sleep 2
+    echo "Сервер перезапущен."
 elif [ "$1" = "--token" ]; then
     if [ -f "$ENV_FILE" ]; then
         grep "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" | head -1 | cut -d= -f2-
