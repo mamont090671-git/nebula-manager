@@ -406,7 +406,8 @@ document.addEventListener('mousemove', e => {
   }
   if (dragNode) {
     const wp = screenToWorld(e.clientX, e.clientY);
-    const nx = snap(wp.x - dragOffX), ny = snap(wp.y - dragOffY);
+    const nx = Math.max(0, Math.min(CANVAS_SIZE, snap(wp.x - dragOffX))),
+      ny = Math.max(0, Math.min(CANVAS_SIZE, snap(wp.y - dragOffY)));
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
@@ -776,11 +777,8 @@ const SVG_PADD = 50000;  // SVG покрывает отрицательные к
 function resizeCanvas() {
   canvas.style.width = CANVAS_SIZE + 'px';
   canvas.style.height = CANVAS_SIZE + 'px';
-  // SVG покрывает canvas + отступ на отрицательные координаты
-  svgLayer.style.top = -SVG_PADD + 'px';
-  svgLayer.style.left = -SVG_PADD + 'px';
-  svgLayer.style.width = (CANVAS_SIZE + SVG_PADD * 2) + 'px';
-  svgLayer.style.height = (CANVAS_SIZE + SVG_PADD * 2) + 'px';
+  svgLayer.style.width = CANVAS_SIZE + 'px';
+  svgLayer.style.height = CANVAS_SIZE + 'px';
 }
 
 window.addEventListener('load', () => {
