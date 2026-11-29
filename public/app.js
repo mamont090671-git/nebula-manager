@@ -550,6 +550,7 @@ function openAddNode() {
   document.getElementById('nm-groups').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
+  document.getElementById('nm-use-relays').checked = false;
   document.getElementById('nm-ip-public').value = '';
   document.getElementById('nm-ip-local').value = '';
   document.getElementById('nm-ssh-target').value = '';
@@ -570,6 +571,7 @@ function openEditNode(id) {
   document.getElementById('nm-groups').value = (n.groups || []).join(',');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
+  document.getElementById('nm-use-relays').checked = !!n.use_relays;
   document.getElementById('nm-ip-public').value = n.ip_public || '';
   document.getElementById('nm-ip-local').value = n.ip_local || '';
   document.getElementById('nm-ssh-target').value = n.ssh_target || '';
@@ -590,6 +592,7 @@ function saveNodeModal() {
   const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim();
   const groups_str = document.getElementById('nm-groups').value.trim();
   const is_lh = document.getElementById('nm-is-lh').checked;
+  const use_relays = document.getElementById('nm-use-relays').checked;
   const port_nebula = document.getElementById('nm-port-nebula').value.trim();
   const ip_public = document.getElementById('nm-ip-public').value.trim();
   const ip_local = document.getElementById('nm-ip-local').value.trim();
@@ -601,6 +604,7 @@ function saveNodeModal() {
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.port_nebula = port_nebula; editingNode.is_lh = is_lh;
+    editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
     showStatus('Узел обновлён', true);
@@ -612,7 +616,7 @@ function saveNodeModal() {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
-      port_nebula, is_lh, ip_public, ip_local, ssh_target, desc,
+      port_nebula, is_lh, use_relays, ip_public, ip_local, ssh_target, desc,
       x: snap(cx), y: snap(cy),
       color: NODE_COLORS[type] || '#4a90d9',
       created_at: new Date().toISOString(),

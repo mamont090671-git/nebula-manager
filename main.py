@@ -937,6 +937,12 @@ async def import_map(data: dict):
         else:
             new_hosts[name] = entry
 
+        # use_relays для всех типов узлов
+        if "use_relays" in node:
+            target = new_lighthouse.get(name) or new_hosts.get(name)
+            if target:
+                target["use_relays"] = node["use_relays"]
+
     config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts
 
@@ -991,6 +997,7 @@ async def export_map():
                 ),
                 "is_lh": True,
                 "is_relay": data.get("am_relay", False),
+                "use_relays": data.get("use_relays", False),
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
@@ -1014,6 +1021,7 @@ async def export_map():
                     else (data.get("groups", "").split(",") if data.get("groups") else [])
                 ),
                 "is_lh": False,
+                "use_relays": data.get("use_relays", False),
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),

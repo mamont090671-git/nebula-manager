@@ -173,7 +173,11 @@ class ConfigGenerator:
             am_relay_val = "false"
             am_aware_val = "false"
             port_val = str(node_data.get("port", "4242"))
-            use_relays_val = "true" if port_val == "0" else "false"
+            # use_relays из данных узла, fallback на port==0
+            if "use_relays" in node_data:
+                use_relays_val = str(node_data["use_relays"]).lower()
+            else:
+                use_relays_val = "true" if port_val == "0" else "false"
 
         relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
         listen_host = "[::]"
