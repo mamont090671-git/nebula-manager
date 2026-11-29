@@ -721,6 +721,9 @@ async def import_map(data: dict):
             "groups": node.get("groups", "home"),
             "nebula_ip": {},
             "port": node.get("port_nebula", "4242"),
+            "_map_id": node.get("id", ""),  # сохранить frontend id
+            "_map_x": node.get("x", 0),    # координаты позиции
+            "_map_y": node.get("y", 0),
         }
         if node.get("ip_nebula"):
             entry["nebula_ip"]["ipv4"] = node["ip_nebula"]
@@ -732,6 +735,9 @@ async def import_map(data: dict):
             entry["ssh_target"] = node["ssh_target"]
         if node.get("name"):
             entry["name"] = node["name"]
+        # Сохраняем тип узла
+        if node.get("type") and node.get("type") != "host":
+            entry["_node_type"] = node["type"]
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             entry["am_lighthouse"] = True
@@ -779,9 +785,9 @@ async def export_map():
     for name, data in config.get("lighthouse", {}).items():
         nodes.append(
             {
-                "id": name,
-                "label": name,
-                "type": "lighthouse",
+                "id": data.get("_map_id", name),
+                "label": data.get("name", name),
+                "type": data.get("_node_type", "lighthouse"),
                 "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
@@ -790,6 +796,8 @@ async def export_map():
                 "is_lh": True,
                 "is_relay": data.get("am_relay", False),
                 "ssh_target": data.get("ssh_target", ""),
+                "x": data.get("_map_x", 0),
+                "y": data.get("_map_y", 0),
             }
         )
 
@@ -797,9 +805,9 @@ async def export_map():
     for name, data in config.get("hosts", {}).items():
         nodes.append(
             {
-                "id": name,
-                "label": name,
-                "type": "host",
+                "id": data.get("_map_id", name),
+                "label": data.get("name", name),
+                "type": data.get("_node_type", "host"),
                 "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),
@@ -807,6 +815,8 @@ async def export_map():
                 "groups": data.get("groups", "") if isinstance(data.get("groups"), list) else (data.get("groups", "").split(",") if data.get("groups") else []),
                 "is_lh": False,
                 "ssh_target": data.get("ssh_target", ""),
+                "x": data.get("_map_x", 0),
+                "y": data.get("_map_y", 0),
             }
         )
 
