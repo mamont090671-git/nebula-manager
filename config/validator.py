@@ -1,0 +1,181 @@
+"""
+Config validator for nebula-manager.
+Wraps validators.py logic from nebula-config.
+"""
+
+import ipaddress
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "config-nebula.yaml"
+
+
+def _validate_fingerprint(fp: str) -> bool:
+    """Проверяет формат отпечатка SHA-256: sha256:<64 hex chars>"""
+    pattern = r"^sha256:[0-9a-fA-F]{64}$"
+    return bool(re.match(pattern, fp))
+
+
+@dataclass
+class NebulaIP:
+    ipv4: str | None = None
+    ipv6: str | None = None
+
+    def __post_init__(self):
+        if self.ipv4:
+            try:
+                IPv4Network = ipaddress.IPv4Network
+                IPv4Network(self.ipv4, strict=False)
+            except ValueError:
+                raise ValueError(f"Невалидный IPv4 CIDR: {self.ipv4}")
+        if self.ipv6:
+            try:
+                IPv6Network = ipaddress.IPv6Network
+                IPv6Network(self.ipv6, strict=False)
+            except ValueError:
+                raise ValueError(f"Невалидный IPv6 CIDR: {self.ipv6}")
+
+
+@dataclass
+class HostConfig:
+    groups: str
+    nebula_ip: NebulaIP
+    port: str = "4242"
+    public_ip: str | None = None
+    name: str | None = None
+
+    def __post_init__(self):
+        try:
+            p = int(self.port)
+        except ValueError:
+            raise ValueError(f"Порт должен быть числом: {self.port}")
+        if p < 0 or p > 65535:
+            raise ValueError(f"Порт должен быть 0-65535, получено: {p}")
+        if self.public_ip:
+            try:
+                ipaddress.ip_address(self.public_ip)
+            except ValueError:
+                raise ValueError(f"Невалидный публичный IP: {self.public_ip}")
+
+
+@dataclass
+class LighthouseConfig:
+    groups: str
+    nebula_ip: NebulaIP
+    port: str
+    public_ip: str | None = None
+    am_relay: bool = False
+
+    def __post_init__(self):
+        try:
+            p = int(self.port)
+        except ValueError:
+            raise ValueError(f"Порт должен быть числом: {self.port}")
+        if p < 0 or p > 65535:
+            raise ValueError(f"Порт должен быть 0-65535, получено: {p}")
+        if self.public_ip:
+            try:
+                ipaddress.ip_address(self.public_ip)
+            except ValueError:
+                raise ValueError(f"Невалидный публичный IP: {self.public_ip}")
+        if self.am_relay and not self.public_ip:
+            raise ValueError("am_relay: true требует public_ip")
+
+
+@dataclass
+class NebulaConfig:
+    net_name: str
+    relay_servers: list = field(default_factory=list)
+    ca_pem: str = ""
+    in_pub: str | dict | None = None
+    ca_key_path: str = ""
+    blocklist: list = field(default_factory=list)
+    lighthouse: dict = field(default_factory=dict)
+    hosts: dict = field(default_factory=dict)
+    preferred_ranges: list = field(default_factory=list)
+    routes: dict = field(default_factory=dict)
+    unsafe_routes: dict = field(default_factory=dict)
+    firewall_inbound: list = field(default_factory=list)
+
+    def __post_init__(self):
+        if not self.net_name.strip():
+            raise ValueError("net-name не может быть пустым")
+        self.ca_pem = self.ca_pem.strip() if self.ca_pem else ""
+        self.in_pub = (
+            self.in_pub.strip() if isinstance(self.in_pub, str) else self.in_pub
+        )
+        self.ca_key_path = self.ca_key_path.strip() if self.ca_key_path else ""
+
+        # nebula_ip обязателен
+        for label, nodes in [("lighthouse", self.lighthouse), ("host", self.hosts)]:
+            for name, data in nodes.items():
+                if isinstance(data, dict):
+                    nip = data.get("nebula_ip", {})
+                    if not nip.get("ipv4") and not nip.get("ipv6"):
+                        raise ValueError(f"{label} '{name}': обязано иметь nebula_ip.ipv4 или nebula_ip.ipv6")
+
+        # валидация relay_servers
+        seen = set()
+        for ip in self.relay_servers:
+            if ip in seen:
+                raise ValueError(f"Дублирующийся relay_server: {ip}")
+            try:
+                ipaddress.ip_address(ip)
+            except ValueError:
+                raise ValueError(f"Невалидный relay_server IP: {ip}")
+            seen.add(ip)
+
+        # валидация ssh_target
+        for label, nodes in [("lighthouse", self.lighthouse), ("host", self.hosts)]:
+            for name, data in nodes.items():
+                if isinstance(data, dict):
+                    st = data.get("ssh_target", "")
+                    if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+:/[a-zA-Z0-9/_-]+$", st):
+                        raise ValueError(f"{label} '{name}': неверный формат ssh_target: {st}")
+
+        # валидация blocklist
+        for fp in self.blocklist:
+            if not _validate_fingerprint(fp):
+                raise ValueError(f"Невалидный отпечаток в blocklist: {fp}")
+
+
+class ConfigValidator:
+    """Валидатор config-nebula.yaml."""
+
+    @staticmethod
+    def validate(config_dict: dict) -> tuple[bool, str]:
+        """Безопасная валидация. Возвращает (is_valid, error)."""
+        try:
+            NebulaConfig(
+                net_name=config_dict.get("net-name", ""),
+                relay_servers=config_dict.get("relay_servers", []),
+                ca_pem=config_dict.get("ca_pem", ""),
+                in_pub=config_dict.get("in_pub", ""),
+                ca_key_path=config_dict.get("ca_key_path", ""),
+                blocklist=config_dict.get("blocklist", []) or [],
+                lighthouse=config_dict.get("lighthouse", {}),
+                hosts=config_dict.get("hosts", {}),
+                preferred_ranges=config_dict.get("preferred_ranges", []) or [],
+                routes=config_dict.get("routes", {}) or {},
+                unsafe_routes=config_dict.get("unsafe_routes", {}) or {},
+                firewall_inbound=config_dict.get("firewall_inbound", []) or [],
+            )
+            return True, ""
+        except Exception as e:
+            return False, str(e)
+
+    @staticmethod
+    def load_config() -> dict | None:
+        """Загрузить и валидировать config-nebula.yaml."""
+        if not CONFIG_PATH.exists():
+            return None
+        try:
+            import yaml
+            with open(CONFIG_PATH, encoding="utf-8") as f:
+                data = yaml.safe_load(f)
+            if not isinstance(data, dict):
+                return None
+            return data
+        except Exception:
+            return None

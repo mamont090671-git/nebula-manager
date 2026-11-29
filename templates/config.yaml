@@ -1,0 +1,81 @@
+# Nebula unified config template (nebula-manager)
+
+# PKI credentials (V2)
+pki:
+  ca: /etc/nebula/ca.crt
+  cert: /etc/nebula/{{HOST_NAME}}.crt
+  key: /etc/nebula/{{HOST_NAME}}.key
+
+  # blocklist (populated automatically from config-nebula.yaml):
+  # blocklist:
+  #   - "sha256:..."
+
+# Static host map (populated by generator)
+# STATIC_HOST_MAP
+
+# Lighthouse settings
+lighthouse:
+  am_lighthouse: {{AM_AWARE}}
+  interval: 60
+  hosts:
+    # LHM
+
+# Listen address
+listen:
+  host: "{{LISTEN_HOST}}"
+  port: {{LISTEN_PORT}}
+
+# NAT punchy settings
+punchy:
+  punch: true
+  respond: true
+  delay: 1s
+
+# Relay servers (populated by generator)
+relay:
+  relays:
+    # RELAYS
+  use_relays: {{USE_RELAYS}}
+  am_relay: {{AM_RELAY}}
+
+# Preferred ranges
+preferred_ranges:
+  - "{{NETWORK_SUBNET}}"
+
+# Virtual interface
+tun:
+  dev: {{NETWORK_DEV}}
+  drop_local_broadcast: true
+  drop_multicast: true
+  tx_queue: 500
+  mtu: 1300
+  routes:
+  unsafe_routes:
+
+# Tunnel management
+tunnels:
+  drop_inactive: true
+  inactivity_timeout: 10m
+
+# Logging
+logging:
+  level: info
+  format: text
+
+# Firewall
+firewall:
+  conntrack:
+    tcp_timeout: 12m
+    udp_timeout: 3m
+    default_timeout: 10m
+
+  outbound:
+    - port: any
+      proto: any
+      host: any
+
+  inbound:
+    - port: any
+      proto: any
+      host: any
+  # FIREWALL

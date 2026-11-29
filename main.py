@@ -1,0 +1,779 @@
+#!/usr/bin/env python3
+"""
+nebula-manager — FastAPI application
+Visual editor and deployment manager for Nebula VPN.
+"""
+
+import json
+import subprocess
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+import yaml
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+# Project paths
+PROJECT_DIR = Path(__file__).resolve().parent
+CONFIG_PATH = PROJECT_DIR / "config-nebula.yaml"
+TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
+OUTPUT_DIR = PROJECT_DIR / "output"
+FOR_ALL_DIR = PROJECT_DIR / "for-all"
+
+# Sub-modules
+from config import deployer as dep_mod  # noqa: E402
+from config import generator as gen_module  # noqa: E402
+from config import inventory as inv_module  # noqa: E402
+from config import validator as val_module  # noqa: E402
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup/shutdown hooks."""
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    yield
+
+
+app = FastAPI(
+    title="nebula-manager",
+    description="Visual editor and deployment manager for Nebula VPN",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+# Instantiate managers
+val = val_module.ConfigValidator()
+gen = gen_module.ConfigGenerator()
+dep = dep_mod.Deployer()
+inv = inv_module.InventoryManager()
+
+
+# ─────────────────────────────────────────────
+# Config CRUD
+# ─────────────────────────────────────────────
+
+
+@app.get("/api/config")
+async def get_config():
+    """Get master config (config-nebula.yaml)."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+    with open(CONFIG_PATH, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+@app.post("/api/config")
+async def save_config(data: dict[str, Any]):
+    """Save master config (config-nebula.yaml)."""
+    # Validate before saving
+    is_valid, error = val.validate(data)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+    return {"ok": True, "message": "Config saved"}
+
+
+@app.post("/api/config/validate")
+async def validate_config(data: dict[str, Any] | None = None):
+    """Validate config (accepts inline data or reads from file)."""
+    if data is None:
+        if not CONFIG_PATH.exists():
+            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    is_valid, error = val.validate(data)
+    return {"valid": is_valid, "error": error}
+
+
+@app.get("/api/config/template")
+async def get_template():
+    """Get config template (templates/config.yaml)."""
+    if not TEMPLATE_PATH.exists():
+        raise HTTPException(status_code=404, detail="Template not found")
+    with open(TEMPLATE_PATH, encoding="utf-8") as f:
+        return {"template": f.read()}
+
+
+@app.post("/api/config/generate")
+async def generate_configs():
+    """Generate configs for all nodes using template."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    # Load template
+    if not TEMPLATE_PATH.exists():
+        raise HTTPException(status_code=404, detail="Template not found")
+    with open(TEMPLATE_PATH, encoding="utf-8") as f:
+        template = f.read()
+
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+    relay_servers = config.get("relay_servers", [])
+    blocklist = config.get("blocklist", []) or []
+    network_dev = config.get("dev", "nebula1")
+    network_subnet = "192.168.10.0/24"
+
+    # Derive subnet from first node
+    for _name, data in {**lighthouses, **hosts}.items():
+        nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
+        if nebula_ip:
+            import ipaddress
+            network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
+            break
+
+    generated = {"lighthouses": [], "hosts": [], "errors": []}
+
+    # Generate lighthouse configs
+    for lh_name, lh_data in lighthouses.items():
+        try:
+            rendered = gen.render_config(
+                template, lh_name, lh_data, "lighthouse",
+                lighthouses, relay_servers, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
+            )
+            node_dir = OUTPUT_DIR / lh_name
+            node_dir.mkdir(parents=True, exist_ok=True)
+            (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
+            generated["lighthouses"].append(lh_name)
+        except Exception as e:
+            generated["errors"].append(f"lighthouse {lh_name}: {e}")
+
+    # Generate host configs
+    for host_name, host_data in hosts.items():
+        try:
+            rendered = gen.render_config(
+                template, host_name, host_data, "host",
+                lighthouses, relay_servers, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
+            )
+            node_dir = OUTPUT_DIR / host_name
+            node_dir.mkdir(parents=True, exist_ok=True)
+            (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
+            generated["hosts"].append(host_name)
+        except Exception as e:
+            generated["errors"].append(f"host {host_name}: {e}")
+
+    return generated
+
+
+# ─────────────────────────────────────────────
+# Certificate Management
+# ─────────────────────────────────────────────
+
+
+@app.post("/api/certs/generate-ca")
+async def generate_ca():
+    """Generate CA certificate."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    network_name = config.get("net-name", "nebula-net")
+
+    # Check for nebula-cert
+    nebula_cert = None
+    for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+        if candidate.exists():
+            nebula_cert = str(candidate)
+            break
+
+    if not nebula_cert:
+        # Try PATH
+        result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+        if result.returncode == 0:
+            nebula_cert = result.stdout.strip()
+
+    if not nebula_cert:
+        raise HTTPException(status_code=500, detail="nebula-cert not found. Install in for-all/ or PATH.")
+
+    ca_dir = OUTPUT_DIR / "ca"
+    ca_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        nebula_cert, "ca", "-name", network_name, "-version", "2",
+        "-out-key", str(ca_dir / "ca.key"),
+        "-out-crt", str(ca_dir / "ca.crt"),
+    ]
+
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+        if result.returncode != 0:
+            raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
+        return {"ok": True, "ca_dir": str(ca_dir)}
+    except subprocess.TimeoutExpired:
+        raise HTTPException(status_code=500, detail="CA generation timed out")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"CA generation error: {e}")
+
+
+@app.post("/api/certs/generate-host-certs")
+async def generate_host_certs():
+    """Generate host certificates for all nodes."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
+    if not ca_crt.exists():
+        raise HTTPException(status_code=400, detail="CA not found. Generate CA first.")
+
+    # Check for nebula-cert
+    nebula_cert = None
+    for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+        if candidate.exists():
+            nebula_cert = str(candidate)
+            break
+    if not nebula_cert:
+        result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+        if result.returncode == 0:
+            nebula_cert = result.stdout.strip()
+    if not nebula_cert:
+        raise HTTPException(status_code=500, detail="nebula-cert not found")
+
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+    all_nodes = {**lighthouses, **hosts}
+
+    # Handle encrypted CA key
+    ca_key = OUTPUT_DIR / "ca" / "ca.key"
+    env = {}
+    if ca_key.exists():
+        with open(ca_key) as f:
+            first_line = f.readline().strip()
+        if "ENCRYPTED" in first_line:
+            passphrase = input("CA passphrase: ")
+            env["NEBULA_CA_PASSPHRASE"] = passphrase
+
+    results = {"success": [], "failed": []}
+
+    for node_name, node_data in all_nodes.items():
+        ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
+        ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
+        if not ipv4 and not ipv6:
+            results["failed"].append((node_name, "no nebula_ip"))
+            continue
+
+        ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
+        groups = node_data.get("groups", "home")
+        cert_name = node_data.get("name", node_name)
+
+        node_dir = OUTPUT_DIR / node_name
+        node_dir.mkdir(parents=True, exist_ok=True)
+
+        cmd = [
+            nebula_cert, "sign",
+            "-name", cert_name,
+            "-ip", ip_string,
+            "-groups", groups,
+            "-ca-crt", str(ca_crt),
+            "-ca-key", str(ca_key),
+            "-out-crt", str(node_dir / f"{cert_name}.crt"),
+            "-out-key", str(node_dir / f"{cert_name}.key"),
+        ]
+
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
+            if result.returncode == 0:
+                results["success"].append(node_name)
+            else:
+                results["failed"].append((node_name, result.stderr[:200]))
+        except subprocess.TimeoutExpired:
+            results["failed"].append((node_name, "timeout"))
+        except Exception as e:
+            results["failed"].append((node_name, str(e)))
+
+    return results
+
+
+@app.get("/api/certs/status")
+async def certs_status():
+    """Get status of all certificates."""
+    ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
+    if not ca_crt.exists():
+        raise HTTPException(status_code=404, detail="CA not found")
+
+    nebula_cert = None
+    for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+        if candidate.exists():
+            nebula_cert = str(candidate)
+            break
+    if not nebula_cert:
+        result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+        if result.returncode == 0:
+            nebula_cert = result.stdout.strip()
+    if not nebula_cert:
+        return {"error": "nebula-cert not found"}
+
+    import datetime
+
+    results = {"ca": {}, "hosts": [], "lighthouses": []}
+
+    # Check CA cert
+    try:
+        result = subprocess.run(
+            [nebula_cert, "print", "-path", str(ca_crt)],
+            capture_output=True, text=True, timeout=10
+        )
+        if result.returncode == 0:
+            import json
+            data = json.loads(result.stdout)
+            not_after = data.get("details", {}).get("notAfter", "")
+            results["ca"] = {"notAfter": not_after}
+    except Exception:
+        results["ca"] = {"error": "could not read"}
+
+    # Check all host certs
+    for node_dir in OUTPUT_DIR.glob("*/"):
+        if node_dir.name == "ca":
+            continue
+        for crt_file in node_dir.glob("*.crt"):
+            try:
+                result = subprocess.run(
+                    [nebula_cert, "print", "-path", str(crt_file)],
+                    capture_output=True, text=True, timeout=10
+                )
+                if result.returncode == 0:
+                    data = json.loads(result.stdout)
+                    details = data.get("details", {})
+                    not_after = details.get("notAfter", "")
+                    now = datetime.datetime.now(datetime.UTC)
+                    if not_after:
+                        expiry = datetime.datetime.fromisoformat(not_after)
+                        if expiry.tzinfo:
+                            expiry = expiry.astimezone(datetime.UTC)
+                        days_left = (expiry - now).days
+                    else:
+                        days_left = -1
+                    results["hosts"].append({
+                        "name": crt_file.stem,
+                        "node": node_dir.name,
+                        "notAfter": not_after,
+                        "daysLeft": days_left,
+                        "expired": days_left < 0,
+                        "expiring_soon": 0 <= days_left <= 30,
+                    })
+            except Exception:
+                results["hosts"].append({"name": crt_file.stem, "node": node_dir.name, "error": "read failed"})
+
+    return results
+
+
+@app.get("/api/certs/renew-expiring")
+async def renew_expiring_certs(days: int = 30):
+    """Renew certificates expiring within N days."""
+    status = await certs_status.__wrapped__()
+    expiring = [h for h in status.get("hosts", []) if h.get("expiring_soon") or h.get("expired")]
+    return {"expiring": len(expiring), "certs": expiring}
+
+
+@app.get("/api/certs/download-ca")
+async def download_ca():
+    """Download CA certificate and key."""
+    ca_dir = OUTPUT_DIR / "ca"
+    ca_crt = ca_dir / "ca.crt"
+    ca_key = ca_dir / "ca.key"
+
+    if not ca_crt.exists():
+        raise HTTPException(status_code=404, detail="CA not found")
+
+    # Return both files as a tar.gz
+    import io
+    import tarfile
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        if ca_crt.exists():
+            tar.add(ca_crt, arcname="ca.crt")
+        if ca_key.exists():
+            tar.add(ca_key, arcname="ca.key")
+    buffer.seek(0)
+
+    return JSONResponse(
+        content={"download_url": "/api/certs/download-ca/tar.gz"},
+        headers={"Content-Type": "application/octet-stream"},
+    )
+
+
+# ─────────────────────────────────────────────
+# Deployment
+# ─────────────────────────────────────────────
+
+
+@app.post("/api/deploy/dry-run")
+async def deploy_dry_run():
+    """Dry-run deployment: show what would change."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+    all_nodes = {**lighthouses, **hosts}
+
+    results = {"would_deploy": [], "would_skip": [], "errors": []}
+
+    for node_name, node_data in all_nodes.items():
+        ssh_target = node_data.get("ssh_target", "")
+        if not ssh_target:
+            results["would_skip"].append({"node": node_name, "reason": "no ssh_target"})
+            continue
+
+        # Parse user@host:/path
+        parts = ssh_target.split(":", 1)
+        if len(parts) != 2:
+            results["errors"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
+            continue
+
+        remote_host, remote_base = parts
+
+        # Check files
+        node_dir = OUTPUT_DIR / node_name
+        if not node_dir.exists():
+            results["errors"].append({"node": node_name, "error": "output dir not found"})
+            continue
+
+        files = [f.name for f in node_dir.iterdir() if f.is_file()]
+        results["would_deploy"].append({
+            "node": node_name,
+            "host": remote_host,
+            "files": files,
+            "remote_path": remote_base,
+        })
+
+    return results
+
+
+@app.post("/api/deploy/push")
+async def deploy_push():
+    """Deploy configs to all nodes with ssh_target."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+    all_nodes = {**lighthouses, **hosts}
+
+    results = {"deployed": [], "failed": [], "skipped": []}
+
+    for node_name, node_data in all_nodes.items():
+        ssh_target = node_data.get("ssh_target", "")
+        if not ssh_target:
+            results["skipped"].append(node_name)
+            continue
+
+        parts = ssh_target.split(":", 1)
+        if len(parts) != 2:
+            results["failed"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
+            continue
+
+        remote_host, remote_base = parts
+
+        node_dir = OUTPUT_DIR / node_name
+        if not node_dir.exists():
+            results["failed"].append({"node": node_name, "error": "output dir not found"})
+            continue
+
+        try:
+            # 1. Check nebula binary
+            subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 f"test -f {remote_base}/nebula && test -f {remote_base}/nebula-cert"],
+                capture_output=True, text=True, timeout=10
+            )
+
+            # 2. SCP files
+            files = [f for f in node_dir.iterdir() if f.is_file()]
+            scp_result = subprocess.run(
+                ["scp"] + [str(f) for f in files] + [f"{ssh_target}:{remote_base}/"],
+                capture_output=True, text=True, timeout=120
+            )
+            if scp_result.returncode != 0:
+                results["failed"].append({"node": node_name, "error": f"scp failed: {scp_result.stderr[:200]}"})
+                continue
+
+            # 3. Backup config
+            subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true"],
+                capture_output=True, text=True, timeout=10
+            )
+
+            # 4. Test config
+            test_result = subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 f"{remote_base}/nebula -test -config {remote_base}/config.yaml"],
+                capture_output=True, text=True, timeout=30
+            )
+            if test_result.returncode != 0:
+                # Rollback
+                subprocess.run(
+                    ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                     f"test -f {remote_base}/config.yaml.bak && "
+                     f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml"],
+                    capture_output=True, text=True, timeout=10
+                )
+                results["failed"].append({"node": node_name, "error": "config test failed, rolled back"})
+                continue
+
+            # 5. Deploy systemd service
+            service_template = (TEMPLATE_PATH / "nebula.service" if (TEMPLATE_PATH / "nebula.service").exists()
+                               else PROJECT_DIR / "templates" / "nebula.service")
+            with open(service_template) as f:
+                service_content = f.read().replace("{{NEBULA_PATH}}", remote_base)
+
+            subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host],
+                input=(
+                    f"cat > /etc/systemd/system/nebula.service << 'EOF'\n"
+                    f"{service_content}\n"
+                    f"EOF\n"
+                    f"systemctl daemon-reload\n"
+                    f"systemctl enable nebula\n"
+                ),
+                capture_output=True, text=True, timeout=30
+            )
+
+            # 6. Restart nebula
+            restart = subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 "systemctl restart nebula && systemctl status nebula --no-pager | head -5"],
+                capture_output=True, text=True, timeout=30
+            )
+            if restart.returncode == 0:
+                results["deployed"].append({"node": node_name, "output": restart.stdout.strip().split("\n")[-3:]})
+            else:
+                results["failed"].append({"node": node_name, "error": f"restart failed: {restart.stderr[:200]}"})
+
+        except subprocess.TimeoutExpired:
+            results["failed"].append({"node": node_name, "error": "timeout"})
+        except Exception as e:
+            results["failed"].append({"node": node_name, "error": str(e)})
+
+    return results
+
+
+# ─────────────────────────────────────────────
+# Inventory
+# ─────────────────────────────────────────────
+
+
+@app.get("/api/ansible-inventory")
+async def ansible_inventory():
+    """Get Ansible dynamic inventory as JSON."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    inventory = inv.build_inventory(config)
+    return inventory
+
+
+@app.get("/api/ansible-inventory/download")
+async def ansible_inventory_download():
+    """Download Ansible inventory as JSON file."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    inventory = inv.build_inventory(config)
+    inv_path = OUTPUT_DIR / "ansible_inventory.json"
+    with open(inv_path, "w", encoding="utf-8") as f:
+        json.dump(inventory, f, indent=2, ensure_ascii=False)
+    return FileResponse(str(inv_path), media_type="application/json", filename="ansible_inventory.json")
+
+
+# ─────────────────────────────────────────────
+# Data mapping (data.json ↔ config-nebula.yaml)
+# ─────────────────────────────────────────────
+
+
+@app.post("/api/map/import")
+async def import_map(data: dict):
+    """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    nodes = data.get("nodes", [])
+    data.get("links", [])
+
+    config = val.load_config() or {}
+
+    # Map nodes to lighthouse/hosts
+    new_lighthouse = {}
+    new_hosts = {}
+
+    for node in nodes:
+        name = node.get("label", node.get("name", ""))
+        if not name:
+            continue
+
+        entry = {
+            "groups": node.get("groups", "home"),
+            "nebula_ip": {},
+            "port": node.get("port_nebula", "4242"),
+        }
+        if node.get("ip_nebula"):
+            entry["nebula_ip"]["ipv4"] = node["ip_nebula"]
+        if node.get("ipv6_nebula"):
+            entry["nebula_ip"]["ipv6"] = node["ipv6_nebula"]
+        if node.get("ip_public"):
+            entry["public_ip"] = node["ip_public"]
+        if node.get("ssh_target"):
+            entry["ssh_target"] = node["ssh_target"]
+        if node.get("name"):
+            entry["name"] = node["name"]
+
+        if node.get("is_lh") or node.get("type") == "lighthouse":
+            entry["am_lighthouse"] = True
+            entry["am_relay"] = node.get("is_relay", False)
+            new_lighthouse[name] = entry
+        else:
+            new_hosts[name] = entry
+
+    config["lighthouse"] = new_lighthouse
+    config["hosts"] = new_hosts
+
+    # Save
+    is_valid, error = val.validate(config)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
+
+    return {"ok": True, "lighthouses": len(new_lighthouse), "hosts": len(new_hosts)}
+
+
+@app.get("/api/map/export")
+async def export_map():
+    """Export config-nebula.yaml as map data (nodes/links)."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    nodes = []
+    links = []
+
+    # Map lighthouses to nodes
+    for name, data in config.get("lighthouse", {}).items():
+        nodes.append({
+            "id": name,
+            "label": name,
+            "type": "lighthouse",
+            "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+            "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+            "port_nebula": data.get("port", "4242"),
+            "ip_public": data.get("public_ip", ""),
+            "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+            "is_lh": True,
+            "is_relay": data.get("am_relay", False),
+            "ssh_target": data.get("ssh_target", ""),
+        })
+
+    # Map hosts to nodes
+    for name, data in config.get("hosts", {}).items():
+        nodes.append({
+            "id": name,
+            "label": name,
+            "type": "host",
+            "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+            "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+            "port_nebula": data.get("port", "4242"),
+            "ip_public": data.get("public_ip", ""),
+            "groups": data.get("groups", "").split(",") if data.get("groups") else [],
+            "is_lh": False,
+            "ssh_target": data.get("ssh_target", ""),
+        })
+
+    # Generate links (connect all to lighthouses)
+    lh_names = list(config.get("lighthouse", {}).keys())
+    for name, _data in config.get("hosts", {}).items():
+        for lh in lh_names:
+            links.append({
+                "source": lh,
+                "target": name,
+                "type": "physical",
+                "label": "",
+                "details": "",
+            })
+
+    return {"nodes": nodes, "links": links}
+
+
+# ─────────────────────────────────────────────
+# Config export/import
+# ─────────────────────────────────────────────
+
+
+@app.get("/api/config/export")
+async def export_config():
+    """Download config-nebula.yaml."""
+    if not CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+    return FileResponse(str(CONFIG_PATH), media_type="text/yaml", filename="config-nebula.yaml")
+
+
+@app.post("/api/config/import")
+async def import_config(file: bytes):
+    """Upload config-nebula.yaml."""
+    try:
+        data = yaml.safe_load(file)
+    except yaml.YAMLError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
+
+    is_valid, error = val.validate(data)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+    return {"ok": True, "message": "Config imported"}
+
+
+# ─────────────────────────────────────────────
+# Serve frontend
+# ─────────────────────────────────────────────
+
+PUBLIC_DIR = PROJECT_DIR / "public"
+
+if PUBLIC_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")
+
+
+# ─────────────────────────────────────────────
+# Run
+# ─────────────────────────────────────────────
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=3000)

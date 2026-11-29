@@ -1,0 +1,109 @@
+"""
+Tests for Ansible inventory.
+"""
+
+import json
+
+import pytest
+
+from config.inventory import InventoryManager
+
+
+class TestInventoryManager:
+    """Тесты Ansible inventory."""
+
+    @pytest.fixture
+    def manager(self):
+        return InventoryManager()
+
+    @pytest.fixture
+    def config(self):
+        return {
+            "net-name": "test-network",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home,admin",
+                    "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00:1234:5678:a::101/64"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.1",
+                }
+            },
+            "hosts": {
+                "server-1": {
+                    "groups": "home,ssh",
+                    "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.2",
+                },
+                "nat-client": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                    "port": "0",
+                }
+            },
+        }
+
+    def test_build_inventory_has_nebula_group(self, manager, config):
+        inventory = manager.build_inventory(config)
+        assert "Nebula" in inventory
+        assert "server-1" in inventory["Nebula"]["hosts"]
+        assert "nat-client" in inventory["Nebula"]["hosts"]
+        assert "lh-1" in inventory["Nebula"]["hosts"]
+
+    def test_build_inventory_has_all_group(self, manager, config):
+        inventory = manager.build_inventory(config)
+        assert "all" in inventory
+        assert "Nebula" in inventory["all"]["children"]
+
+    def test_build_inventory_hostvars(self, manager, config):
+        inventory = manager.build_inventory(config)
+        hostvars = inventory["_meta"]["hostvars"]
+        assert "server-1" in hostvars
+        assert hostvars["server-1"]["nebula_type"] == "host"
+        assert hostvars["server-1"]["nebula_group"] == "home,ssh"
+        assert hostvars["server-1"]["nebula_ipv4"] == "192.168.10.100/24"
+        assert hostvars["server-1"]["ansible_host"] == "203.0.113.2"
+
+    def test_build_inventory_nat_client(self, manager, config):
+        inventory = manager.build_inventory(config)
+        hostvars = inventory["_meta"]["hostvars"]
+        assert hostvars["nat-client"]["ansible_host"] == "192.168.10.102"
+
+    def test_build_inventory_groups(self, manager, config):
+        inventory = manager.build_inventory(config)
+        assert "home" in inventory
+        assert "admin" in inventory
+        assert "ssh" in inventory
+        assert "server-1" in inventory["home"]["hosts"]
+        assert "server-1" in inventory["ssh"]["hosts"]
+
+    def test_to_json(self, manager, config):
+        json_str = manager.to_json(config)
+        data = json.loads(json_str)
+        assert "Nebula" in data
+        assert data["_meta"]["hostvars"]["server-1"]["nebula_type"] == "host"
+
+    def test_lighthouse_type(self, manager, config):
+        inventory = manager.build_inventory(config)
+        hostvars = inventory["_meta"]["hostvars"]
+        assert hostvars["lh-1"]["nebula_type"] == "lighthouse"
+
+
+class TestLoadConfig:
+    """Тесты загрузки config."""
+
+    def test_load_example_config(self):
+        """Пример config-nebula.yaml должен загружаться."""
+        from pathlib import Path
+
+        import yaml
+        example_path = Path(__file__).resolve().parent.parent / "config-nebula.example.yaml"
+        with open(example_path) as f:
+            data = yaml.safe_load(f)
+        assert data is not None
+        assert "lighthouse" in data
+        assert "hosts" in data
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])

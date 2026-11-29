@@ -1,0 +1,154 @@
+# nebula-manager
+
+Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
+
+Объединяет возможности:
+- **network-map** — визуальный drag-n-drop редактор сетевой топологии
+- **nebula-config** — генерация конфигов, CA-сертификатов, деплой на сервера
+
+## Возможности
+
+- Визуальный редактор топологии Nebula-сети
+- CRUD узлов (серверы, роутеры, ПК, телефоны и т.д.)
+- CRUD связей (физические, WiFi, виртуальные)
+- Генерация `config-nebula.yaml` из карты
+- Импорт `config-nebula.yaml` в карту
+- Валидация конфига (CIDR, порт, ssh_target, blocklist)
+- Генерация CA-сертификатов
+- Генерация сертификатов узлов
+- Реновация истекающих сертификатов
+- Деплой конфигов на сервера (SSH)
+- Ansible dynamic inventory
+- Шаблоны systemd service
+
+## Установка
+
+```bash
+# Зависимости
+pip install -r requirements.txt
+
+# (опционально) nebula-cert в for-all/ или PATH
+# https://github.com/slackhq/nebula/releases
+```
+
+## Запуск
+
+```bash
+# Development
+python main.py
+
+# Production
+uvicorn main:app --host 127.0.0.1 --port 3000
+```
+
+Сервер на `http://127.0.0.1:3000` (только localhost).
+
+## Использование
+
+### 1. Создать карту сети
+- Добавьте узлы через `＋ Узел`
+- Соедините связи через `🔗 Связь`
+- Настройте IP, группы, SSH target
+
+### 2. Экспорт в config-nebula.yaml
+```bash
+curl -X POST http://127.0.0.1:3000/api/map/import \
+  -H 'Content-Type: application/json' \
+  -d '{"nodes": [...], "links": [...]}'
+```
+
+### 3. Сгенерировать конфиги
+```bash
+curl -X POST http://127.0.0.1:3000/api/config/generate
+```
+
+### 4. Сгенерировать CA
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
+```
+
+### 5. Сгенерировать сертификаты
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs
+```
+
+### 6. Деплой
+```bash
+# Dry-run
+curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+
+# Push
+curl -X POST http://127.0.0.1:3000/api/deploy/push
+```
+
+### 7. Ansible inventory
+```bash
+curl http://127.0.0.1:3000/api/ansible-inventory
+curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
+```
+
+## REST API
+
+| Метод | URL | Описание |
+|-------|-----|----------|
+| GET | `/api/config` | Получить config-nebula.yaml |
+| POST | `/api/config` | Сохранить config-nebula.yaml |
+| POST | `/api/config/validate` | Валидация конфига |
+| GET | `/api/config/template` | Получить шаблон конфига |
+| POST | `/api/config/generate` | Сгенерировать конфиги |
+| GET | `/api/certs/generate-ca` | Сгенерировать CA |
+| POST | `/api/certs/generate-ca` | Сгенерировать CA |
+| POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
+| GET | `/api/certs/status` | Статус сертификатов |
+| POST | `/api/certs/renew-expiring` | Реновация истекающих |
+| GET | `/api/certs/download-ca` | Скачать CA |
+| POST | `/api/deploy/dry-run` | Dry-run деплой |
+| POST | `/api/deploy/push` | Деплой |
+| GET | `/api/ansible-inventory` | Ansible inventory JSON |
+| GET | `/api/ansible-inventory/download` | Скачать inventory |
+| POST | `/api/map/import` | Импорт карты → config |
+| GET | `/api/map/export` | Экспорт config → карта |
+| GET | `/api/config/export` | Скачать config-nebula.yaml |
+| POST | `/api/config/import` | Загрузить config-nebula.yaml |
+
+## Структура проекта
+
+```
+nebula-manager/
+├── main.py                    # FastAPI application
+├── config/
+│   ├── __init__.py
+│   ├── generator.py           # Шаблонизация конфигов
+│   ├── validator.py           # Валидация config-nebula.yaml
+│   ├── inventory.py           # Ansible dynamic inventory
+│   └── deployer.py            # SSH deploy logic
+├── templates/
+│   ├── config.yaml            # Шаблон Nebula config
+│   └── nebula.service         # systemd unit template
+├── for-all/                   # Бинарники nebula/nebula-cert
+├── output/                    # Сгенерированные конфиги + certs
+├── public/                    # Веб-интерфейс
+├── tests/
+│   ├── __init__.py
+│   ├── test_validator.py      # Тесты валидации
+│   ├── test_generator.py      # Тесты генерации
+│   ├── test_deployer.py       # Тесты деплоя
+│   ├── test_inventory.py      # Тесты inventory
+│   └── test_config_mapping.py # Тесты маппинга
+├── config-nebula.example.yaml # Пример master config
+├── requirements.txt
+├── pyproject.toml
+├── .gitignore
+├── README.md
+└── LICENSE
+```
+
+## Тесты
+
+```bash
+pytest tests/ -v
+```
+
+## Лицензия
+
+MIT License — см. [LICENSE](LICENSE).

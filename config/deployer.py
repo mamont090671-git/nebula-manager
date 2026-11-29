@@ -1,0 +1,245 @@
+"""
+Deployment logic for nebula-manager.
+Based on deploy logic from generate_configs.py in nebula-config.
+"""
+
+import subprocess
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+TEMPLATE_DIR = PROJECT_DIR / "templates"
+
+
+class Deployer:
+    """Деплой конфигов Nebula на удалённые сервера."""
+
+    def detect_arch(self, ssh_target: str) -> str | None:
+        """Определяет архитекцию удалённой машины через SSH."""
+        args = [
+            "ssh", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=10",
+            ssh_target, "uname -m",
+        ]
+        result = subprocess.run(args, capture_output=True, text=True, timeout=10)
+        if result.returncode != 0:
+            return None
+        arch = result.stdout.strip()
+        mapping = {
+            "x86_64": "amd64",
+            "i386": "386", "i686": "386",
+            "aarch64": "arm64", "arm64": "arm64",
+            "armv7l": "arm-7", "armhf": "arm-7",
+            "armv6l": "arm-6", "armv5l": "arm-5",
+            "riscv64": "riscv64", "loongarch64": "loong64",
+            "mips": "mips", "mipsb": "mips",
+            "mipsel": "mipsle", "mipsle": "mipsle",
+            "mips64": "mips64", "mips64b": "mips64",
+            "mips64el": "mips64le", "mips64le": "mips64le",
+            "ppc64le": "ppc64le", "ppc64": "ppc64",
+        }
+        return mapping.get(arch)
+
+    def get_latest_release(self) -> str | None:
+        """Получает последний релиз Nebula."""
+        try:
+            r = subprocess.run(
+                ["gh", "release", "list", "--repo", "slackhq/nebula",
+                 "--limit", "1", "--json", "tagName", "--jq", ".[0].tagName"],
+                capture_output=True, text=True, timeout=15, check=False,
+            )
+            if r.returncode == 0:
+                tag = r.stdout.strip()
+                if tag and "v" in tag:
+                    return tag
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            pass
+
+        try:
+            r = subprocess.run(
+                ["curl", "-sL", "https://api.github.com/repos/slackhq/nebula/releases/latest"],
+                capture_output=True, text=True, timeout=15, check=False,
+            )
+            if r.returncode == 0:
+                import json
+                data = json.loads(r.stdout)
+                return data.get("tag_name", "")
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            pass
+        return None
+
+    def deploy_binaries(self, ssh_target: str, remote_path: str) -> tuple[bool, str]:
+        """Автоопределяет архитекцию, скачивает и устанавливает бинарники Nebula."""
+        arch = self.detect_arch(ssh_target)
+        if not arch:
+            return False, "Не удалось определить архитекцию"
+
+        version = self.get_latest_release()
+        if not version:
+            return False, "Не удалось получить версию релиза"
+
+        # Проверяем есть ли бинарники
+        check_args = [
+            "ssh", "-o", "StrictHostKeyChecking=no", ssh_target,
+            f"test -f {remote_path}/nebula && test -f {remote_path}/nebula-cert",
+        ]
+        r = subprocess.run(check_args, capture_output=True, text=True, timeout=10)
+        if r.returncode == 0:
+            ver_args = [
+                "ssh", "-o", "StrictHostKeyChecking=no", ssh_target,
+                f"{remote_path}/nebula-cert version 2>&1 || {remote_path}/nebula version 2>&1 || echo unknown",
+            ]
+            vr = subprocess.run(ver_args, capture_output=True, text=True, timeout=10)
+            current = vr.stdout.strip().split()[0] if vr.stdout.strip() else "unknown"
+            if current == version:
+                return True, f"Nebula {current} уже установлена"
+
+        archive = f"nebula-{version}-linux-{arch}.tar.gz"
+        url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
+
+        script = f"""ssh "{ssh_target}" <<'SCRIPT'
+set -e
+mkdir -p {remote_path}
+TMPDIR=$(mktemp -d)
+trap 'rm -rf "$TMPDIR"' EXIT
+curl -fSL --retry 3 {url} -o "$TMPDIR/{archive}"
+tar xzf "$TMPDIR/{archive}" -C "$TMPDIR"
+for bin in nebula nebula-cert; do
+    src=$(find "$TMPDIR" -name "$bin" -type f ! -name "*_test" 2>/dev/null | head -1)
+    if [ -n "$src" ]; then
+        dest="{remote_path}/$bin"
+        cp -v "$src" "$dest".new
+        chmod +x "$dest".new
+        mv -f "$dest".new "$dest"
+    fi
+done
+SCRIPT"""
+        r = subprocess.run(script, shell=True, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0:
+            return False, f"Установка бинарников FAILED: {r.stderr[:300]}"
+        return True, f"Установлено {version}"
+
+    def deploy_service(self, ssh_target: str, remote_path: str) -> tuple[bool, str]:
+        """Создаёт systemd-сервис из единого шаблона."""
+        template_path = TEMPLATE_DIR / "nebula.service"
+        if not template_path.exists():
+            return False, "Шаблон nebula.service не найден"
+
+        with open(template_path) as f:
+            template = f.read()
+
+        service_content = template.replace("{{NEBULA_PATH}}", remote_path)
+
+        script = f"""cat > /etc/systemd/system/nebula.service << 'EOF'
+{service_content}
+EOF
+systemctl daemon-reload
+systemctl enable nebula
+"""
+        proc = subprocess.Popen(
+            ["ssh", "-o", "StrictHostKeyChecking=no", ssh_target],
+            stdin=subprocess.PIPE, capture_output=True, text=True, timeout=30,
+        )
+        stdout, stderr = proc.communicate(script, timeout=30)
+        if proc.returncode != 0:
+            return False, f"Создание сервиса FAILED: {stderr[:300]}"
+        return True, "Сервис создан"
+
+    def deploy_configs(
+        self,
+        config: dict,
+        lighthouses: dict,
+        hosts: dict,
+        dry_run: bool = False,
+    ) -> dict:
+        """Деплой конфигов на удалённые сервера.
+
+        Возвращает: {"deployed": [...], "failed": [...], "skipped": [...]}
+        """
+        all_nodes = {**lighthouses, **hosts}
+        results = {"deployed": [], "failed": [], "skipped": []}
+
+        for node_name, node_data in all_nodes.items():
+            ssh_target = node_data.get("ssh_target", "")
+            if not ssh_target:
+                results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
+                continue
+
+            parts = ssh_target.split(":", 1)
+            if len(parts) != 2:
+                results["failed"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
+                continue
+
+            remote_host, remote_base = parts
+            node_dir = PROJECT_DIR / "output" / node_name
+
+            if not node_dir.exists():
+                results["failed"].append({"node": node_name, "error": "output dir not found"})
+                continue
+
+            all_files = [f for f in node_dir.iterdir() if f.is_file()]
+
+            # Dry run
+            if dry_run:
+                results["deployed"].append({
+                    "node": node_name,
+                    "host": remote_host,
+                    "files": [f.name for f in all_files],
+                    "remote_path": remote_base,
+                    "dry_run": True,
+                })
+                continue
+
+            # Deploy binaries
+            binaries_result = self.deploy_binaries(ssh_target, remote_base)
+            if not binaries_result[0]:
+                results["failed"].append({"node": node_name, "error": f"binaries: {binaries_result[1]}"})
+                continue
+
+            # Deploy service
+            service_result = self.deploy_service(ssh_target, remote_base)
+            if not service_result[0]:
+                results["failed"].append({"node": node_name, "error": f"service: {service_result[1]}"})
+                continue
+
+            # Backup config
+            subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true"],
+                capture_output=True, text=True, timeout=10,
+            )
+
+            # SCP files
+            scp_args = ["scp"] + [str(f) for f in all_files] + [f"{ssh_target}:{remote_base}/"]
+            scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
+            if scp_result.returncode != 0:
+                results["failed"].append({"node": node_name, "error": f"scp: {scp_result.stderr[:200]}"})
+                continue
+
+            # Test config
+            test_args = [
+                "ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
+            ]
+            test_result = subprocess.run(test_args, capture_output=True, text=True, timeout=30)
+            if test_result.returncode != 0:
+                # Rollback
+                subprocess.run(
+                    ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                     f"test -f {remote_base}/config.yaml.bak && "
+                     f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml"],
+                    capture_output=True, text=True, timeout=10,
+                )
+                results["failed"].append({"node": node_name, "error": "config test failed, rolled back"})
+                continue
+
+            # Restart
+            restart = subprocess.run(
+                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host,
+                 "systemctl restart nebula && systemctl status nebula --no-pager | head -5"],
+                capture_output=True, text=True, timeout=30,
+            )
+            if restart.returncode == 0:
+                results["deployed"].append({"node": node_name, "output": restart.stdout.decode()[:500]})
+            else:
+                results["failed"].append({"node": node_name, "error": f"restart: {restart.stderr[:200]}"})
+
+        return results
