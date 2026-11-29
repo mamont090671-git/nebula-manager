@@ -228,6 +228,76 @@ async def generate_configs():
         except Exception as e:
             generated["errors"].append(f"host {host_name}: {e}")
 
+    # ── Step 5: Generate deploy.sh for each node ──
+    deploy_script_template = '''#!/bin/bash
+# Deploy script for {{NODE_NAME}}
+set -e
+
+REMOTE="{{SSH_TARGET}}"
+REMOTE_DIR="{{REMOTE_DIR}}"
+
+# Install nebula binary if missing
+ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula || (curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-amd64.tgz && tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ && chmod +x ${REMOTE_DIR}/nebula && rm /tmp/nebula.tgz)"
+ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula-cert || cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
+
+# SCP files
+scp -o StrictHostKeyChecking=no config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
+
+# Create systemd service
+ssh -o StrictHostKeyChecking=no "$REMOTE" "cat > /etc/systemd/system/nebula.service << 'SVCEOF'
+[Unit]
+Description=Nebula VPN
+After=network-online.target
+
+[Service]
+ExecStart={{REMOTE_DIR}}/nebula -config {{REMOTE_DIR}}/config.yaml
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+SVCEOF"
+
+ssh -o StrictHostKeyChecking=no "$REMOTE" "systemctl daemon-reload && systemctl enable nebula && systemctl restart nebula"
+
+echo "Deployed to $REMOTE"
+'''
+
+    ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
+    ca_key = OUTPUT_DIR / "ca" / "ca.key"
+
+    for node_name, node_data in {**lighthouses, **hosts}.items():
+        ssh_target = node_data.get("ssh_target", "")
+        if not ssh_target:
+            continue
+        node_dir = OUTPUT_DIR / node_name
+        node_dir.mkdir(parents=True, exist_ok=True)
+
+        remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
+
+        cert_name = node_data.get("name", node_name)
+
+        # Find node cert
+        node_crt = node_dir / f"{cert_name}.crt"
+        node_key = node_dir / f"{cert_name}.key"
+
+        script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
+        script = script.replace("{{SSH_TARGET}}", ssh_target)
+        script = script.replace("{{REMOTE_DIR}}", remote_base)
+        script = script.replace("{{CERT_NAME}}", cert_name)
+
+        (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
+        node_dir.joinpath("deploy.sh").chmod(0o755)
+
+        # Copy CA to node dir if not exists
+        if ca_crt.exists() and not (node_dir / "ca.crt").exists():
+            import shutil
+            shutil.copy2(ca_crt, node_dir / "ca.crt")
+        if ca_key.exists() and not (node_dir / "ca.key").exists():
+            import shutil
+            shutil.copy2(ca_key, node_dir / "ca.key")
+
     return generated
 
 
