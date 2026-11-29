@@ -4,6 +4,7 @@ nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
 """
 
+import os
 import json
 import subprocess
 from contextlib import asynccontextmanager
@@ -157,7 +158,7 @@ async def generate_configs():
         ca_dir = OUTPUT_DIR / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
-        cmd = [nebula_cert, "ca", "-name", network_name, "-version", "2", "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
+        cmd = [nebula_cert, "ca", "-name", network_name, "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
             if result.returncode != 0:
@@ -166,6 +167,7 @@ async def generate_configs():
             raise HTTPException(status_code=500, detail="CA generation timed out")
 
     # ── Step 2: Generate host certs if CA exists ──
+    cert_errors = []
     if ca_crt.exists():
         all_nodes = {**lighthouses, **hosts}
         ca_key = OUTPUT_DIR / "ca" / "ca.key"
@@ -183,6 +185,8 @@ async def generate_configs():
                 continue
             ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
             groups = node_data.get("groups", "home")
+            if isinstance(groups, list):
+                groups = ",".join(groups)
             cert_name = node_data.get("name", node_name)
             node_dir = OUTPUT_DIR / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -195,9 +199,9 @@ async def generate_configs():
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
                 if result.returncode != 0:
-                    pass
-            except Exception:
-                pass
+                    cert_errors.append(f"{node_name}: {result.stderr[:200]}")
+            except Exception as e:
+                cert_errors.append(f"{node_name}: {str(e)}")
 
     # ── Step 4: Generate config.yaml for each node ──
     if not TEMPLATE_PATH.exists():
@@ -309,6 +313,7 @@ echo "Deployed to $REMOTE"
             import shutil
             shutil.copy2(ca_key, node_dir / "ca.key")
 
+    generated["errors"].extend(cert_errors)
     return generated
 
 
