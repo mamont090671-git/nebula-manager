@@ -92,11 +92,11 @@ hosts:
     ssh_target: admin@203.0.113.10:/etc/nebula
     use_relays: true
   Workstation:
-    _deployable: true
+    _deployable: false
     _map_id: client-2
     _map_x: 1010
     _map_y: 470
-    _node_type: pc
+    _node_type: phone
     groups:
     - home
     nebula_ip:
