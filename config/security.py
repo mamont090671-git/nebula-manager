@@ -15,9 +15,10 @@ API_TOKEN: str | None = os.environ.get("NEBULA_MANAGER_API_TOKEN", "")
 
 
 def require_auth(headers: dict) -> bool:
-    """Check API token from header or query param.
+    """Проверка API токена.
 
-    Returns True if authenticated (or if no token is configured).
+    Если NEBULA_MANAGER_API_TOKEN не установлен → пропускает ВСЁ.
+    Если установлен → требует Bearer или X-API-Token.
     """
     if not API_TOKEN:
         return True
