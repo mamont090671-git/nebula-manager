@@ -77,7 +77,8 @@ function getConnPoint(nodeId, side) {
   return { x: n.x + 150, y: n.y + 45 };
 }
 function screenToWorld(sx, sy) {
-  return { x: (sx - panX) / zoom, y: (sy - panY) / zoom };
+  const rect = wrap.getBoundingClientRect();
+  return { x: (sx - rect.left - panX) / zoom, y: (sy - rect.top - panY) / zoom };
 }
 
 // ═══════════════════════════════════════════
@@ -406,8 +407,8 @@ document.addEventListener('mousemove', e => {
   }
   if (dragNode) {
     const wp = screenToWorld(e.clientX, e.clientY);
-    const nx = Math.max(0, Math.min(CANVAS_SIZE, snap(wp.x - dragOffX))),
-      ny = Math.max(0, Math.min(CANVAS_SIZE, snap(wp.y - dragOffY)));
+    const nx = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - dragOffX))),
+      ny = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - dragOffY)));
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
@@ -777,8 +778,11 @@ const SVG_PADD = 50000;  // SVG покрывает отрицательные к
 function resizeCanvas() {
   canvas.style.width = CANVAS_SIZE + 'px';
   canvas.style.height = CANVAS_SIZE + 'px';
+  svgLayer.style.top = -SVG_PADD + 'px';
+  svgLayer.style.left = -SVG_PADD + 'px';
   svgLayer.style.width = CANVAS_SIZE + 'px';
   svgLayer.style.height = CANVAS_SIZE + 'px';
+  svgLayer.setAttribute('viewBox', `${-SVG_PADD} ${-SVG_PADD} ${CANVAS_SIZE} ${CANVAS_SIZE}`);
 }
 
 window.addEventListener('load', () => {
