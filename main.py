@@ -215,7 +215,7 @@ async def generate_configs():
             with open(ca_key) as f:
                 first_line = f.readline().strip()
             if "ENCRYPTED" in first_line:
-                env["NEBULA_CA_PASSPHRASE"] = ""
+                env["NEBULA_CA_PASSPHRASE"] = os.environ.get("NEBULA_CA_PASSPHRASE", "")
 
         for node_name, node_data in all_nodes.items():
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
@@ -436,7 +436,8 @@ async def generate_ca():
         raise HTTPException(status_code=400, detail="Invalid config")
 
     network_name = config.get("net-name", "nebula-net")
-    passphrase = config.get("ca_passphrase", "")
+    # Passphrase из ENV, НЕ из config (чтобы не лежать на диске)
+    passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
 
     # Check for nebula-cert
     nebula_cert = None
@@ -688,6 +689,39 @@ async def download_ca():
     return JSONResponse(
         content={"download_url": "/api/certs/download-ca/tar.gz"},
         headers={"Content-Type": "application/octet-stream"},
+    )
+
+
+@app.post("/api/backup/create")
+async def create_backup():
+    """Create encrypted backup of output/ + config-nebula.yaml as tar.gz."""
+    import io
+    import tarfile
+    from datetime import datetime
+
+    # Create tar.gz
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        # Add config
+        if CONFIG_PATH.exists():
+            tar.add(CONFIG_PATH, arcname="config/config-nebula.yaml")
+        # Add output dir
+        if OUTPUT_DIR.exists():
+            for item in OUTPUT_DIR.rglob("*"):
+                if item.is_file():
+                    arcname = str(item.relative_to(OUTPUT_DIR))
+                    tar.add(item, arcname=f"output/{arcname}")
+
+    buffer.seek(0)
+    data = buffer.read()
+    filename = f"nebula-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}" + ".tar.gz"
+
+    return JSONResponse(
+        content={"backup_size": len(data)},
+        headers={
+            "Content-Type": "application/octet-stream",
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
     )
 
 

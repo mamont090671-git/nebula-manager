@@ -7,6 +7,64 @@ let nodes = [];
 let links = [];
 
 // Транслитерация кириллицы → латиница
+// ── API Token ──
+const API_TOKEN_STORAGE = 'nebula_api_token';
+function getToken() {
+  return sessionStorage.getItem(API_TOKEN_STORAGE) || localStorage.getItem(API_TOKEN_STORAGE) || '';
+}
+function setToken(token) {
+  if (token) { sessionStorage.setItem(API_TOKEN_STORAGE, token); }
+
+// ── Token-aware fetch ──
+async function apiFetch(url, options = {}) {
+  const token = getToken();
+  const headers = {
+    ...options.headers,
+  }
+
+// ── Token Modal ──
+function openTokenModal() {
+  document.getElementById('token-modal').classList.add('open');
+  setTimeout(() => document.getElementById('token-input').focus(), 100);
+}
+function closeTokenModal() {
+  document.getElementById('token-modal').classList.remove('open');
+}
+function submitToken() {
+  const token = document.getElementById('token-input').value.trim();
+  setToken(token);
+  closeTokenModal();
+  showStatus(token ? 'Токен сохранён ✓' : 'Сессия сброшена', true);
+  if (token) location.reload();
+}
+// Close modal on Escape
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeTokenModal();
+    closeLinkPopup();
+  }
+});;
+  if (token) {
+    headers['X-API-Token'] = token;
+  }
+  if (!headers['Content-Type'] && options.body) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(url, { ...options, headers });
+  if (res.status === 401) {
+    clearToken();
+    showStatus('Сессия истекла — введите токен', false);
+    openTokenModal();
+    throw new Error('Unauthorized');
+  }
+  return res;
+}
+}
+function clearToken() {
+  sessionStorage.removeItem(API_TOKEN_STORAGE);
+  localStorage.removeItem(API_TOKEN_STORAGE);
+}
+
 function toASCII(text) {
   if (!text) return '';
   const map = {
@@ -121,7 +179,7 @@ function screenToWorld(sx, sy) {
 // ═══════════════════════════════════════════
 async function loadMap() {
   try {
-    const res = await fetch('/api/map/export');
+    const res = await apiFetch('/api/map/export');
     const data = await res.json();
     nodes = (data.nodes || []).map(n => ({
       ...n,
@@ -151,7 +209,7 @@ async function saveMap() {
   clearTimeout(_saveTimer);
   _saveTimer = setTimeout(async () => {
     try {
-      await fetch('/api/map/import', {
+      await apiFetch('/api/map/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodes, links }),
@@ -739,7 +797,7 @@ function resetView() {
 async function deployNebula() {
   showStatus('Проверка...', false);
   try {
-    const dryRes = await fetch('/api/deploy/dry-run', { method: 'POST' });
+    const dryRes = await apiFetch('/api/deploy/dry-run', { method: 'POST' });
     const dryData = await dryRes.json();
 
     const deployable = dryData.would_deploy || [];
@@ -764,7 +822,7 @@ async function deployNebula() {
     }
 
     showStatus('Деплой...', false);
-    const pushRes = await fetch('/api/deploy/push', { method: 'POST' });
+    const pushRes = await apiFetch('/api/deploy/push', { method: 'POST' });
     const pushData = await pushRes.json();
 
     const deployed = pushData.deployed || [];
@@ -812,14 +870,14 @@ async function exportNebulaConfig() {
   showStatus('Валидация и генерация...', false);
   try {
     // Валидация
-    const configRes = await fetch('/api/config');
+    const configRes = await apiFetch('/api/config');
     if (!configRes.ok) {
       showStatus('Нет config-nebula.yaml', false);
       return;
     }
     const configData = await configRes.json();
 
-    const valRes = await fetch('/api/config/validate', {
+    const valRes = await apiFetch('/api/config/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(configData),
@@ -831,7 +889,7 @@ async function exportNebulaConfig() {
     }
 
     // Генерация
-    const genRes = await fetch('/api/config/generate', { method: 'POST' });
+    const genRes = await apiFetch('/api/config/generate', { method: 'POST' });
     const genData = await genRes.json();
 
     if (genData.errors && genData.errors.length > 0) {
@@ -895,7 +953,7 @@ window.addEventListener('resize', resizeCanvas);
 async function shutdownApp() {
   if (!confirm('Завершить сервер?')) return;
   try {
-    await fetch('/api/shutdown', { method: 'POST' });
+    await apiFetch('/api/shutdown', { method: 'POST' });
     document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
   } catch {
     document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
@@ -909,7 +967,7 @@ let currentNetSettings = null;
 
 async function openNetSettings() {
   try {
-    const res = await fetch('/api/config');
+    const res = await apiFetch('/api/config');
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
@@ -945,7 +1003,7 @@ async function saveNetSettings() {
   }
 
   try {
-    const res = await fetch('/api/config', {
+    const res = await apiFetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(currentNetSettings),
