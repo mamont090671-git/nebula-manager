@@ -11,27 +11,28 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 ## Features
 
 ### Topology Editor
-- 100000×100000px canvas, pannable and zoomable
+- 10000×10000px canvas, pannable and zoomable
 - Nodes draggable to negative coordinates
-- Connections with **auto-closest edge** selection (no loops when dragging)
-- Dynamic card sizing (reads DOM `offsetWidth/Height`, no hardcoded values)
+- Connections with **auto-closest edge** selection
+- Dynamic card sizing (reads DOM `offsetWidth/Height`)
 - Node CRUD (servers, routers, PCs, phones, etc.)
 - Link CRUD (physical, WiFi, virtual)
 - Minimap for navigation
-- **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _) — Cyrillic rejected
-- **Physical devices** (printer/phone/storage): "IP only" badge, no deploy, no config.yaml generated
-- Auto-transliteration of Cyrillic node labels on map load
+- **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _)
+- **Physical devices** (printer/phone/storage): "IP only" badge, no deploy
 
 ### Nebula Config & Deploy
 - Generate `config-nebula.yaml` from map
-- Import `config-nebula.yaml` into map
 - Config validation (CIDR, port, ssh_target, blocklist)
-- CA certificate generation
+- CA certificate generation **with optional key encryption**
 - Host certificate generation (node.crt/node.key)
-- Expiring certificate renewal
-- SSH config deployment to servers — skips physical devices
+- SSH config deployment to servers
 - Ansible dynamic inventory
-- Systemd service templates
+
+### Security
+- **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
+- **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
+- **CA encryption:** `ca_passphrase` → `nebula-cert ca -encrypt`
 
 ## Installation
 
@@ -55,13 +56,26 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Server on `http://127.0.0.1:3000` (localhost only).
 
+## Authentication
+
+```bash
+# Set token (when exposing to untrusted network)
+export NEBULA_MANAGER_API_TOKEN="your-secret-token"
+```
+
+API token supported via two methods:
+- Header `Authorization: Bearer <token>`
+- Header `X-API-Token: <token>`
+
+**Default (token not set):** authentication disabled.
+
 ## Usage
 
 ### 1. Create network map
 - Add nodes via `＋ Node`
 - Connect links via `🔗 Link`
 - Configure IP, groups, SSH target
-- **Node name:** only a-z, A-Z, 0-9, -, _ (Cyrillic not allowed)
+- **Node name:** only a-z, A-Z, 0-9, -, _
 
 ### 2. Export to config-nebula.yaml
 ```bash
@@ -75,17 +89,15 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 curl -X POST http://127.0.0.1:3000/api/config/generate
 ```
 
-### 4. Generate CA
+### 4. Generate CA with encryption
 ```bash
+# Set passphrase in config-nebula.yaml: ca_passphrase: "my-secret"
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
-### 5. Generate host certificates
-```bash
-curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs
-```
+Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
-### 6. Deploy
+### 5. Deploy
 ```bash
 # Dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
@@ -94,7 +106,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
-### 7. Ansible inventory
+### 6. Ansible inventory
 ```bash
 curl http://127.0.0.1:3000/api/ansible-inventory
 curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
@@ -133,12 +145,13 @@ nebula-manager/
 │   ├── generator.py           # Config template rendering
 │   ├── validator.py           # config-nebula.yaml validation
 │   ├── inventory.py           # Ansible dynamic inventory
-│   └── deployer.py            # SSH deploy logic
+│   ├── deployer.py            # SSH deploy logic
+│   └── security.py            # API auth + file permissions
 ├── templates/
 │   ├── config.yaml            # Nebula config template
 │   └── nebula.service         # systemd unit template
 ├── for-all/                   # nebula/nebula-cert binaries
-├── output/                    # Generated configs + certs
+├── output/                    # Generated configs + certs (0700)
 ├── public/                    # Web interface
 ├── tests/
 │   ├── __init__.py

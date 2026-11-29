@@ -11,27 +11,28 @@
 ## Возможности
 
 ### Визуальный редактор топологии
-- Canvas 100000×100000px, pannable и zoomable
+- Canvas 10000×10000px, pannable и zoomable
 - Узлы draggable в отрицательные координаты
-- Связи с **автоматическим выбором ближайших граней** карточек (не петляют при перемещении)
-- Dynamic sizing карточек (читает DOM `offsetWidth/Height`, не хардкод)
+- Связи с **автоматическим выбором ближайших граней** карточек
+- Dynamic sizing карточек (читает DOM `offsetWidth/Height`)
 - CRUD узлов (серверы, роутеры, ПК, телефоны и т.д.)
 - CRUD связей (физические, WiFi, виртуальные)
-- Minimap для навигации по большой карте
-- **Имена узлов:** ТОЛЬКО ASCII (a-z, A-Z, 0-9, -, _) — кириллица запрещена
-- **Физические устройства** (printer/phone/storage): бейдж "📌 IP only", не деплоятся, config.yaml не генерируется
-- Авто-транслитерация кириллицы в именах узлов при загрузке карты
+- Minimap для навигации
+- **Имена узлов:** ТОЛЬКО ASCII (a-z, A-Z, 0-9, -, _)
+- **Физические устройства** (printer/phone/storage): бейдж "📌 IP only", не деплоятся
 
 ### Генерация и деплой Nebula
 - Генерация `config-nebula.yaml` из карты
-- Импорт `config-nebula.yaml` в карту
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
-- Генерация CA-сертификатов
+- Генерация CA-сертификатов **с шифрованием ключа**
 - Генерация сертификатов узлов (node.crt/node.key)
-- Реновация истекающих сертификатов
-- Деплой конфигов на сервера (SSH) — пропускает физические устройства
+- Деплой конфигов на сервера (SSH)
 - Ansible dynamic inventory
-- Шаблоны systemd service
+
+### Безопасность
+- **API токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
+- **Права файлов:** `output/` → 0700, `*.key` → 0600, конфиги → 0644
+- **Шифрование CA:** `ca_passphrase` → `nebula-cert ca -encrypt`
 
 ## Установка
 
@@ -55,6 +56,19 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Сервер на `http://127.0.0.1:3000` (только localhost).
 
+## Аутентификация
+
+```bash
+# Установите токен (когда нужно защитить от внешнего доступа)
+export NEBULA_MANAGER_API_TOKEN="your-secret-token"
+```
+
+API токен поддерживается двумя способами:
+- Заголовок `Authorization: Bearer <token>`
+- Заголовок `X-API-Token: <token>`
+
+**По умолчанию (токен не установлен):** аутентификация отключена.
+
 ## Использование
 
 ### 1. Создать карту сети
@@ -75,17 +89,15 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 curl -X POST http://127.0.0.1:3000/api/config/generate
 ```
 
-### 4. Сгенерировать CA
+### 4. Сгенерировать CA с шифрованием
 ```bash
+# Установить passphrase в config-nebula.yaml: ca_passphrase: "my-secret"
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
-### 5. Сгенерировать сертификаты
-```bash
-curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs
-```
+Результат: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
-### 6. Деплой
+### 5. Деплой
 ```bash
 # Dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
@@ -94,7 +106,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
-### 7. Ansible inventory
+### 6. Ansible inventory
 ```bash
 curl http://127.0.0.1:3000/api/ansible-inventory
 curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
@@ -133,12 +145,13 @@ nebula-manager/
 │   ├── generator.py           # Шаблонизация конфигов
 │   ├── validator.py           # Валидация config-nebula.yaml
 │   ├── inventory.py           # Ansible dynamic inventory
-│   └── deployer.py            # SSH deploy logic
+│   ├── deployer.py            # SSH deploy logic
+│   └── security.py            # API auth + file permissions
 ├── templates/
 │   ├── config.yaml            # Шаблон Nebula config
 │   └── nebula.service         # systemd unit template
 ├── for-all/                   # Бинарники nebula/nebula-cert
-├── output/                    # Сгенерированные конфиги + certs
+├── output/                    # Сгенерированные конфиги + certs (0700)
 ├── public/                    # Веб-интерфейс
 ├── tests/
 │   ├── __init__.py
