@@ -18,9 +18,18 @@ function setToken(token) {
 // ── Token-aware fetch ──
 async function apiFetch(url, options = {}) {
   const token = getToken();
-  const headers = {
-    ...options.headers,
+  const headers = { ...options.headers };
+  if (token) { headers['X-API-Token'] = token; }
+  if (!headers['Content-Type'] && options.body) { headers['Content-Type'] = 'application/json'; }
+  const res = await fetch(url, { ...options, headers });
+  if (res.status === 401) {
+    clearToken();
+    showStatus('Сессия истекла — введите токен', false);
+    openTokenModal();
+    throw new Error('Unauthorized');
   }
+  return res;
+}
 
 // ── Token Modal ──
 function openTokenModal() {
@@ -37,29 +46,12 @@ function submitToken() {
   showStatus(token ? 'Токен сохранён ✓' : 'Сессия сброшена', true);
   if (token) location.reload();
 }
-// Close modal on Escape
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeTokenModal();
     closeLinkPopup();
   }
-});;
-  if (token) {
-    headers['X-API-Token'] = token;
-  }
-  if (!headers['Content-Type'] && options.body) {
-    headers['Content-Type'] = 'application/json';
-  }
-  const res = await fetch(url, { ...options, headers });
-  if (res.status === 401) {
-    clearToken();
-    showStatus('Сессия истекла — введите токен', false);
-    openTokenModal();
-    throw new Error('Unauthorized');
-  }
-  return res;
-}
-}
+});
 function clearToken() {
   sessionStorage.removeItem(API_TOKEN_STORAGE);
   localStorage.removeItem(API_TOKEN_STORAGE);
