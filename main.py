@@ -106,7 +106,7 @@ async def get_template():
 
 @app.post("/api/config/generate")
 async def generate_configs():
-    """Generate configs for all nodes using template."""
+    """Generate configs + certs + binaries for all nodes."""
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -114,44 +114,135 @@ async def generate_configs():
     if config is None:
         raise HTTPException(status_code=400, detail="Invalid config")
 
-    # Load template
+    # ── Step 1: Generate CA if missing ──
+    ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
+    if not ca_crt.exists():
+        ca_dir = OUTPUT_DIR / "ca"
+        ca_dir.mkdir(parents=True, exist_ok=True)
+        network_name = config.get("net-name", "nebula-net")
+        nebula_cert = None
+        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+            if candidate.exists():
+                nebula_cert = str(candidate)
+                break
+        if not nebula_cert:
+            result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+            if result.returncode == 0:
+                nebula_cert = result.stdout.strip()
+        if nebula_cert:
+            cmd = [nebula_cert, "ca", "-name", network_name, "-version", "2", "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+                if result.returncode != 0:
+                    raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
+            except subprocess.TimeoutExpired:
+                raise HTTPException(status_code=500, detail="CA generation timed out")
+
+    # ── Step 2: Generate host certs if CA exists ──
+    if ca_crt.exists():
+        nebula_cert = None
+        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+            if candidate.exists():
+                nebula_cert = str(candidate)
+                break
+        if not nebula_cert:
+            result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+            if result.returncode == 0:
+                nebula_cert = result.stdout.strip()
+
+        if nebula_cert:
+            lighthouses = config.get("lighthouse", {})
+            hosts = config.get("hosts", {})
+            all_nodes = {**lighthouses, **hosts}
+            ca_key = OUTPUT_DIR / "ca" / "ca.key"
+            env = {}
+            if ca_key.exists():
+                with open(ca_key) as f:
+                    first_line = f.readline().strip()
+                if "ENCRYPTED" in first_line:
+                    env["NEBULA_CA_PASSPHRASE"] = ""
+
+            for node_name, node_data in all_nodes.items():
+                ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
+                ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
+                if not ipv4 and not ipv6:
+                    continue
+                ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
+                groups = node_data.get("groups", "home")
+                cert_name = node_data.get("name", node_name)
+                node_dir = OUTPUT_DIR / node_name
+                node_dir.mkdir(parents=True, exist_ok=True)
+                cmd = [
+                    nebula_cert, "sign", "-name", cert_name, "-ip", ip_string,
+                    "-groups", groups, "-ca-crt", str(ca_crt), "-ca-key", str(ca_key),
+                    "-out-crt", str(node_dir / f"{cert_name}.crt"),
+                    "-out-key", str(node_dir / f"{cert_name}.key"),
+                ]
+                try:
+                    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
+                    if result.returncode != 0:
+                        # Non-fatal — just log
+                        pass
+                except Exception:
+                    pass
+
+    # ── Step 3: Copy nebula + nebula-cert binaries to each node dir ──
+    for candidate in [FOR_ALL_DIR / "nebula", Path("/usr/bin/nebula")]:
+        if candidate.exists():
+            nebula_bin = str(candidate)
+            break
+    else:
+        nebula_bin = None
+
+    for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/bin/nebula-cert")]:
+        if candidate.exists():
+            nebula_cert_bin = str(candidate)
+            break
+    else:
+        nebula_cert_bin = None
+
+    lighthouses = config.get("lighthouse", {})
+    hosts = config.get("hosts", {})
+    all_nodes = {**lighthouses, **hosts}
+    for node_name in all_nodes:
+        node_dir = OUTPUT_DIR / node_name
+        node_dir.mkdir(parents=True, exist_ok=True)
+        if nebula_bin:
+            dest = node_dir / "nebula"
+            if not dest.exists():
+                import shutil
+                shutil.copy2(nebula_bin, dest)
+                dest.chmod(0o755)
+        if nebula_cert_bin:
+            dest = node_dir / "nebula-cert"
+            if not dest.exists():
+                import shutil
+                shutil.copy2(nebula_cert_bin, dest)
+                dest.chmod(0o755)
+
+    # ── Step 4: Generate config.yaml for each node ──
     if not TEMPLATE_PATH.exists():
         raise HTTPException(status_code=404, detail="Template not found")
     with open(TEMPLATE_PATH, encoding="utf-8") as f:
         template = f.read()
 
-    lighthouses = config.get("lighthouse", {})
-    hosts = config.get("hosts", {})
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
     network_dev = config.get("dev", "nebula1")
     network_subnet = "192.168.10.0/24"
 
-    # Derive subnet from first node
     for _name, data in {**lighthouses, **hosts}.items():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             import ipaddress
-
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
             break
 
     generated = {"lighthouses": [], "hosts": [], "errors": []}
 
-    # Generate lighthouse configs
     for lh_name, lh_data in lighthouses.items():
         try:
-            rendered = gen.render_config(
-                template,
-                lh_name,
-                lh_data,
-                "lighthouse",
-                lighthouses,
-                relay_servers,
-                blocklist,
-                network_dev=network_dev,
-                network_subnet=network_subnet,
-            )
+            rendered = gen.render_config(template, lh_name, lh_data, "lighthouse", lighthouses, relay_servers, blocklist, network_dev=network_dev, network_subnet=network_subnet)
             node_dir = OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
@@ -159,20 +250,9 @@ async def generate_configs():
         except Exception as e:
             generated["errors"].append(f"lighthouse {lh_name}: {e}")
 
-    # Generate host configs
     for host_name, host_data in hosts.items():
         try:
-            rendered = gen.render_config(
-                template,
-                host_name,
-                host_data,
-                "host",
-                lighthouses,
-                relay_servers,
-                blocklist,
-                network_dev=network_dev,
-                network_subnet=network_subnet,
-            )
+            rendered = gen.render_config(template, host_name, host_data, "host", lighthouses, relay_servers, blocklist, network_dev=network_dev, network_subnet=network_subnet)
             node_dir = OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
