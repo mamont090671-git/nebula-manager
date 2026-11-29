@@ -80,7 +80,7 @@
       #canvas-wrap {
         flex: 1;
         position: relative;
-        overflow: hidden;
+        overflow: auto;
         background: radial-gradient(circle at 50% 50%, #222 0%, var(--bg) 100%);
       }
       #canvas-wrap::before {
@@ -95,18 +95,18 @@
         z-index: 0;
       }
       #canvas {
-        width: 100%;
-        height: 100%;
+        width: 10000px;
+        height: 10000px;
         position: relative;
         z-index: 1;
       }
       #svg-layer {
         position: absolute;
         top: 0; left: 0;
-        width: 100%;
-        height: 100%;
+        width: 10000px;
+        height: 10000px;
         pointer-events: auto;
-        z-index: 1;
+        z-index: 5;
       }
       #svg-layer path:hover { stroke-width: 8; filter: brightness(1.3); }
       .node-card {
