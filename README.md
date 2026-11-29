@@ -56,6 +56,42 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Сервер на `http://127.0.0.1:3000` (только localhost).
 
+## Docker
+
+### Быстрый старт
+
+```bash
+docker compose up -d
+```
+
+### Сборка
+
+```bash
+docker compose build
+```
+
+### Параметры монтирования
+
+| Volume | Назначение |
+|--------|-----------|
+| `config-nebula.yaml` | Мастер-конфиг (только чтение) |
+| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+| `for-all/` | Бинарники nebula/nebula-cert |
+| `.env` | Секреты (API-токен, CA passphrase) |
+
+### Без docker-compose
+
+```bash
+docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
+docker run -p 3000:3000 \
+  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml:ro \
+  -v $(pwd)/output:/app/output \
+  -v $(pwd)/for-all:/app/for-all \
+  -v $(pwd)/.env:/app/.env:ro \
+  -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
+  nebula-manager
+```
+
 ## Аутентификация
 
 **По умолчанию — ВЫКЛЮЧЕНА.** Если `NEBULA_MANAGER_API_TOKEN` не установлен, сервер работает как раньше.

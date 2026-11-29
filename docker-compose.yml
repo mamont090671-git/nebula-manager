@@ -1,0 +1,19 @@
+services:
+  nebula-manager:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        TARGETARCH: ${TARGETARCH:-amd64}
+    container_name: nebula-manager
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config-nebula.yaml:/app/config-nebula.yaml:ro
+      - ./output:/app/output
+      - ./for-all:/app/for-all
+      - ./.env:/app/.env:ro
+    environment:
+      - NEBULA_MANAGER_API_TOKEN=${NEBULA_MANAGER_API_TOKEN:-}
+      - NEBULA_CA_PASSPHRASE=${NEBULA_CA_PASSPHRASE:-}
+    restart: unless-stopped
