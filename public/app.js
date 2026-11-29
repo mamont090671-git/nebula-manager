@@ -68,13 +68,30 @@ function showStatus(msg, saved) {
 function getConnPoint(nodeId, side) {
   const n = nodes.find(x => x.id === nodeId);
   if (!n) return { x: 0, y: 0 };
+  const el = canvas.querySelector(`.node-card[data-id="${nodeId}"]`);
+  const w = (el && el.offsetWidth) ? el.offsetWidth : 300;
+  const h = (el && el.offsetHeight) ? el.offsetHeight : 90;
   switch (side) {
-    case 'top': return { x: n.x + 150, y: n.y };
-    case 'bottom': return { x: n.x + 150, y: n.y + 90 };
-    case 'left': return { x: n.x, y: n.y + 45 };
-    case 'right': return { x: n.x + 300, y: n.y + 45 };
+    case 'top': return { x: n.x + w / 2, y: n.y };
+    case 'bottom': return { x: n.x + w / 2, y: n.y + h };
+    case 'left': return { x: n.x, y: n.y + h / 2 };
+    case 'right': return { x: n.x + w, y: n.y + h / 2 };
   }
-  return { x: n.x + 150, y: n.y + 45 };
+  return { x: n.x + w / 2, y: n.y + h / 2 };
+}
+
+function getClosestSides(srcId, tgtId) {
+  const sides = ['top', 'bottom', 'left', 'right'];
+  let best = { sourceSide: 'right', targetSide: 'left', dist: Infinity };
+  for (const s of sides) {
+    const p1 = getConnPoint(srcId, s);
+    for (const t of sides) {
+      const p2 = getConnPoint(tgtId, t);
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (dist < best.dist) best = { sourceSide: s, targetSide: t, dist };
+    }
+  }
+  return best;
 }
 function screenToWorld(sx, sy) {
   const rect = wrap.getBoundingClientRect();
@@ -193,8 +210,9 @@ function renderNodes() {
 function renderLinks() {
   svgLayer.innerHTML = '';
   links.forEach(link => {
-    const src = getConnPoint(link.source, link.sourceSide || 'right');
-    const tgt = getConnPoint(link.target, link.targetSide || 'left');
+    const { sourceSide, targetSide } = getClosestSides(link.source, link.target);
+    const src = getConnPoint(link.source, sourceSide);
+    const tgt = getConnPoint(link.target, targetSide);
     const isDashed = link.type === 'wifi' || link.type === 'virtual';
     const color = LINK_COLORS[link.type] || '#27ae60';
     const dx = tgt.x - src.x, dy = tgt.y - src.y;
@@ -204,14 +222,14 @@ function renderLinks() {
     if (absDx > absDy) {
       const offset = Math.max(40, absDy * 0.3);
       cp1x = src.x + dx * 0.4;
-      cp1y = src.y + (link.sourceSide === 'top' ? -offset : link.sourceSide === 'bottom' ? offset : 0);
+      cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
       cp2x = tgt.x - dx * 0.4;
-      cp2y = tgt.y + (link.targetSide === 'top' ? -offset : link.targetSide === 'bottom' ? offset : 0);
+      cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
     } else {
       const offset = Math.max(40, absDx * 0.3);
-      cp1x = src.x + (link.sourceSide === 'left' ? -offset : link.sourceSide === 'right' ? offset : 0);
+      cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
       cp1y = src.y + dy * 0.4;
-      cp2x = tgt.x + (link.targetSide === 'left' ? -offset : link.targetSide === 'right' ? offset : 0);
+      cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
       cp2y = tgt.y - dy * 0.4;
     }
     const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
@@ -358,8 +376,9 @@ function updateMinimap() {
   const offX = (mw - rangeX * scale) / 2, offY = (mh - rangeY * scale) / 2;
   function toMM(wx, wy) { return { x: (wx - minX + pad) * scale + offX, y: (wy - minY + pad) * scale + offY }; }
   links.forEach(link => {
-    const s = toMM(getConnPoint(link.source, link.sourceSide || 'right').x, getConnPoint(link.source, link.sourceSide || 'right').y);
-    const t = toMM(getConnPoint(link.target, link.targetSide || 'left').x, getConnPoint(link.target, link.targetSide || 'left').y);
+    const { sourceSide: ss, targetSide: ts } = getClosestSides(link.source, link.target);
+    const s = toMM(getConnPoint(link.source, ss).x, getConnPoint(link.source, ss).y);
+    const t = toMM(getConnPoint(link.target, ts).x, getConnPoint(link.target, ts).y);
     minimapCtx.strokeStyle = LINK_COLORS[link.type] || '#27ae60';
     minimapCtx.lineWidth = 1;
     minimapCtx.beginPath(); minimapCtx.moveTo(s.x, s.y); minimapCtx.lineTo(t.x, t.y); minimapCtx.stroke();
@@ -432,7 +451,9 @@ document.addEventListener('mouseup', e => {
           if (tgt && tgt.x !== undefined) {
             const srcPt = getConnPoint(linkSourceNode, linkSourceSide || 'right');
             const dx = tgt.x + 150 - srcPt.x, dy = tgt.y + 45 - srcPt.y;
-            targetSide = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'bottom' : 'top');
+            targetSide = Math.abs(dx) > Math.abs(dy)
+              ? (dx > 0 ? 'left' : 'right')
+              : (dy > 0 ? 'top' : 'bottom');
           }
         }
         if (!targetSide) targetSide = 'left';
