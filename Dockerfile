@@ -34,7 +34,7 @@ RUN ARCH="${TARGETARCH:-amd64}" && \
     else \
         NEBULA_ARCH="linux-amd64"; \
     fi && \
-    curl -fsSL "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}-v${NEBULA_VERSION}.tar.gz" \
+    curl -fsSL "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz" \
       | tar xz -C /tmp && \
     mv /tmp/nebula-cert /usr/local/bin/nebula-cert && \
     chmod +x /usr/local/bin/nebula-cert
