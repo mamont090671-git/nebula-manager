@@ -62,7 +62,7 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Чтобы включить — на сервере:
 ```bash
-export NEBULA_MANAGER_API_TOKEN="***"
+export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 ```
 Перезапустить сервер.
 
