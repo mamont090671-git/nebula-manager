@@ -28,7 +28,6 @@ let currentLinkType = 'physical';
 let selectedNodeId = null;
 let editingNode = null, editingLink = null, editingNodeFromPopup = null;
 let nodePopupNode = null;
-let currentConfigData = null;
 
 const canvas = document.getElementById('canvas');
 const svgLayer = document.getElementById('svg-layer');
@@ -82,22 +81,8 @@ function screenToWorld(sx, sy) {
 }
 
 // ═══════════════════════════════════════════
-//  TABS
+//  TABS — removed, single-page map only
 // ═══════════════════════════════════════════
-document.querySelectorAll('#tab-bar button').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('#tab-bar button').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const tab = btn.dataset.tab;
-    document.getElementById('toolbar').classList.toggle('visible', tab === 'map');
-    document.getElementById('canvas-wrap').style.display = tab === 'map' ? 'block' : 'none';
-    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
-    const panel = document.getElementById('panel-' + tab);
-    if (panel) panel.classList.add('active');
-    if (tab === 'map' && nodes.length === 0) loadMap();
-    if (tab === 'certs') refreshCerts();
-  });
-});
 
 // ═══════════════════════════════════════════
 //  API
@@ -116,8 +101,6 @@ async function loadMap() {
     renderAll();
   }
 }
-
-let _saveTimer = null;
 async function saveMap() {
   clearTimeout(_saveTimer);
   _saveTimer = setTimeout(async () => {
@@ -716,237 +699,70 @@ function importMap(event) {
 }
 
 async function exportNebulaConfig() {
-  showStatus('Экспорт в nebula-config...', false);
+  showStatus('Валидация и генерация...', false);
   try {
-    const res = await fetch('/api/config/generate');
-    const data = await res.json();
-    if (data.errors && data.errors.length > 0) {
-      showStatus('Ошибки: ' + data.errors.join('; '), false);
-    } else {
-      showStatus('Конфиги сгенерированы ✓', true);
+    // 1. Загрузим текущий конфиг для валидации
+    const configRes = await fetch('/api/config');
+    if (!configRes.ok) {
+      showStatus('Нет config-nebula.yaml. Создайте узлы и сохраните карту.', false);
+      return;
     }
-  } catch (e) { showStatus('Ошибка экспорта: ' + e.message, false); }
-}
+    const configData = await configRes.json();
 
-// ═══════════════════════════════════════════
-//  CONFIG PANEL
-// ═══════════════════════════════════════════
-async function loadConfigEditor() {
-  try {
-    const res = await fetch('/api/config');
-    currentConfigData = await res.json();
-    document.getElementById('config-editor').value = JSON.stringify(currentConfigData, null, 2);
-    showStatus('Конфиг загружен', true);
-  } catch (e) {
-    showStatus('Ошибка загрузки: ' + e.message, false);
-  }
-}
-
-async function saveConfigEditor() {
-  const text = document.getElementById('config-editor').value;
-  try {
-    const data = JSON.parse(text);
-    const res = await fetch('/api/config', {
+    // 2. Валидация
+    const valRes = await fetch('/api/config/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(configData),
     });
-    if (res.ok) {
-      showStatus('Конфиг сохранён ✓', true);
-      await loadMap();
-    } else {
-      const err = await res.json();
-      showStatus('Ошибка: ' + err.detail, false);
+    const valResult = await valRes.json();
+    if (!valResult.valid) {
+      showStatus('Ошибка валидации: ' + valResult.error, false);
+      showNebulaResult('<span class="badge badge-red">❌ ' + esc(valResult.error) + '</span>', false);
+      return;
     }
-  } catch (e) {
-    showStatus('Невалидный JSON: ' + e.message, false);
-  }
-}
 
-async function validateConfig() {
-  const text = document.getElementById('config-editor').value;
-  try {
-    const data = JSON.parse(text);
-    const res = await fetch('/api/config/validate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
-    });
-    const result = await res.json();
-    if (result.valid) {
-      showStatus('Конфиг валиден ✓', true);
-    } else {
-      showStatus('Ошибка валидации: ' + result.error, false);
-    }
-  } catch (e) {
-    showStatus('Невалидный JSON', false);
-  }
-}
+    // 3. Генерация
+    const genRes = await fetch('/api/config/generate', { method: 'POST' });
+    const genData = await genRes.json();
 
-async function generateConfigs() {
-  showStatus('Генерация конфигов...', false);
-  try {
-    const res = await fetch('/api/config/generate', { method: 'POST' });
-    const data = await res.json();
-    if (data.errors && data.errors.length > 0) {
-      showStatus('Ошибки: ' + data.errors.join('; '), false);
-    } else {
-      showStatus('Конфиги сгенерированы ✓', true);
+    let html = '';
+    if (genData.errors && genData.errors.length > 0) {
+      html += '<span class="badge badge-red">Ошибки:</span>\n';
+      genData.errors.forEach(e => { html += '  ' + esc(e) + '\n'; });
     }
+    if ((genData.lighthouses || []).length > 0) {
+      html += '<span class="badge badge-green">Lighthouses:</span> ' + esc(genData.lighthouses.join(', ')) + '\n';
+    }
+    if ((genData.hosts || []).length > 0) {
+      html += '<span class="badge badge-green">Hosts:</span> ' + esc(genData.hosts.join(', ')) + '\n';
+    }
+    if (!html) html = '<span class="badge badge-green">Конфиги сгенерированы ✓</span>';
+
+    showNebulaResult(html, true);
+    showStatus('Готово ✓', true);
   } catch (e) {
     showStatus('Ошибка: ' + e.message, false);
+    showNebulaResult('<span class="badge badge-red">Ошибка: ' + esc(e.message) + '</span>', false);
   }
 }
 
-// ═══════════════════════════════════════════
-//  CERTS PANEL
-// ═══════════════════════════════════════════
-async function refreshCerts() {
-  const el = document.getElementById('certs-status');
-  el.innerHTML = '<p>Загрузка...</p>';
-  try {
-    const res = await fetch('/api/certs/status');
-    const data = await res.json();
-    if (data.error) { el.innerHTML = '<p class="badge badge-red">' + data.error + '</p>'; return; }
-
-    let html = '<h3>CA сертификат</h3>';
-    if (data.ca && data.ca.notAfter) {
-      html += `<table><tr><td>Не истекает</td><td>${esc(data.ca.notAfter)}</td></tr></table>`;
-    } else {
-      html += '<p class="badge badge-yellow">CA не сгенерирован</p>';
-    }
-
-    html += '<h3 style="margin-top:20px">Сертификаты узлов</h3>';
-    if (data.hosts && data.hosts.length > 0) {
-      html += `<table><tr><th>Узел</th><th>Имя</th><th>Осталось дней</th><th>Статус</th></tr>`;
-      data.hosts.forEach(h => {
-        let badge = 'badge-green';
-        if (h.expired) badge = 'badge-red';
-        else if (h.expiring_soon) badge = 'badge-yellow';
-        html += `<tr>
-          <td>${esc(h.node)}</td><td>${esc(h.name)}</td>
-          <td>${h.daysLeft ?? '—'}</td>
-          <td><span class="badge ${badge}">${h.expired ? 'Истёк' : h.expiring_soon ? 'Скоро истечёт' : 'OK'}</span></td>
-        </tr>`;
-      });
-      html += '</table>';
-    } else {
-      html += '<p class="badge badge-blue">Нет сертификатов</p>';
-    }
-    el.innerHTML = html;
-  } catch (e) {
-    el.innerHTML = '<p class="badge badge-red">Ошибка: ' + esc(e.message) + '</p>';
-  }
-}
-
-async function generateCA() {
-  showStatus('Генерация CA...', false);
-  try {
-    const res = await fetch('/api/certs/generate-ca', { method: 'POST' });
-    const data = await res.json();
-    if (data.ok) { showStatus('CA сгенерирован ✓', true); refreshCerts(); }
-    else showStatus('Ошибка: ' + data.detail, false);
-  } catch (e) { showStatus('Ошибка: ' + e.message, false); }
-}
-
-async function generateHostCerts() {
-  showStatus('Генерация сертификатов узлов...', false);
-  try {
-    const res = await fetch('/api/certs/generate-host-certs', { method: 'POST' });
-    const data = await res.json();
-    const ok = (data.success || []).length;
-    const fail = (data.failed || []).length;
-    showStatus(`Готово: ${ok} OK, ${fail} ошибок`, fail === 0);
-    refreshCerts();
-  } catch (e) { showStatus('Ошибка: ' + e.message, false); }
-}
-
-async function downloadCA() {
-  try {
-    const res = await fetch('/api/certs/download-ca');
-    const data = await res.json();
-    if (data.download_url) {
-      window.open(data.download_url, '_blank');
-      showStatus('Скачивание CA...', true);
-    }
-  } catch (e) { showStatus('Ошибка: ' + e.message, false); }
+function showNebulaResult(html, ok) {
+  const panel = document.getElementById('nebula-panel');
+  const output = document.getElementById('nebula-output');
+  output.innerHTML = ok
+    ? '<pre>' + html + '</pre>'
+    : '<pre style="color:var(--red)">' + html + '</pre>';
+  panel.classList.add('active');
 }
 
 // ═══════════════════════════════════════════
-//  DEPLOY PANEL
+//  CERTS — removed (use Nebula button)
 // ═══════════════════════════════════════════
-async function deployDryRun() {
-  const el = document.getElementById('deploy-status');
-  el.innerHTML = '<p>Проверка...</p>';
-  try {
-    const res = await fetch('/api/deploy/dry-run', { method: 'POST' });
-    const data = await res.json();
-    let html = '';
-    if (data.would_deploy && data.would_deploy.length > 0) {
-      html += '<h3>Будет развёрнуто</h3>';
-      data.would_deploy.forEach(d => {
-        html += `<div class="deploy-card"><h4>${esc(d.node)} → ${esc(d.host)}</h4>
-          <p>Файлы: ${esc(d.files.join(', '))}</p>
-          <p>Путь: ${esc(d.remote_path)}</p></div>`;
-      });
-    }
-    if (data.would_skip && data.would_skip.length > 0) {
-      html += '<h3>Будет пропущено</h3>';
-      data.would_skip.forEach(s => {
-        html += `<div class="deploy-card"><p>${esc(s.node)} — ${esc(s.reason)}</p></div>`;
-      });
-    }
-    if (data.errors && data.errors.length > 0) {
-      html += '<h3>Ошибки</h3>';
-      data.errors.forEach(e => {
-        html += `<div class="deploy-card"><p class="badge badge-red">${esc(e.node)}: ${esc(e.error)}</p></div>`;
-      });
-    }
-    el.innerHTML = html || '<p>Нет узлов для деплоя</p>';
-  } catch (e) {
-    el.innerHTML = '<p class="badge badge-red">Ошибка: ' + esc(e.message) + '</p>';
-  }
-}
 
-async function deployPush() {
-  const el = document.getElementById('deploy-status');
-  el.innerHTML = '<p>Деплой...</p>';
-  try {
-    const res = await fetch('/api/deploy/push', { method: 'POST' });
-    const data = await res.json();
-    let html = '';
-    if (data.deployed && data.deployed.length > 0) {
-      html += '<h3>Успешно</h3>';
-      data.deployed.forEach(d => {
-        html += `<div class="deploy-card"><h4 class="badge badge-green">${esc(d.node)}</h4>
-          <pre>${esc(JSON.stringify(d.output, null, 2))}</pre></div>`;
-      });
-    }
-    if (data.failed && data.failed.length > 0) {
-      html += '<h3>Ошибки</h3>';
-      data.failed.forEach(f => {
-        html += `<div class="deploy-card"><p class="badge badge-red">${esc(f.node)}: ${esc(f.error)}</p></div>`;
-      });
-    }
-    el.innerHTML = html || '<p>Нет узлов для деплоя</p>';
-  } catch (e) {
-    el.innerHTML = '<p class="badge badge-red">Ошибка: ' + esc(e.message) + '</p>';
-  }
-}
-
-async function refreshInventory() {
-  try {
-    const res = await fetch('/api/ansible-inventory');
-    const data = await res.json();
-    const el = document.getElementById('deploy-status');
-    el.innerHTML = `<h3>Ansible Inventory</h3><pre>${esc(JSON.stringify(data, null, 2))}</pre>
-      <button onclick="document.getElementById('inv-win').show()" style="margin-top:8px">Открыть в новом окне</button>
-      <iframe id="inv-win" style="display:none;width:100%;height:400px;border:1px solid #444;border-radius:8px;margin-top:8px"
-        srcdoc="${esc('<pre>' + esc(JSON.stringify(data, null, 2)) + '</pre>')}"
-        sandbox="allow-same-origin"></iframe>`;
-    showStatus('Inventory обновлён', true);
-  } catch (e) { showStatus('Ошибка: ' + e.message, false); }
-}
+// ═══════════════════════════════════════════
+//  DEPLOY — removed
+// ═══════════════════════════════════════════
 
 // ═══════════════════════════════════════════
 //  KEYBOARD
@@ -958,7 +774,6 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     closeLinkModal(); closeNodeModal(); clearLinkPreview();
-    document.getElementById('net-settings-modal').classList.remove('open');
   }
 });
 

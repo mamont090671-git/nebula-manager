@@ -31,36 +31,9 @@
         display: flex;
         flex-direction: column;
       }
-      /* ── Tabs ── */
-      #tab-bar {
-        display: flex;
-        gap: 2px;
-        padding: 8px 16px 0;
-        background: var(--surface);
-        border-bottom: 1px solid #333;
-        z-index: 100;
-      }
-      #tab-bar button {
-        padding: 8px 20px;
-        border: 1px solid transparent;
-        border-bottom: none;
-        border-radius: 8px 8px 0 0;
-        background: transparent;
-        color: var(--text-dim);
-        cursor: pointer;
-        font-size: 13px;
-        transition: background 0.15s, color 0.15s;
-      }
-      #tab-bar button:hover { color: var(--text); background: var(--surface2); }
-      #tab-bar button.active {
-        color: var(--accent);
-        background: var(--bg);
-        border-color: #444;
-        border-bottom-color: var(--bg);
-      }
       /* ── Toolbar ── */
       #toolbar {
-        display: none;
+        display: flex;
         flex-direction: column;
         gap: 8px;
         padding: 8px 16px;
@@ -68,7 +41,6 @@
         border-bottom: 1px solid #333;
         z-index: 100;
       }
-      #toolbar.visible { display: flex; }
       #toolbar-row {
         display: flex;
         gap: 8px;
@@ -487,27 +459,26 @@
       .link-group:hover .link-path { stroke-width: 4.5; opacity: 1; }
       .link-group .link-del-btn { opacity: 0; transition: opacity 0.15s ease; }
       .link-group:hover .link-del-btn { opacity: 1; }
-      /* ── Certs & Deploy panels ── */
-      .panel { display: none; padding: 20px; flex: 1; overflow-y: auto; }
-      .panel.active { display: block; }
-      .panel h2 { margin-bottom: 16px; font-size: 22px; }
-      .panel table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 16px;
+      /* ── Nebula output panel ── */
+      #nebula-panel {
+        display: none;
+        padding: 16px;
+        background: var(--surface);
+        border-top: 1px solid #333;
+        max-height: 300px;
+        overflow-y: auto;
       }
-      .panel table th,
-      .panel table td {
-        padding: 8px 12px;
-        border: 1px solid #333;
-        text-align: left;
-        font-size: 13px;
+      #nebula-panel.active { display: block; }
+      #nebula-panel h3 { margin-bottom: 8px; }
+      #nebula-panel pre {
+        background: var(--bg);
+        padding: 12px;
+        border-radius: 6px;
+        font-size: 12px;
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
-      .panel table th {
-        background: var(--surface2);
-        color: var(--text);
-      }
-      .panel table tr:hover { background: rgba(255,255,255,0.03); }
       .badge {
         display: inline-block;
         padding: 2px 8px;
@@ -518,57 +489,11 @@
       .badge-green { background: rgba(46,204,113,0.2); color: var(--green); }
       .badge-yellow { background: rgba(241,196,15,0.2); color: var(--yellow); }
       .badge-red { background: rgba(231,76,60,0.2); color: var(--red); }
-      .badge-blue { background: rgba(52,152,219,0.2); color: var(--blue); }
-      .deploy-card {
-        background: var(--surface);
-        border: 1px solid #444;
-        border-radius: 8px;
-        padding: 16px;
-        margin-bottom: 12px;
-      }
-      .deploy-card h4 { margin-bottom: 8px; }
-      .deploy-card pre {
-        background: var(--bg);
-        padding: 12px;
-        border-radius: 6px;
-        font-size: 12px;
-        overflow-x: auto;
-        max-height: 300px;
-        overflow-y: auto;
-      }
-      .deploy-actions {
-        display: flex;
-        gap: 8px;
-        margin-bottom: 20px;
-      }
-      /* ── Config editor ── */
-      #config-editor {
-        width: 100%;
-        height: 100%;
-        background: var(--bg);
-        color: var(--text);
-        border: 1px solid #444;
-        border-radius: 8px;
-        padding: 16px;
-        font-family: 'Fira Code', 'Consolas', monospace;
-        font-size: 13px;
-        resize: none;
-        outline: none;
-      }
-      #config-editor:focus { border-color: var(--accent); }
     </style>
   </head>
   <body>
-    <!-- Tabs -->
-    <div id="tab-bar">
-      <button class="active" data-tab="map">🗺 Карта</button>
-      <button data-tab="config">📝 Конфиг</button>
-      <button data-tab="certs">🔒 Сертификаты</button>
-      <button data-tab="deploy">🚀 Деплой</button>
-    </div>
-
-    <!-- Map Panel -->
-    <div id="toolbar" class="visible">
+    <!-- Toolbar -->
+    <div id="toolbar">
       <div id="toolbar-row">
         <button class="primary" onclick="openAddNode()">＋ Узел</button>
         <button onclick="startLinkMode()">🔗 Связь</button>
@@ -604,39 +529,10 @@
       </div>
     </div>
 
-    <!-- Config Panel -->
-    <div class="panel" id="panel-config">
-      <h2>Конфигурация config-nebula.yaml</h2>
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <button class="primary" onclick="loadConfigEditor()">📥 Загрузить</button>
-        <button class="success" onclick="saveConfigEditor()">💾 Сохранить</button>
-        <button onclick="validateConfig()">✅ Валидация</button>
-        <button onclick="generateConfigs()">⚙️ Сгенерировать конфиги</button>
-      </div>
-      <textarea id="config-editor" placeholder="Нажмите «Загрузить» для редактирования..."></textarea>
-    </div>
-
-    <!-- Certs Panel -->
-    <div class="panel" id="panel-certs">
-      <h2>Сертификаты</h2>
-      <div class="deploy-actions">
-        <button class="primary" onclick="generateCA()">🔑 Генерировать CA</button>
-        <button class="success" onclick="generateHostCerts()">📜 Сертификаты узлов</button>
-        <button onclick="refreshCerts()">🔄 Обновить</button>
-        <button onclick="downloadCA()">📥 Скачать CA</button>
-      </div>
-      <div id="certs-status"></div>
-    </div>
-
-    <!-- Deploy Panel -->
-    <div class="panel" id="panel-deploy">
-      <h2>Деплой на узлы</h2>
-      <div class="deploy-actions">
-        <button class="primary" onclick="deployDryRun()">👁 Dry-run</button>
-        <button class="success" onclick="deployPush()">🚀 Push</button>
-        <button onclick="refreshInventory()">📋 Обновить inventory</button>
-      </div>
-      <div id="deploy-status"></div>
+    <!-- Nebula Output Panel -->
+    <div id="nebula-panel">
+      <h3>Результат Nebula</h3>
+      <div id="nebula-output"></div>
     </div>
 
     <!-- Node Modal -->
