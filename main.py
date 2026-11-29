@@ -32,6 +32,12 @@ from config import validator as val_module  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
+    # Auto-create config-nebula.yaml from example if missing
+    if not CONFIG_PATH.exists():
+        example = PROJECT_DIR / "config-nebula.example.yaml"
+        if example.exists():
+            import shutil
+            shutil.copy(example, CONFIG_PATH)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     yield
 
