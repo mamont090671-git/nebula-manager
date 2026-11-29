@@ -701,15 +701,14 @@ function importMap(event) {
 async function exportNebulaConfig() {
   showStatus('Валидация и генерация...', false);
   try {
-    // 1. Загрузим текущий конфиг для валидации
+    // Валидация
     const configRes = await fetch('/api/config');
     if (!configRes.ok) {
-      showStatus('Нет config-nebula.yaml. Создайте узлы и сохраните карту.', false);
+      showStatus('Нет config-nebula.yaml', false);
       return;
     }
     const configData = await configRes.json();
 
-    // 2. Валидация
     const valRes = await fetch('/api/config/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -718,42 +717,21 @@ async function exportNebulaConfig() {
     const valResult = await valRes.json();
     if (!valResult.valid) {
       showStatus('Ошибка валидации: ' + valResult.error, false);
-      showNebulaResult('<span class="badge badge-red">❌ ' + esc(valResult.error) + '</span>', false);
       return;
     }
 
-    // 3. Генерация
+    // Генерация
     const genRes = await fetch('/api/config/generate', { method: 'POST' });
     const genData = await genRes.json();
 
-    let html = '';
     if (genData.errors && genData.errors.length > 0) {
-      html += '<span class="badge badge-red">Ошибки:</span>\n';
-      genData.errors.forEach(e => { html += '  ' + esc(e) + '\n'; });
+      showStatus('Ошибки: ' + genData.errors.join('; '), false);
+    } else {
+      showStatus(`Готово: ${(genData.lighthouses||[]).length} LH, ${(genData.hosts||[]).length} host ✓`, true);
     }
-    if ((genData.lighthouses || []).length > 0) {
-      html += '<span class="badge badge-green">Lighthouses:</span> ' + esc(genData.lighthouses.join(', ')) + '\n';
-    }
-    if ((genData.hosts || []).length > 0) {
-      html += '<span class="badge badge-green">Hosts:</span> ' + esc(genData.hosts.join(', ')) + '\n';
-    }
-    if (!html) html = '<span class="badge badge-green">Конфиги сгенерированы ✓</span>';
-
-    showNebulaResult(html, true);
-    showStatus('Готово ✓', true);
   } catch (e) {
     showStatus('Ошибка: ' + e.message, false);
-    showNebulaResult('<span class="badge badge-red">Ошибка: ' + esc(e.message) + '</span>', false);
   }
-}
-
-function showNebulaResult(html, ok) {
-  const panel = document.getElementById('nebula-panel');
-  const output = document.getElementById('nebula-output');
-  output.innerHTML = ok
-    ? '<pre>' + html + '</pre>'
-    : '<pre style="color:var(--red)">' + html + '</pre>';
-  panel.classList.add('active');
 }
 
 // ═══════════════════════════════════════════
