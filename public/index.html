@@ -102,9 +102,9 @@
       }
       #svg-layer {
         position: absolute;
-        top: -200px; left: -200px;
-        width: 10300px;
-        height: 10300px;
+        top: 0; left: 0;
+        width: 10200px;
+        height: 10200px;
         pointer-events: auto;
         z-index: 5;
       }
@@ -508,8 +508,8 @@
     <!-- Map Canvas -->
     <div id="canvas-wrap">
       <div id="canvas">
-        <svg id="svg-layer" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
+      <svg id="svg-layer" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="minimap"><canvas id="minimap-canvas"></canvas></div>
       <div id="zoom-controls">
         <button onclick="zoomIn()">＋</button>
