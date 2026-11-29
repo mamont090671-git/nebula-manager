@@ -141,8 +141,8 @@ hosts:
   Web-Server:
     _deployable: true
     _map_id: server-web
-    _map_x: 840
-    _map_y: -110
+    _map_x: 750
+    _map_y: -210
     _node_type: server
     groups:
     - home

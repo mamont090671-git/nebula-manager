@@ -70,35 +70,6 @@
         background: var(--surface-hover);
         border-color: var(--border-light);
       }
-      #toolbar button.primary {
-        background: var(--accent);
-        border-color: var(--accent);
-        color: #0d1117;
-        font-weight: 600;
-      }
-      #toolbar button.primary:hover {
-        background: var(--accent-hover);
-        border-color: var(--accent-hover);
-      }
-      #toolbar button.deploy-btn {
-        background: var(--green);
-        border-color: var(--green);
-        color: #0d1117;
-        font-weight: 600;
-      }
-      #toolbar button.deploy-btn:hover {
-        background: var(--green-hover);
-        border-color: var(--green-hover);
-      }
-      #toolbar button.danger {
-        background: transparent;
-        border-color: var(--red);
-        color: var(--red);
-      }
-      #toolbar button.danger:hover {
-        background: var(--red);
-        color: #0d1117;
-      }
       #toolbar .sep {
         width: 1px;
         height: 24px;
@@ -564,14 +535,14 @@
   <body>
     <div id="toolbar">
       <div id="toolbar-row">
-        <button class="primary" onclick="openAddNode()">＋ Узел</button>
+        <button onclick="openAddNode()">＋ Узел</button>
         <button onclick="startLinkMode()">🔗 Связь</button>
         <div class="sep"></div>
         <button onclick="openNetSettings()">⚙️ Настройки</button>
         <button onclick="exportNebulaConfig()">🌐 Nebula</button>
-        <button onclick="deployNebula()" class="primary deploy-btn">🚀 Deploy</button>
+        <button onclick="deployNebula()">🚀 Deploy</button>
         <div class="sep"></div>
-        <button onclick="shutdownApp()" class="danger">🔴 Выход</button>
+        <button onclick="shutdownApp()">🔴 Выход</button>
         <span class="status" id="status-text"></span>
       </div>
     </div>
