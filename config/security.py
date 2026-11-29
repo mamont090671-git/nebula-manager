@@ -80,6 +80,9 @@ def secure_output_dir(output_dir: Path) -> None:
             secure_key_file(item)
         elif item.suffix == ".sh":
             # Scripts get execute permission
-            os.chmod(item, stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH)  # 0755
+            mode = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | \
+                    stat.S_IRGRP | stat.S_IXGRP | \
+                    stat.S_IROTH | stat.S_IXOTH  # 0755
+            os.chmod(item, mode)
         elif item.is_file():
             os.chmod(item, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644
