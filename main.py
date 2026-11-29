@@ -1207,15 +1207,9 @@ async def import_config(file: bytes):
 async def shutdown():
     """Graceful shutdown."""
     import os
-    import threading
+    import signal
 
-    def _exit():
-        import time
-
-        time.sleep(0.5)
-        os._exit(0)
-
-    threading.Thread(target=_exit, daemon=True).start()
+    os.kill(os.getpid(), signal.SIGTERM)
     return {"ok": True, "message": "Shutting down..."}
 
 
