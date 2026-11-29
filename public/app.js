@@ -736,6 +736,51 @@ function resetView() {
   updateViewport(); updateMinimap(); saveViewport();
 }
 
+async function deployNebula() {
+  showStatus('Проверка...', false);
+  try {
+    const dryRes = await fetch('/api/deploy/dry-run', { method: 'POST' });
+    const dryData = await dryRes.json();
+
+    const deployable = dryData.would_deploy || [];
+    const skipped = dryData.would_skip || [];
+    const errors = dryData.errors || [];
+
+    if (errors.length > 0) {
+      showStatus('Ошибки: ' + errors.map(e => e.node + ': ' + e.error).join('; '), false);
+      return;
+    }
+
+    if (deployable.length === 0) {
+      showStatus('Нет узлов для деплоя', false);
+      return;
+    }
+
+    const names = deployable.map(n => n.node).join(', ');
+    const skipMsg = skipped.length ? '\nПропущено: ' + skipped.map(s => s.node).join(', ') : '';
+    if (!confirm(`Деплой на ${deployable.length} узел(ов):\n${names}\n${skipMsg}\n\nПродолжить?`)) {
+      showStatus('Деплой отменён', false);
+      return;
+    }
+
+    showStatus('Деплой...', false);
+    const pushRes = await fetch('/api/deploy/push', { method: 'POST' });
+    const pushData = await pushRes.json();
+
+    const deployed = pushData.deployed || [];
+    const failed = pushData.failed || [];
+    const skippedPush = pushData.skipped || [];
+
+    if (failed.length > 0) {
+      showStatus(`Deployed: ${deployed.length}, Failed: ${failed.length}`, false);
+    } else {
+      showStatus(`Готово: ${deployed.length} deployed, ${skippedPush.length} skipped ✓`, true);
+    }
+  } catch (e) {
+    showStatus('Ошибка деплоя: ' + e.message, false);
+  }
+}
+
 // ═══════════════════════════════════════════
 //  EXPORT / IMPORT
 // ═══════════════════════════════════════════
