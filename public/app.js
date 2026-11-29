@@ -227,6 +227,7 @@ function renderLinks() {
     hitPath.setAttribute('fill', 'none');
     hitPath.setAttribute('pointer-events', 'stroke');
     hitPath.style.cursor = 'pointer';
+    hitPath.addEventListener('mousedown', e => e.stopPropagation());
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('class', 'link-path');
@@ -271,6 +272,7 @@ function renderLinks() {
     const delGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     delGroup.setAttribute('class', 'link-del-btn');
     delGroup.style.cursor = 'pointer';
+    delGroup.addEventListener('mousedown', e => e.stopPropagation());
 
     const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     delBtn.setAttribute('cx', midX); delBtn.setAttribute('cy', midY);
@@ -392,7 +394,7 @@ function onNodeMouseDown(e, node) {
 }
 
 wrap.addEventListener('mousedown', e => {
-  if (e.button === 2 || linkMode || e.target.closest('.node-card')) return;
+  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group')) return;
   panStart = { x: e.clientX - panX, y: e.clientY - panY };
   isPanning = true;
   selectedNodeId = null;
