@@ -134,6 +134,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/map/export` | Export config → map |
 | GET | `/api/config/export` | Download config-nebula.yaml |
 | POST | `/api/config/import` | Upload config-nebula.yaml |
+| POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
 
 ## Project Structure
 

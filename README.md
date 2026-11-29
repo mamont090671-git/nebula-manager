@@ -91,7 +91,8 @@ curl -X POST http://127.0.0.1:3000/api/config/generate
 
 ### 4. Сгенерировать CA с шифрованием
 ```bash
-# Установить passphrase в config-nebula.yaml: ca_passphrase: "my-secret"
+# Passphrase ТОЛЬКО через ENV (не в YAML!)
+export NEBULA_CA_PASSPHRASE="my-secret"
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
@@ -134,6 +135,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/map/export` | Экспорт config → карта |
 | GET | `/api/config/export` | Скачать config-nebula.yaml |
 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
+| POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
 
 ## Структура проекта
 
