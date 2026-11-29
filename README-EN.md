@@ -8,6 +8,9 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
+![Nebula Manager Dashboard](screenshots/screenshot-map.png)
+![Topology Editor](screenshots/screenshot-topology.png)
+
 ## Features
 
 ### Topology Editor

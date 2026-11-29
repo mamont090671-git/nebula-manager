@@ -8,6 +8,9 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
+![Nebula Manager Dashboard](screenshots/screenshot-map.png)
+![Topology Editor](screenshots/screenshot-topology.png)
+
 ## Возможности
 
 ### Визуальный редактор топологии
