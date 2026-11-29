@@ -142,6 +142,8 @@ function renderAll() {
 function updateViewport() {
   canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
   canvas.style.transformOrigin = '0 0';
+  svgLayer.style.transform = `translate(${panX}px, ${panY}px) scale(${zoom})`;
+  svgLayer.style.transformOrigin = '0 0';
 }
 
 function renderNodes() {
