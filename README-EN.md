@@ -84,7 +84,7 @@ docker compose build
 ```bash
 docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
 docker run -p 3000:3000 \\
-  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \\\
+  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \
   -v $(pwd)/output:/app/output \\
   -v $(pwd)/for-all:/app/for-all \\
   -v $(pwd)/.env:/app/.env:ro \\
