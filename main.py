@@ -118,75 +118,86 @@ async def generate_configs():
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
 
-    # ── Step 1: Generate CA if missing ──
+    # ── Step 1: Ensure nebula-cert is available (download if missing) ──
+    def find_nebula_cert():
+        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
+            if candidate.exists():
+                return str(candidate)
+        result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
+        if result.returncode == 0:
+            return result.stdout.strip()
+        return None
+
+    nebula_cert = find_nebula_cert()
+    if not nebula_cert:
+        # Download nebula-cert from GitHub
+        import urllib.request
+        import ssl
+        import tarfile
+        import io
+
+        os.makedirs(FOR_ALL_DIR, exist_ok=True)
+        platform = "linux-amd64"
+        url = f"https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-{platform}.tar.gz"
+        try:
+            req = urllib.request.Request(url)
+            ssl_ctx = ssl.create_default_context()
+            with urllib.request.urlopen(req, context=ssl_ctx, timeout=60) as resp:
+                data = resp.read()
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+                tf.extract("nebula-cert", FOR_ALL_DIR)
+            nebula_cert = str(FOR_ALL_DIR / "nebula-cert")
+            Path(nebula_cert).chmod(0o755)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to download nebula-cert: {e}")
+
+    # ── Step 2: Generate CA if missing ──
     ca_crt = OUTPUT_DIR / "ca" / "ca.crt"
     if not ca_crt.exists():
         ca_dir = OUTPUT_DIR / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
-        nebula_cert = None
-        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
-            if candidate.exists():
-                nebula_cert = str(candidate)
-                break
-        if not nebula_cert:
-            result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
-            if result.returncode == 0:
-                nebula_cert = result.stdout.strip()
-        if nebula_cert:
-            cmd = [nebula_cert, "ca", "-name", network_name, "-version", "2", "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
-            try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-                if result.returncode != 0:
-                    raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
-            except subprocess.TimeoutExpired:
-                raise HTTPException(status_code=500, detail="CA generation timed out")
+        cmd = [nebula_cert, "ca", "-name", network_name, "-version", "2", "-out-key", str(ca_dir / "ca.key"), "-out-crt", str(ca_dir / "ca.crt")]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            if result.returncode != 0:
+                raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=500, detail="CA generation timed out")
 
     # ── Step 2: Generate host certs if CA exists ──
     if ca_crt.exists():
-        nebula_cert = None
-        for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
-            if candidate.exists():
-                nebula_cert = str(candidate)
-                break
-        if not nebula_cert:
-            result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
-            if result.returncode == 0:
-                nebula_cert = result.stdout.strip()
+        all_nodes = {**lighthouses, **hosts}
+        ca_key = OUTPUT_DIR / "ca" / "ca.key"
+        env = {}
+        if ca_key.exists():
+            with open(ca_key) as f:
+                first_line = f.readline().strip()
+            if "ENCRYPTED" in first_line:
+                env["NEBULA_CA_PASSPHRASE"] = ""
 
-        if nebula_cert:
-            all_nodes = {**lighthouses, **hosts}
-            ca_key = OUTPUT_DIR / "ca" / "ca.key"
-            env = {}
-            if ca_key.exists():
-                with open(ca_key) as f:
-                    first_line = f.readline().strip()
-                if "ENCRYPTED" in first_line:
-                    env["NEBULA_CA_PASSPHRASE"] = ""
-
-            for node_name, node_data in all_nodes.items():
-                ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
-                ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
-                if not ipv4 and not ipv6:
-                    continue
-                ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
-                groups = node_data.get("groups", "home")
-                cert_name = node_data.get("name", node_name)
-                node_dir = OUTPUT_DIR / node_name
-                node_dir.mkdir(parents=True, exist_ok=True)
-                cmd = [
-                    nebula_cert, "sign", "-name", cert_name, "-ip", ip_string,
-                    "-groups", groups, "-ca-crt", str(ca_crt), "-ca-key", str(ca_key),
-                    "-out-crt", str(node_dir / f"{cert_name}.crt"),
-                    "-out-key", str(node_dir / f"{cert_name}.key"),
-                ]
-                try:
-                    result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
-                    if result.returncode != 0:
-                        # Non-fatal — just log
-                        pass
-                except Exception:
+        for node_name, node_data in all_nodes.items():
+            ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
+            ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
+            if not ipv4 and not ipv6:
+                continue
+            ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
+            groups = node_data.get("groups", "home")
+            cert_name = node_data.get("name", node_name)
+            node_dir = OUTPUT_DIR / node_name
+            node_dir.mkdir(parents=True, exist_ok=True)
+            cmd = [
+                nebula_cert, "sign", "-name", cert_name, "-ip", ip_string,
+                "-groups", groups, "-ca-crt", str(ca_crt), "-ca-key", str(ca_key),
+                "-out-crt", str(node_dir / f"{cert_name}.crt"),
+                "-out-key", str(node_dir / f"{cert_name}.key"),
+            ]
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
+                if result.returncode != 0:
                     pass
+            except Exception:
+                pass
 
     # ── Step 4: Generate config.yaml for each node ──
     if not TEMPLATE_PATH.exists():
