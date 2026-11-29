@@ -406,7 +406,7 @@ document.addEventListener('mousemove', e => {
   }
   if (dragNode) {
     const wp = screenToWorld(e.clientX, e.clientY);
-    const nx = snap(wp.x - dragOffX), ny = snap(wp.y - dragOffY);
+    const nx = Math.max(-100, snap(wp.x - dragOffX)), ny = Math.max(-100, snap(wp.y - dragOffY));
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
