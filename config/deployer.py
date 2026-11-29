@@ -19,6 +19,7 @@ class Deployer:
             "ssh",
             "-o",
             "StrictHostKeyChecking=no",
+            "UserKnownHostsFile=/tmp/nebula_known_hosts",
             "-o",
             "ConnectTimeout=10",
             ssh_target,
@@ -114,6 +115,7 @@ class Deployer:
             "ssh",
             "-o",
             "StrictHostKeyChecking=no",
+            "UserKnownHostsFile=/tmp/nebula_known_hosts",
             ssh_target,
             f"test -f {remote_path}/nebula && test -f {remote_path}/nebula-cert",
         ]
@@ -123,6 +125,7 @@ class Deployer:
                 "ssh",
                 "-o",
                 "StrictHostKeyChecking=no",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 ssh_target,
                 f"{remote_path}/nebula-cert version 2>&1 || {remote_path}/nebula version 2>&1 || echo unknown",
             ]
@@ -174,7 +177,7 @@ systemctl daemon-reload
 systemctl enable nebula
 """
         proc = subprocess.Popen(
-            ["ssh", "-o", "StrictHostKeyChecking=no", ssh_target],
+            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", ssh_target],
             stdin=subprocess.PIPE,
             capture_output=True,
             text=True,
@@ -250,6 +253,7 @@ systemctl enable nebula
                     "ssh",
                     "-o",
                     "StrictHostKeyChecking=no",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
                     f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
                 ],
@@ -259,7 +263,11 @@ systemctl enable nebula
             )
 
             # SCP files
-            scp_args = ["scp"] + [str(f) for f in all_files] + [f"{ssh_target}:{remote_base}/"]
+            scp_args = (
+                ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
+                + [str(f) for f in all_files]
+                + [f"{ssh_target}:{remote_base}/"]
+            )
             scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
             if scp_result.returncode != 0:
                 results["failed"].append({"node": node_name, "error": f"scp: {scp_result.stderr[:200]}"})
@@ -270,6 +278,7 @@ systemctl enable nebula
                 "ssh",
                 "-o",
                 "StrictHostKeyChecking=no",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 remote_host,
                 f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
             ]
@@ -281,6 +290,7 @@ systemctl enable nebula
                         "ssh",
                         "-o",
                         "StrictHostKeyChecking=no",
+                        "UserKnownHostsFile=/tmp/nebula_known_hosts",
                         remote_host,
                         f"test -f {remote_base}/config.yaml.bak && "
                         f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
@@ -298,6 +308,7 @@ systemctl enable nebula
                     "ssh",
                     "-o",
                     "StrictHostKeyChecking=no",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
                     "systemctl restart nebula && systemctl status nebula --no-pager | head -5",
                 ],

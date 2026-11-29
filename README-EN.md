@@ -102,7 +102,12 @@ volumes:
   - ~/.ssh:/app/.ssh:ro
 ```
 
+**Important: permissions and UID.** OpenSSH rejects keys if the file owner UID doesn't match the container's UID. Solutions:
+- Match UID: `docker run --user $(id -u):$(id -g) ...`
+- Or set permissions: `chmod 600 ~/.ssh/id_*` and `chmod 700 ~/.ssh`
+
 The container will automatically pick up `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
+Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read-only volume).
 
 ## Authentication
 
