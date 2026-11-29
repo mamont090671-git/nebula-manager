@@ -966,3 +966,16 @@ document.addEventListener('keydown', e => {
 //  INIT
 // ═══════════════════════════════════════════
 window.addEventListener('load', loadMap);
+
+// ─────────────────────────────────────────────
+//  SHUTDOWN
+// ─────────────────────────────────────────────
+async function shutdownApp() {
+  if (!confirm('Завершить сервер?')) return;
+  try {
+    await fetch('/api/shutdown', { method: 'POST' });
+    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
+  } catch {
+    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Сервер остановлен</h1>';
+  }
+}

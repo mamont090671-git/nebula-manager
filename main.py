@@ -859,6 +859,26 @@ async def import_config(file: bytes):
 
 
 # ─────────────────────────────────────────────
+# Shutdown
+# ─────────────────────────────────────────────
+
+
+@app.post("/api/shutdown")
+async def shutdown():
+    """Graceful shutdown."""
+    import os
+    import signal
+    # Schedule shutdown in 1 second
+    def _shutdown():
+        import time
+        time.sleep(1)
+        os.kill(os.getpid(), signal.SIGTERM)
+    import threading
+    threading.Thread(target=_shutdown, daemon=True).start()
+    return {"ok": True, "message": "Shutting down in 1s..."}
+
+
+# ─────────────────────────────────────────────
 # Serve frontend
 # ─────────────────────────────────────────────
 
