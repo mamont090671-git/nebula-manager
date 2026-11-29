@@ -2,9 +2,11 @@
 
 Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
 
-Объединяет возможности:
-- **network-map** — визуальный drag-n-drop редактор сетевой топологии
-- **nebula-config** — генерация конфигов, CA-сертификатов, деплой на сервера
+[![CI passing](https://img.shields.io/github/actions/workflow/status/mamont090671-git/nebula-manager/ci.yml?branch=master&label=CI&logo=github)](https://github.com/mamont090671-git/nebula-manager/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
+[![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
 ## Возможности
 

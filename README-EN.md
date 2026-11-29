@@ -2,9 +2,11 @@
 
 Visual topology editor and deployment manager for [Nebula VPN](https://github.com/slackhq/nebula).
 
-Combines capabilities from:
-- **network-map** — visual drag-n-drop network topology editor
-- **nebula-config** — config generation, CA certificates, server deployment
+[![CI passing](https://img.shields.io/github/actions/workflow/status/mamont090671-git/nebula-manager/ci.yml?branch=master&label=CI&logo=github)](https://github.com/mamont090671-git/nebula-manager/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
+[![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
 ## Features
 
