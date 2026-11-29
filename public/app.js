@@ -406,7 +406,7 @@ document.addEventListener('mousemove', e => {
   }
   if (dragNode) {
     const wp = screenToWorld(e.clientX, e.clientY);
-    const nx = Math.max(-200, snap(wp.x - dragOffX)), ny = Math.max(-200, snap(wp.y - dragOffY));
+    const nx = Math.max(0, snap(wp.x - dragOffX)), ny = Math.max(0, snap(wp.y - dragOffY));
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
@@ -770,7 +770,20 @@ document.addEventListener('keydown', e => {
 // ═══════════════════════════════════════════
 //  INIT
 // ═══════════════════════════════════════════
-window.addEventListener('load', loadMap);
+function resizeCanvas() {
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  svgLayer.style.width = w + 'px';
+  svgLayer.style.height = h + 'px';
+}
+
+window.addEventListener('load', () => {
+  resizeCanvas();
+  loadMap();
+});
+window.addEventListener('resize', resizeCanvas);
 
 // ─────────────────────────────────────────────
 //  SHUTDOWN
