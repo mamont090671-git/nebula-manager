@@ -56,6 +56,42 @@ uvicorn main:app --host 127.0.0.1 --port 3000
 
 Server on `http://127.0.0.1:3000` (localhost only).
 
+## Docker
+
+### Quick Start
+
+```bash
+docker compose up -d
+```
+
+### Build
+
+```bash
+docker compose build
+```
+
+### Volume Mounts
+
+| Volume | Purpose |
+|--------|---------|
+| `config-nebula.yaml` | Master config (read-only) |
+| `output/` | Certificates + generated configs (0700) |
+| `for-all/` | Nebula binaries |
+| `.env` | Secrets (API token, CA passphrase) |
+
+### Without docker-compose
+
+```bash
+docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
+docker run -p 3000:3000 \\
+  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml:ro \\
+  -v $(pwd)/output:/app/output \\
+  -v $(pwd)/for-all:/app/for-all \\
+  -v $(pwd)/.env:/app/.env:ro \\
+  -e NEBULA_MANAGER_API_TOKEN=\\$NEBULA_MANAGER_API_TOKEN \\
+  nebula-manager
+```
+
 ## Authentication
 
 ```bash
