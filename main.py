@@ -696,11 +696,15 @@ async def ansible_inventory_download():
 @app.post("/api/map/import")
 async def import_map(data: dict):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    # Create config if missing
     if not CONFIG_PATH.exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        example = PROJECT_DIR / "config-nebula.example.yaml"
+        if example.exists():
+            import shutil
+            shutil.copy(example, CONFIG_PATH)
 
     nodes = data.get("nodes", [])
-    data.get("links", [])
+    links = data.get("links", [])  # <-- сохраняем связи!
 
     config = val.load_config() or {}
 
@@ -739,6 +743,10 @@ async def import_map(data: dict):
     config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts
 
+    # Сохраняем связи в config
+    if links:
+        config["_links"] = links
+
     # Save
     is_valid, error = val.validate(config)
     if not is_valid:
@@ -753,15 +761,19 @@ async def import_map(data: dict):
 @app.get("/api/map/export")
 async def export_map():
     """Export config-nebula.yaml as map data (nodes/links)."""
+    # Create config if missing
     if not CONFIG_PATH.exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        example = PROJECT_DIR / "config-nebula.example.yaml"
+        if example.exists():
+            import shutil
+            shutil.copy(example, CONFIG_PATH)
 
     config = val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        config = {}
 
     nodes = []
-    links = []
+    links = list(config.get("_links", []) or [])  # <-- вернуть связи
 
     # Map lighthouses to nodes
     for name, data in config.get("lighthouse", {}).items():
@@ -798,19 +810,20 @@ async def export_map():
             }
         )
 
-    # Generate links (connect all to lighthouses)
-    lh_names = list(config.get("lighthouse", {}).keys())
-    for name, _data in config.get("hosts", {}).items():
-        for lh in lh_names:
-            links.append(
-                {
-                    "source": lh,
-                    "target": name,
-                    "type": "physical",
-                    "label": "",
-                    "details": "",
-                }
-            )
+    # Если нет связей — сгенерировать по умолчанию (hosts -> lighthouses)
+    if not links:
+        lh_names = list(config.get("lighthouse", {}).keys())
+        for name, _data in config.get("hosts", {}).items():
+            for lh in lh_names:
+                links.append(
+                    {
+                        "source": lh,
+                        "target": name,
+                        "type": "physical",
+                        "label": "",
+                        "details": "",
+                    }
+                )
 
     return {"nodes": nodes, "links": links}
 
