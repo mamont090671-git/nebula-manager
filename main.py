@@ -198,6 +198,10 @@ async def generate_configs():
             ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
             if not ipv4 and not ipv6:
                 continue
+            # Физические устройства — не генерируем nebula-сертификаты
+            node_type = node_data.get("_node_type", "host")
+            if node_type in ("printer", "phone", "storage"):
+                continue
             ip_string = f"{ipv4}/24" if ipv4 else (f"{ipv6.split('/')[0]}/64" if ipv6 else "")
             groups = node_data.get("groups", "home")
             if isinstance(groups, list):
@@ -281,6 +285,11 @@ async def generate_configs():
             generated["errors"].append(f"lighthouse {lh_name}: {e}")
 
     for host_name, host_data in hosts.items():
+        # Физические устройства — config.yaml не нужен
+        node_type = host_data.get("_node_type", "host")
+        if node_type in ("printer", "phone", "storage"):
+            generated["hosts"].append(host_name + " (physical — no config)")
+            continue
         try:
             rendered = gen.render_config(
                 template,
