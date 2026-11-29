@@ -147,7 +147,7 @@ curl -X POST http://127.0.0.1:3000/api/config/generate
 
 ### 4. Generate CA with encryption
 ```bash
-# Set passphrase in config-nebula.yaml: ca_passphrase: "my-secret"
+# Passphrase ТОЛЬКО через ENV (не в YAML!)
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
@@ -180,7 +180,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/certs/generate-ca` | Generate CA |
 | POST | `/api/certs/generate-host-certs` | Generate host certs |
 | GET | `/api/certs/status` | Certificate status |
-| POST | `/api/certs/renew-expiring` | Renew expiring certs |
+| GET | `/api/certs/renew-expiring` | Renew expiring certs |
 | GET | `/api/certs/download-ca` | Download CA |
 | POST | `/api/deploy/dry-run` | Dry-run deploy |
 | POST | `/api/deploy/push` | Deploy |
