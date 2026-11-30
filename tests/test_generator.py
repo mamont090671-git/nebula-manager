@@ -5,7 +5,6 @@ Tests template rendering, static_host_map, relay, firewall.
 
 import pytest
 
-import config.generator as generator
 from config.generator import ConfigGenerator
 
 
@@ -211,22 +210,6 @@ class TestConfigGenerator:
         assert "blocklist:" in result
         assert "abcdef" in result
         assert "1234567890abcdef" in result
-
-
-class TestCheckCaVersion:
-    """Тесты проверки версии CA-сертификата."""
-
-    def test_nebula_cert_not_found(self):
-        """Нет nebula-cert → возвращает ошибку."""
-        ok, version, error = generator.check_ca_version("/nonexistent/ca.crt")
-        assert ok is False
-        assert version is None
-        assert "nebula-cert not found" in error
-
-    def test_cert_path_normalized(self):
-        """Путь к CA нормализуется в Path."""
-        ok, version, error = generator.check_ca_version("output/ca/ca.crt")
-        assert ok is False or version is not None  # nebula-cert может быть или нет
 
 
 class TestTemplatePlaceholders:

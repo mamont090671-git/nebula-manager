@@ -205,38 +205,6 @@ class TestCertsGenerateHostCerts:
                 assert "lh-1" in body["success"]
                 assert "server-1" in body["success"]
 
-    def test_generate_host_certs_wrong_ca_version(self, client, tmp_path):
-        """Неправильная версия CA → ошибка 400."""
-        # Fake v1 CA cert (nebula-cert print вернёт version: 1)
-        mock_print = MagicMock()
-        mock_print.returncode = 0
-        mock_print.stdout = '{"version": 1, "details": {"notAfter": "2027-01-01T00:00:00Z"}}'
-
-        mock_sign = MagicMock()
-        mock_sign.returncode = 0
-
-        output_dir = tmp_path / "output" / "ca"
-        output_dir.mkdir(parents=True)
-        ca_crt = output_dir / "ca.crt"
-        ca_key = output_dir / "ca.key"
-        ca_crt.write_text("FAKE CA CERT")
-        ca_key.write_text("FAKE CA KEY")
-
-        def side_effect(cmd, **kwargs):
-            if "-path" in cmd:
-                target = cmd[cmd.index("-path") + 1]
-                if "ca.crt" in str(target):
-                    return mock_print
-            return mock_sign
-
-        with (
-            patch("main.OUTPUT_DIR", tmp_path / "output"),
-            patch("subprocess.run", side_effect=side_effect),
-        ):
-            resp = client.post("/api/certs/generate-host-certs")
-            assert resp.status_code == 400
-            assert "version check failed" in resp.json()["detail"]
-
 
 # ── Deploy tests ─────────────────────────────────────────────────────────
 

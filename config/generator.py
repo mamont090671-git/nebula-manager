@@ -3,60 +3,10 @@ Config generator for nebula-manager.
 Wraps generate_configs.py logic from nebula-config.
 """
 
-import json
-import subprocess
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 TEMPLATE_PATH = TEMPLATE_DIR / "config.yaml"
-
-
-def check_ca_version(ca_path: str | Path) -> tuple[bool, int | None, str]:
-    """Проверить версию CA-сертификата.
-
-    Returns:
-        (ok, version, error_msg) — ok=False если ошибка чтения или версия != 2
-    """
-    # Find nebula-cert
-    ca_path = Path(ca_path)
-    candidates = [
-        ca_path.parent.parent / "for-all" / "nebula-cert",
-        Path("/usr/local/bin/nebula-cert"),
-        Path("/usr/bin/nebula-cert"),
-    ]
-    nebula_cert = None
-    for c in candidates:
-        if c.exists():
-            nebula_cert = str(c)
-            break
-    if not nebula_cert:
-        r = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
-        if r.returncode == 0:
-            nebula_cert = r.stdout.strip()
-
-    if not nebula_cert:
-        return (False, None, "nebula-cert not found")
-
-    try:
-        result = subprocess.run(
-            [nebula_cert, "print", "-path", str(ca_path)], capture_output=True, text=True, timeout=10
-        )
-        if result.returncode != 0:
-            return (False, None, f"nebula-cert print failed: {result.stderr[:200]}")
-
-        data = json.loads(result.stdout)
-        version = data.get("version")
-        if version is None:
-            return (False, None, "certificate version field missing")
-        if version != 2:
-            return (False, version, f"CA cert is version {version}, expected 2 — regenerate with -version 2")
-        return (True, version, "")
-    except subprocess.TimeoutExpired:
-        return (False, None, "nebula-cert print timed out")
-    except json.JSONDecodeError as e:
-        return (False, None, f"invalid JSON from nebula-cert print: {e}")
-    except Exception as e:
-        return (False, None, f"error reading cert: {e}")
 
 
 class ConfigGenerator:

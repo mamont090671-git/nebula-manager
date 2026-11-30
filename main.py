@@ -215,17 +215,7 @@ async def generate_configs():
         except subprocess.TimeoutExpired:
             raise HTTPException(status_code=500, detail="CA generation timed out")
 
-    # ── Step 2: Check CA certificate version ──
-    ok, ca_version, ca_error = gen_module.check_ca_version(ca_crt)
-    if not ok:
-        return {
-            "lighthouses": [],
-            "hosts": [],
-            "errors": [f"CA certificate version check failed: {ca_error}"],
-            "warning": "CA certificate is not v2 — regenerate with -version 2 or generate a new CA",
-        }
-
-    # ── Step 3: Generate host certs if CA exists ──
+    # ── Step 2: Generate host certs if CA exists ──
     cert_errors = []
     if ca_crt.exists():
         all_nodes = {**lighthouses, **hosts}
@@ -544,14 +534,6 @@ async def generate_host_certs():
     if not ca_crt.exists():
         raise HTTPException(status_code=400, detail="CA not found. Generate CA first.")
 
-    # Check CA certificate version
-    ok, ca_version, ca_error = gen_module.check_ca_version(ca_crt)
-    if not ok:
-        raise HTTPException(
-            status_code=400,
-            detail=f"CA certificate version check failed: {ca_error}",
-        )
-
     # Check for nebula-cert
     nebula_cert = None
     for candidate in [FOR_ALL_DIR / "nebula-cert", Path("/usr/local/bin/nebula-cert"), Path("/usr/bin/nebula-cert")]:
@@ -672,21 +654,7 @@ async def certs_status():
 
             data = json.loads(result.stdout)
             not_after = data.get("details", {}).get("notAfter", "")
-            version = data.get("version")
-            now = datetime.datetime.now(datetime.UTC)
-            days_left = -1
-            if not_after:
-                expiry = datetime.datetime.fromisoformat(not_after)
-                if expiry.tzinfo:
-                    expiry = expiry.astimezone(datetime.UTC)
-                days_left = (expiry - now).days
-            results["ca"] = {
-                "notAfter": not_after,
-                "daysLeft": days_left,
-                "expired": days_left < 0,
-                "expiring_soon": 0 <= days_left <= 30,
-                "version": version,
-            }
+            results["ca"] = {"notAfter": not_after}
     except Exception:
         results["ca"] = {"error": "could not read"}
 
@@ -711,7 +679,6 @@ async def certs_status():
                         days_left = (expiry - now).days
                     else:
                         days_left = -1
-                    version = data.get("version")
                     results["hosts"].append(
                         {
                             "name": crt_file.stem,
@@ -720,7 +687,6 @@ async def certs_status():
                             "daysLeft": days_left,
                             "expired": days_left < 0,
                             "expiring_soon": 0 <= days_left <= 30,
-                            "version": version,
                         }
                     )
             except Exception:
