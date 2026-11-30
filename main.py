@@ -43,10 +43,59 @@ from config import inventory as inv_module  # noqa: E402
 from config import validator as val_module  # noqa: E402
 
 
+BACKUP_PATH = PROJECT_DIR / "config-nebula.yaml.bak"
+_BACKUP_SENTINEL = PROJECT_DIR / ".config-protected"  # маркер защиты
+
+
+def _backup_config():
+    """Создать бэкап конфига перед записью."""
+    import shutil
+    if CONFIG_PATH.exists():
+        size = CONFIG_PATH.stat().st_size
+        if size > 0:
+            shutil.copy2(CONFIG_PATH, BACKUP_PATH)
+
+
+def _restore_from_backup():
+    """Если config пустой — восстановить из бэкапа."""
+    import shutil
+    if CONFIG_PATH.exists():
+        size = CONFIG_PATH.stat().st_size
+        if size == 0:
+            if BACKUP_PATH.exists():
+                shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+
+
+def _protect_config():
+    """Пометить файл как защищённый — предотвращает случайное стирание."""
+    _BACKUP_SENTINEL.touch(exist_ok=True)
+    try:
+        import stat
+        # Сделать бэкап неизменяемым
+        BACKUP_PATH.chmod(0o444)
+        _BACKUP_SENTINEL.chmod(0o444)
+    except OSError:
+        pass  # root может не иметь проблем
+
+
+def _check_wipe():
+    """Проверить, не стерли ли конфиг — если стерли, восстановить."""
+    import shutil
+    if CONFIG_PATH.exists():
+        size = CONFIG_PATH.stat().st_size
+        if size == 0:
+            if BACKUP_PATH.exists():
+                # КОНФИГ СТЕРТ! Восстанавливаем.
+                shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+                _BACKUP_SENTINEL.chmod(0o644)
+                BACKUP_PATH.chmod(0o644)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
-    # НЕ копировать пример — файл не существует
+    _restore_from_backup()
+    _check_wipe()
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     secure_output_dir(OUTPUT_DIR)
     yield
@@ -108,6 +157,7 @@ async def save_config(data: dict[str, Any]):
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
 
+    _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
     return {"ok": True, "message": "Config saved"}
@@ -1107,6 +1157,7 @@ async def import_map(data: dict):
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
 
+    _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
 
@@ -1208,6 +1259,7 @@ async def import_config(file: bytes):
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
 
+    _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
     return {"ok": True, "message": "Config imported"}
