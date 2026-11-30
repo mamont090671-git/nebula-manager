@@ -1380,15 +1380,15 @@ async def set_env_var(request: Request):
 
 @app.get("/api/env/get")
 async def get_env_var(key: str):
-    """Check if an env var is set in .env file (value NOT returned)."""
+    """Get value of a whitelisted env var from .env file."""
     if key not in ALLOWED_ENV_KEYS:
         return {"is_set": False}
     content = _read_env()
     prefix = f"{key}="
     for line in content.splitlines():
         if line.startswith(prefix):
-            return {"is_set": True}
-    return {"is_set": False}
+            return {"is_set": True, "value": line[len(prefix):]}
+    return {"is_set": False, "value": ""}
 
 
 # ─────────────────────────────────────────────

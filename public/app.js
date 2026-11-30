@@ -985,7 +985,15 @@ async function exportNebulaConfig() {
       const caKeyRes = await apiFetch('/api/certs/ca-key-status');
       const caKeyData = await caKeyRes.json();
       if (caKeyData.encrypted) {
-        passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+        // Берём из .env
+        try {
+          const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
+          const envData = await envRes.json();
+          passphrase = envData.value || '';
+        } catch {}
+        if (!passphrase) {
+          passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+        }
       }
     } catch(e) {}
 
