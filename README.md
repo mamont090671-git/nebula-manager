@@ -27,10 +27,12 @@
 ### Генерация и деплой Nebula
 - Генерация `config-nebula.yaml` из карты
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
-- Генерация CA-сертификатов **с шифрованием ключа**
+- Генерация CA-сертификатов **с шифрованием ключа** (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
-- Деплой конфигов на сервера (SSH)
+- Деплой конфигов на сервера (SSH) с `nebula -test` валидацией
 - Ansible dynamic inventory
+- Relay servers (nebula-IP)
+- CA key delivery через email (`in_pub`)
 
 ### Безопасность
 - **API токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -215,8 +217,6 @@ nebula-manager/
 ├── templates/
 │   ├── config.yaml            # Шаблон Nebula config
 │   └── nebula.service         # systemd unit template
-├── for-all/                   # Бинарники nebula/nebula-cert
-├── output/                    # Сгенерированные конфиги + certs (0700)
 ├── public/                    # Веб-интерфейс
 ├── tests/
 │   ├── __init__.py
@@ -227,11 +227,23 @@ nebula-manager/
 │   ├── test_api.py            # Тесты API
 │   ├── test_api_integration.py # Интеграционные тесты
 │   └── test_config_mapping.py # Тесты маппинга
+├── docs/                      # Планы и отчёты
+├── screenshots/               # Скриншоты UI
+├── for-all/                   # Бинарники nebula/nebula-cert
+├── output/                    # Сгенерированные конфиги + certs (0700)
+├── config-nebula.yaml         # Мастер-конфиг (не коммитится)
 ├── config-nebula.example.yaml # Пример master config
+├── enable-auth.sh             # Управление API-токеном
+├── Dockerfile                 # Docker-образ
+├── docker-compose.yml         # Docker Compose
+├── .dockerignore              # Исключения для Docker
+├── pyproject.toml             # deps + ruff + pytest
 ├── requirements.txt
-├── pyproject.toml
-├── .gitignore
+├── task_plan.md               # План работ
+├── CHANGELOG.md               # История изменений
+├── AGENTS.md                  # Контекст для AI-агентов
 ├── README.md
+├── README-EN.md
 └── LICENSE
 ```
 
