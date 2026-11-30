@@ -1,4 +1,5 @@
 """Global pytest fixtures for nebula-manager tests."""
+
 import os
 import pathlib
 import shutil

@@ -150,11 +150,13 @@ class TestCertsAPI:
     @pytest.fixture(autouse=True)
     def _skip_if_nebula_cert_exists(self):
         import pathlib
+
         # Check for-all first (API checks it before which)
         for_all = pathlib.Path(__file__).resolve().parent.parent / "for-all" / "nebula-cert"
         if for_all.exists():
             pytest.skip("for-all/nebula-cert exists")
         import subprocess
+
         r = subprocess.run(["which", "nebula-cert"], capture_output=True)
         if r.returncode == 0:
             pytest.skip("nebula-cert installed")
