@@ -615,7 +615,8 @@ async def generate_host_certs(request: Request):
             if not passphrase:
                 passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
             if not passphrase:
-                raise HTTPException(status_code=400, detail="CA key is encrypted. Pass 'passphrase' in request body or set NEBULA_CA_PASSPHRASE env.")
+                detail = "CA key is encrypted. Pass 'passphrase' in request body or set NEBULA_CA_PASSPHRASE env."
+                raise HTTPException(status_code=400, detail=detail)
             env["NEBULA_CA_PASSPHRASE"] = passphrase
 
     results = {"success": [], "failed": []}
