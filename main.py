@@ -1164,6 +1164,10 @@ async def import_map(data: dict):
             entry["nebula_ip"]["ipv6"] = node["ipv6_nebula"]
         if node.get("ip_public"):
             entry["public_ip"] = node["ip_public"]
+        if node.get("ip_local"):
+            entry["ip_local"] = node["ip_local"]
+        if node.get("desc"):
+            entry["desc"] = node["desc"]
         if node.get("ssh_target"):
             entry["ssh_target"] = node["ssh_target"]
         if node.get("name"):
@@ -1262,6 +1266,8 @@ async def export_map():
                 "is_relay": data.get("am_relay", False),
                 "use_relays": data.get("use_relays", False),
                 "ssh_target": data.get("ssh_target", ""),
+                "ip_local": data.get("ip_local", ""),
+                "desc": data.get("desc", ""),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
             }
@@ -1287,6 +1293,8 @@ async def export_map():
                 "is_relay": data.get("am_relay", False),
                 "use_relays": data.get("use_relays", False),
                 "ssh_target": data.get("ssh_target", ""),
+                "ip_local": data.get("ip_local", ""),
+                "desc": data.get("desc", ""),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "deployable": data.get("_deployable", True),
