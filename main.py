@@ -236,7 +236,13 @@ async def generate_configs():
             node_type = node_data.get("_node_type", "host")
             if node_type in ("printer", "phone", "storage"):
                 continue
-            ip_string = f"{ipv4}/24" if ipv4 else (f"{ipv6.split('/')[0]}/64" if ipv6 else "")
+            # v2 certs: use -networks instead of -ip
+            networks = []
+            if ipv4:
+                networks.append(f"{ipv4}/24")
+            if ipv6:
+                networks.append(f"{ipv6.split('/')[0]}/64")
+            networks_str = ",".join(networks)
             groups = node_data.get("groups", "home")
             if isinstance(groups, list):
                 groups = ",".join(groups)
@@ -257,8 +263,8 @@ async def generate_configs():
                 "sign",
                 "-name",
                 cert_name,
-                "-ip",
-                ip_string,
+                "-networks",
+                networks_str,
                 "-groups",
                 groups,
                 "-ca-crt",

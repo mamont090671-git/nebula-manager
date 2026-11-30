@@ -5,6 +5,8 @@ pki:
   ca: /etc/nebula/ca.crt
   cert: /etc/nebula/{{HOST_NAME}}.crt
   key: /etc/nebula/{{HOST_NAME}}.key
+  disconnect_invalid: true
+  initiating_version: 2
 
   # blocklist (populated automatically from config-nebula.yaml):
   # blocklist:
@@ -42,11 +44,16 @@ relay:
 preferred_ranges:
   - "{{NETWORK_SUBNET}}"
 
+# Cipher (all nodes MUST use compatible cipher)
+cipher:
+  type: chacha20
+  authenticator: poly1305
+
 # Virtual interface
 tun:
   dev: {{NETWORK_DEV}}
-  drop_local_broadcast: true
-  drop_multicast: true
+  drop_local_broadcast: false
+  drop_multicast: false
   tx_queue: 500
   mtu: 1300
   routes:
