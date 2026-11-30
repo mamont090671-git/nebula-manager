@@ -138,12 +138,16 @@ async def get_config():
         data = yaml.safe_load(f)
     if data is None:
         return {}
+    # Никогда не отдаём ca_passphrase — пароль только в ENV/request body
+    data.pop("ca_passphrase", None)
     return data
 
 
 @app.post("/api/config")
 async def save_config(data: dict[str, Any]):
     """Save master config (config-nebula.yaml)."""
+    # Никогда не сохраняем ca_passphrase — пароль только в ENV/request body
+    data.pop("ca_passphrase", None)
     # Validate before saving
     is_valid, error = val.validate(data)
     if not is_valid:
@@ -1201,6 +1205,9 @@ async def import_map(data: dict):
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
 
+    # Никогда не сохраняем ca_passphrase — пароль только в ENV/request body
+    config.pop("ca_passphrase", None)
+
     # Проверяем что конфиг НЕ пустой перед записью
     node_count = len(config.get("lighthouse", {})) + len(config.get("hosts", {}))
     if node_count == 0:
@@ -1308,6 +1315,9 @@ async def import_config(file: bytes):
     is_valid, error = val.validate(data)
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    # Никогда не сохраняем ca_passphrase — пароль только в ENV/request body
+    data.pop("ca_passphrase", None)
 
     _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
