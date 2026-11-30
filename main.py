@@ -234,7 +234,7 @@ async def generate_configs():
                 continue
             # Физические устройства — не генерируем nebula-сертификаты
             node_type = node_data.get("_node_type", "host")
-            if node_type in ("printer", "phone", "storage"):
+            if node_type in ("printer", "storage"):
                 continue
             # v2 certs: use -networks instead of -ip
             networks = []
@@ -330,7 +330,7 @@ async def generate_configs():
     for host_name, host_data in hosts.items():
         # Физические устройства — config.yaml не нужен
         node_type = host_data.get("_node_type", "host")
-        if node_type in ("printer", "phone", "storage"):
+        if node_type in ("printer", "storage"):
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
         try:
