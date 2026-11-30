@@ -1140,6 +1140,7 @@ async def import_map(data: dict):
         else:
             # printer/phone/storage — физические устройства, не деплоятся
             entry["_deployable"] = node.get("type") not in ("printer", "phone", "storage")
+            entry["am_relay"] = node.get("is_relay", False)
             new_hosts[name] = entry
 
         # use_relays для всех типов узлов
@@ -1226,6 +1227,7 @@ async def export_map():
                     else (data.get("groups", "").split(",") if data.get("groups") else [])
                 ),
                 "is_lh": False,
+                "is_relay": data.get("am_relay", False),
                 "use_relays": data.get("use_relays", False),
                 "ssh_target": data.get("ssh_target", ""),
                 "x": data.get("_map_x", 0),
