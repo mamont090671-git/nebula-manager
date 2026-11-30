@@ -985,8 +985,11 @@ async function exportNebulaConfig() {
       const caKeyRes = await apiFetch('/api/certs/ca-key-status');
       const caKeyData = await caKeyRes.json();
       if (caKeyData.encrypted) {
-        // Всегда спрашиваем у пользователя
-        passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+        // Берём из localStorage или спрашиваем
+        try { passphrase = localStorage.getItem('nm_ca_passphrase') || ''; } catch {}
+        if (!passphrase) {
+          passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+        }
       }
     } catch(e) {}
 
@@ -1099,6 +1102,10 @@ async function saveNetSettings() {
 
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
+
+  // CA passphrase — хранить ТОЛЬКО в localStorage, НЕ в конфиге
+  const pp = document.getElementById('ns-ca-passphrase').value.trim();
+  try { localStorage.setItem('nm_ca_passphrase', pp); } catch {}
 
   try {
     const res = await apiFetch('/api/config', {
