@@ -167,7 +167,45 @@ function screenToWorld(sx, sy) {
 // ═══════════════════════════════════════════
 
 // ═══════════════════════════════════════════
-//  API
+//  CA CERT EXPIRY
+// ═══════════════════════════════════════════
+async function loadCaExpiry() {
+  const el = document.getElementById('ca-expiry');
+  try {
+    const res = await apiFetch('/api/certs/status');
+    const data = await res.json();
+    if (data.ca && data.ca.notAfter) {
+      const expiry = new Date(data.ca.notAfter);
+      const now = new Date();
+      const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+      const dateStr = expiry.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+      let color = 'var(--green)';
+      let icon = '✅';
+      if (daysLeft <= 0) {
+        color = 'var(--red)';
+        icon = '🚨';
+      } else if (daysLeft <= 30) {
+        color = 'var(--yellow)';
+        icon = '⚠️';
+      } else if (daysLeft <= 90) {
+        color = 'var(--accent)';
+        icon = 'ℹ️';
+      }
+
+      el.textContent = `${icon} CA: ${dateStr} (${daysLeft}д)`;
+      el.style.color = color;
+      el.style.fontWeight = daysLeft <= 30 ? '600' : '400';
+    } else {
+      el.textContent = '🔑 CA не сгенерирован';
+      el.style.color = 'var(--text-muted)';
+    }
+  } catch {
+    el.textContent = '—';
+    el.style.color = 'var(--text-muted)';
+  }
+}
+
 // ═══════════════════════════════════════════
 async function loadMap() {
   try {
@@ -955,6 +993,7 @@ function resizeCanvas() {
 window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
+  loadCaExpiry();
 });
 window.addEventListener('resize', resizeCanvas);
 
