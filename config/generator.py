@@ -136,12 +136,12 @@ class ConfigGenerator:
         return "\n".join(lines)
 
     def build_blocklist(self, blocklist: list) -> str:
-        """Строит blocklist из конфига."""
+        """Строит blocklist из конфига (внутри pki:)."""
         if not blocklist:
-            return "  # Нет отозванных сертификатов\n"
-        lines = ["  blocklist:"]
+            return "    # Нет отозванных сертификатов\n"
+        lines = ["    blocklist:"]
         for fp in blocklist:
-            lines.append(f'    - "{fp}"')
+            lines.append(f'      - "{fp}"')
         return "\n".join(lines) + "\n"
 
     def render_config(
@@ -206,6 +206,6 @@ class ConfigGenerator:
 
         # Blocklist
         blocklist_text = self.build_blocklist(blocklist)
-        result = result.replace("# blocklist-placeholder:\n", blocklist_text)
+        result = result.replace("    # blocklist-placeholder:\n", blocklist_text)
 
         return result

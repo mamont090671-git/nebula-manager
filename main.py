@@ -380,10 +380,6 @@ if ! ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula && 
         "curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz"
     ssh -o StrictHostKeyChecking=no "$REMOTE" \
         "tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ && rm /tmp/nebula.tgz"
-    ssh -o StrictHostKeyChecking=no "$REMOTE" \
-        "chmod +x ${REMOTE_DIR}/nebula"
-    ssh -o StrictHostKeyChecking=no "$REMOTE" \
-        "cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
 fi
 
 # SCP files
@@ -941,12 +937,8 @@ async def deploy_push():
                 continue
 
             # 5. Deploy systemd service
-            service_template = (
-                TEMPLATE_PATH / "nebula.service"
-                if (TEMPLATE_PATH / "nebula.service").exists()
-                else PROJECT_DIR / "templates" / "nebula.service"
-            )
-            with open(service_template) as f:
+            service_path = PROJECT_DIR / "templates" / "nebula.service"
+            with open(service_path) as f:
                 service_content = f.read().replace("{{NEBULA_PATH}}", remote_base)
 
             subprocess.run(
