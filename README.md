@@ -244,10 +244,8 @@ nebula-manager/
 ├── .dockerignore              # Docker exclusions
 ├── pyproject.toml             # deps + ruff + pytest
 ├── requirements.txt
-├── task_plan.md               # Work plan
-├── CHANGELOG.md               # Change history
-├── AGENTS.md                  # AI agent context
 ├── README.md
+├── README-EN.md
 └── LICENSE
 ```
 
