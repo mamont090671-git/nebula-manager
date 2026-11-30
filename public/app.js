@@ -1092,6 +1092,7 @@ async function openNetSettings() {
 
     // CA passphrase — не храним в браузере, поле пустое
     // Пользователь вводит при необходимости генерации/сохранения
+    document.getElementById('ns-ca-passphrase').value = '';
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
