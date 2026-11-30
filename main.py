@@ -825,10 +825,9 @@ async def renew_expiring_certs(days: int = 30):
 
 @app.get("/api/certs/download-ca")
 async def download_ca():
-    """Download CA certificate and key as tar.gz."""
+    """Download CA certificate only (ca.key must stay on server)."""
     ca_dir = OUTPUT_DIR / "ca"
     ca_crt = ca_dir / "ca.crt"
-    ca_key = ca_dir / "ca.key"
 
     if not ca_crt.exists():
         raise HTTPException(status_code=404, detail="CA not found")
@@ -838,10 +837,7 @@ async def download_ca():
 
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        if ca_crt.exists():
-            tar.add(ca_crt, arcname="ca.crt")
-        if ca_key.exists():
-            tar.add(ca_key, arcname="ca.key")
+        tar.add(ca_crt, arcname="ca.crt")
     buffer.seek(0)
 
     return Response(
