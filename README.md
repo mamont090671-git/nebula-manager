@@ -1,72 +1,71 @@
 # nebula-manager
 
-Visual topology editor and deploy manager for [Nebula VPN](https://github.com/slackhq/nebula).
+Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
 
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
 | | |
 |:--:|:--:|
 | **Topology Map**<br>![Topology Editor](screenshots/screenshot-map.png) | **Link Editor**<br>![Link Editor](screenshots/screenshot-topology.png) |
 
-## Features
+## Возможности
 
-### Topology Editor
-- 100000x100000px canvas, pannable and zoomable
-- Draggable nodes (including negative coordinates)
-- Links with auto-detected nearest card edges
-- Dynamic card sizing (reads DOM offsetWidth/Height)
-- Node CRUD (servers, routers, PCs, phones, etc.)
-- Link CRUD (physical, WiFi, virtual)
-- Minimap for navigation
-- Node names: ASCII only (a-z, A-Z, 0-9, -, _)
-- Physical devices (printer/phone/storage): "IP only" badge, not deployable
+### Редактор топологии
+- Холст 100000×100000px, перетаскивание и масштабирование
+- Перетаскиваемые узлы (в том числе отрицательные координаты)
+- Связи с автоопределением ближайшего края карточки
+- Динамический размер карточек (читает DOM offsetWidth/Height)
+- CRUD узлов (серверы, роутеры, ПК, телефоны и т.д.)
+- CRUD связей (физические, WiFi, виртуальные)
+- Миникарта для навигации
+- Имена узлов: только ASCII (a-z, A-Z, 0-9, -, _)
+- Физические устройства (принтер/телефон/хранилище): бейдж "Только IP", не деплоятся
 
-### Nebula Config Generation & Deploy
-- `config-nebula.yaml` from topology map
-- Config validation (CIDR, port, ssh_target, blocklist)
-- CA certificate generation with key encryption (v2)
-- Node certificate generation (node.crt/node.key)
-- Config deploy to servers (SSH) with `nebula -test` validation
-- Ansible dynamic inventory
-- Relay servers auto-synced from nodes with `am_relay: true`
-- CA key delivery via file (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
+### Генерация конфига Nebula и деплой
+- `config-nebula.yaml` из топологии
+- Валидация конфига (CIDR, порт, ssh_target, blocklist)
+- Генерация CA-сертификата с шифрованием ключа (v2)
+- Генерация сертификатов узлов (node.crt/node.key)
+- Деплой конфига на серверы (SSH) с валидацией `nebula -test`
+- Динамический инвентарь Ansible
+- Relay-серверы автоподтягиваются из узлов с `am_relay: true`
+- Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
 
-### Security
-- **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
-- **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
-- **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
-- **Config backup:** auto-backup before every write, auto-restore on startup
+### Безопасность
+- **API-токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
+- **Права файлов:** `output/` → 0700, `*.key` → 0600, конфиги → 0644
+- **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
+- **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
 
 ### UI
-- CA certificate expiry display in toolbar (date, days left, color-coded)
-- Separate Lighthouse and Relay checkboxes per node
-- Relay servers automatically computed from nodes marked as relay
+- Отображение срока действия CA-сертификата в тулбаре (дата, дней осталось, цветовая индикация)
+- Отдельные чекбоксы Lighthouse и Relay для каждого узла
+- Relay-серверы автоматически вычисляются из узлов с флагом relay
 
 ## Установка
 
 ```bash
-# Dependencies
+# Зависимости
 pip install -r requirements.txt
 
-# (optional) nebula-cert in for-all/ or PATH
+# (опционально) nebula-cert в for-all/ или в PATH
 # https://github.com/slackhq/nebula/releases
 ```
 
-## Run
+## Запуск
 
 ```bash
-# Development
+# Разработка
 python main.py
 
-# Production
+# Продакшн
 uvicorn main:app --host 127.0.0.1 --port 3000
 ```
 
-Server on `http://127.0.0.1:3000` (localhost only).
+Сервер на `http://127.0.0.1:3000` (только localhost).
 
 ## Docker
 
@@ -84,12 +83,12 @@ docker compose build
 
 ### Параметры монтирования
 
-| Volume | Назначение |
-|--------|-----------|
-| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
-| `output/` | Сертификаты + сгенерированные конфиги (0700) |
-| `for-all/` | Бинарники nebula/nebula-cert |
-| `.env` | Секреты (API-токен, CA passphrase через `NEBULA_CA_PASSPHRASE`) |
+|| Volume | Назначение |
+||--------|-----------|
+|| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
+|| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+|| `for-all/` | Бинарники nebula/nebula-cert |
+|| `.env` | Секреты (API-токен, CA passphrase через `NEBULA_CA_PASSPHRASE`) |
 
 ### Без docker-compose
 
@@ -140,36 +139,37 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 После этого в браузере появится токен-модал при входе — ввести тот же токен.
 
 Если не нужно — **ничего не делайте**, работает без авторизации.
-## Usage
 
-### 1. Create network map
-- Add nodes via `+ Node`
-- Connect links via `Link`
-- Set IP, groups, SSH target
-- **Node name:** only a-z, A-Z, 0-9, -, _ (Cyrillic not allowed)
+## Использование
 
-### 2. Export to config-nebula.yaml
+### 1. Создание карты сети
+- Добавьте узлы через `+ Node`
+- Соедините связи через `Link`
+- Укажите IP, группы, SSH-целевой хост
+- **Имя узла:** только a-z, A-Z, 0-9, -, _ (кириллица не поддерживается)
+
+### 2. Экспорт в config-nebula.yaml
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
   -d '{"nodes": [...], "links": [...]}'
 ```
 
-### 3. Generate configs
+### 3. Генерация конфигов
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate
 ```
 
-### 4. Generate CA with encryption
+### 4. Генерация CA с шифрованием
 ```bash
-# Passphrase via ENV only (never in YAML!)
+# Passphrase ТОЛЬКО через ENV (не в YAML!)
 export NEBULA_CA_PASSPHRASE="my-secret"
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
-Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
+Результат: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
-### 5. Deploy
+### 5. Деплой
 ```bash
 # Dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
@@ -178,7 +178,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
-### 6. Ansible inventory
+### 6. Инвентарь Ansible
 ```bash
 curl http://127.0.0.1:3000/api/ansible-inventory
 curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
@@ -207,7 +207,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/map/export` | Экспорт config → карта |
 | GET | `/api/config/export` | Скачать config-nebula.yaml |
 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
-| POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
+| POST | `/api/backup/create` | Скачать бэкап (output/ + config) \| tar.gz |
 | GET | `/api/env/get` | Получить переменные окружения |
 | POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
@@ -216,18 +216,18 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ```
 nebula-manager/
-├── main.py                    # FastAPI application
+├── main.py                    # FastAPI приложение
 ├── config/
 │   ├── __init__.py
-│   ├── generator.py           # Config templating
-│   ├── validator.py           # config-nebula.yaml validation
-│   ├── inventory.py           # Ansible dynamic inventory
-│   ├── deployer.py            # SSH deploy logic
-│   └── security.py            # API auth + file permissions
+│   ├── generator.py           # Генерация конфига
+│   ├── validator.py           # Валидация config-nebula.yaml
+│   ├── inventory.py           # Динамический инвентарь Ansible
+│   ├── deployer.py            # Логика SSH-деплоя
+│   └── security.py            # API-аутентификация + права файлов
 ├── templates/
-│   ├── config.yaml            # Nebula config template
-│   └── nebula.service         # systemd unit template
-├── public/                    # Web interface
+│   ├── config.yaml            # Шаблон Nebula config
+│   └── nebula.service         # Шаблон systemd unit
+├── public/                    # Веб-интерфейс
 ├── tests/
 │   ├── __init__.py
 │   ├── test_validator.py
@@ -237,15 +237,15 @@ nebula-manager/
 │   ├── test_api.py
 │   ├── test_api_integration.py
 │   └── test_config_mapping.py
-├── docs/                      # Plans and reports
-├── for-all/                   # nebula/nebula-cert binaries
-├── output/                    # Generated configs + certs (0700)
-├── config-nebula.yaml         # Master config (not committed)
-├── enable-auth.sh             # API token management
-├── Dockerfile                 # Docker image
+├── docs/                      # Планы и отчёты
+├── for-all/                   # Бинарники nebula/nebula-cert
+├── output/                    # Сгенерированные конфиги + сертификаты (0700)
+├── config-nebula.yaml         # Мастер-конфиг (не в репо)
+├── enable-auth.sh             # Управление API-токеном
+├── Dockerfile                 # Docker-образ
 ├── docker-compose.yml         # Docker Compose
-├── .dockerignore              # Docker exclusions
-├── pyproject.toml             # deps + ruff + pytest
+├── .dockerignore              # Исключения Docker
+├── pyproject.toml             # зависимости + ruff + pytest
 ├── requirements.txt
 ├── README.md
 ├── README-EN.md
@@ -261,4 +261,3 @@ pytest tests/ -v
 ## Лицензия
 
 MIT License — см. [LICENSE](LICENSE).
-
