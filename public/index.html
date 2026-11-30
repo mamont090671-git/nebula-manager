@@ -537,13 +537,13 @@
     <div id="toolbar">
       <div id="toolbar-row">
         <button onclick="openAddNode()">+ Node</button>
-        <button onclick="startLinkMode()">🔗 Link</button>
+        <button onclick="startLinkMode()">Link</button>
         <div class="sep"></div>
-        <button onclick="openNetSettings()">⚙️ Settings</button>
-        <button onclick="exportNebulaConfig()">🌐 Nebula</button>
-        <button onclick="deployNebula()">🚀 Deploy</button>
+        <button onclick="openNetSettings()">Settings</button>
+        <button onclick="exportNebulaConfig()">Nebula</button>
+        <button onclick="deployNebula()">Deploy</button>
         <div class="sep"></div>
-        <button onclick="shutdownApp()">🔴 Exit</button>
+        <button onclick="shutdownApp()">Exit</button>
         <div class="sep"></div>
         <span id="ca-expiry" style="font-size:12px;color:var(--text-dim);white-space:nowrap"></span>
         <span class="status" id="status-text"></span>
@@ -557,12 +557,12 @@
       </div>
       <div id="minimap"><canvas id="minimap-canvas"></canvas></div>
       <div id="zoom-controls">
-        <button onclick="zoomIn()">＋</button>
-        <button onclick="zoomOut()">－</button>
-        <button onclick="resetView()">⟲</button>
+        <button onclick="zoomIn()">+</button>
+        <button onclick="zoomOut()">-</button>
+        <button onclick="resetView()">Reset</button>
       </div>
       <div id="help-tip">
-        Scroll — zoom · Middle — pan · Right-click on node — menu · Drag from dot — link · 📶 type at bottom
+        Scroll — zoom · Middle — pan · Right-click on node — menu · Drag from dot — link · type at bottom
       </div>
     </div>
 
@@ -574,16 +574,16 @@
         <div class="row">
           <div class="field"><label>Type</label>
             <select id="nm-type">
-              <option value="server">🖥 Server</option>
-              <option value="switch">🔀 Switch</option>
-              <option value="router">🌐 Router</option>
-              <option value="firewall">🛡 Firewall</option>
-              <option value="pc">💻 Computer</option>
-              <option value="printer">🖨 Printer</option>
-              <option value="storage">💾 Storage</option>
-              <option value="phone">📱 Phone</option>
-              <option value="ap">📡 Access Point</option>
-              <option value="other">⚙️ Other</option>
+              <option value="server">Server</option>
+              <option value="switch">Switch</option>
+              <option value="router">Router</option>
+              <option value="firewall">Firewall</option>
+              <option value="pc">Computer</option>
+              <option value="printer">Printer</option>
+              <option value="storage">Storage</option>
+              <option value="phone">Phone</option>
+              <option value="ap">Access Point</option>
+              <option value="other">Other</option>
             </select>
           </div>
           <div class="field"><label>Nebula IP</label><input id="nm-ip-nebula" placeholder="10.128.x.x" /></div>
@@ -666,24 +666,24 @@
 
     <!-- Link Popup -->
     <div class="link-popup" id="link-popup">
-      <button onclick="editLink()">✏️ Edit</button>
-      <button class="del" onclick="deleteLink()">🗑 Delete</button>
+      <button onclick="editLink()">Edit</button>
+      <button class="del" onclick="deleteLink()">Delete</button>
     </div>
 
     <!-- Node Popup -->
     <div class="node-popup" id="node-popup">
-      <button onclick="editNodeFromPopup()">✏️ Edit</button>
+      <button onclick="editNodeFromPopup()">Edit</button>
       <div class="separator"></div>
-      <button class="del" onclick="deleteNodeFromPopup()">🗑 Delete node</button>
+      <button class="del" onclick="deleteNodeFromPopup()">Delete node</button>
     </div>
 
     <!-- Link Type Picker -->
     <div id="link-type-picker" class="link-type-picker">
       <div class="ltl">Link type:</div>
       <div class="ltb">
-        <button data-type="physical" class="lt-btn" title="Physical">🔌</button>
-        <button data-type="wifi" class="lt-btn" title="WiFi">📶</button>
-        <button data-type="virtual" class="lt-btn" title="Virtual">🌐</button>
+        <button data-type="physical" class="lt-btn" title="Physical">P</button>
+        <button data-type="wifi" class="lt-btn" title="WiFi">W</button>
+        <button data-type="virtual" class="lt-btn" title="Virtual">V</button>
       </div>
     </div>
 

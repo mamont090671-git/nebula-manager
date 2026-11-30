@@ -104,8 +104,8 @@ const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 
 const ICONS = {
-  server: '🖥', switch: '🔀', router: '🌐', firewall: '🛡',
-  pc: '💻', printer: '🖨', storage: '💾', phone: '📱', ap: '📡', other: '⚙️',
+  server: 'Server', switch: 'Switch', router: 'Router', firewall: 'Firewall',
+  pc: 'PC', printer: 'Printer', storage: 'Storage', phone: 'Phone', ap: 'AP', other: 'Other',
 };
 const NODE_COLORS = {
   server: '#4a90d9', switch: '#27ae60', router: '#e67e22', firewall: '#c0392b',
@@ -279,9 +279,9 @@ function renderNodes() {
       <div class='node-header'>
         <span class='icon'>${icon}</span>
         <span>${esc(n.label)}</span>
-        ${n.is_lh ? '<span class="lh-badge">🗼 LH</span>' : ''}
-        ${n.is_relay ? '<span class="relay-badge">📡 RLY</span>' : ''}
-        ${!n.deployable && n.deployable !== false ? '' : n.deployable === false ? '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">📌 IP only</span>' : ''}
+        ${n.is_lh ? '<span class="lh-badge">LH</span>' : ''}
+        ${n.is_relay ? '<span class="relay-badge">RLY</span>' : ''}
+        ${!n.deployable && n.deployable !== false ? '' : n.deployable === false ? '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">IP only</span>' : ''}
       </div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
