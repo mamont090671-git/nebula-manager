@@ -105,7 +105,7 @@ class ConfigGenerator:
     def build_relays_servers(self, relay_servers_list: list) -> str:
         """Строит relay.relays: секцию из списка relay-серверов."""
         if not relay_servers_list:
-            return "    # Нет relay-серверов"
+            return "    #relay_servers: []  # Укажите nebula-IP relay-серверов"
         lines = []
         for ip in relay_servers_list:
             lines.append(f'    - "{ip}"')
@@ -203,9 +203,10 @@ class ConfigGenerator:
         result = result.replace("  # FIREWALL", self.build_firewall_rules([]))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
+        result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")
 
         # Blocklist
         blocklist_text = self.build_blocklist(blocklist)
-        result = result.replace("  # blocklist:\n", blocklist_text)
+        result = result.replace("# blocklist-placeholder:\n", blocklist_text)
 
         return result

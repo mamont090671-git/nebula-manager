@@ -6,11 +6,13 @@ pki:
   cert: /etc/nebula/{{HOST_NAME}}.crt
   key: /etc/nebula/{{HOST_NAME}}.key
   disconnect_invalid: true
-  initiating_version: 2
 
-  # blocklist (populated automatically from config-nebula.yaml):
-  # blocklist:
-  #   - "sha256:..."
+# Initiating version (controls certificate version for handshakes)
+# Must be set to 2 once all hosts have v2 certificates
+# {{INITIATING_VERSION}}
+# blocklist (populated automatically from config-nebula.yaml):
+# blocklist-placeholder:
+#   - "sha256:..."
 
 # Static host map (populated by generator)
 # STATIC_HOST_MAP
