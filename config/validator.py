@@ -106,13 +106,8 @@ class NebulaConfig:
         self.in_pub = self.in_pub.strip() if isinstance(self.in_pub, str) else self.in_pub
         self.ca_key_path = self.ca_key_path.strip() if self.ca_key_path else ""
 
-        # nebula_ip обязателен
-        for label, nodes in [("lighthouse", self.lighthouse), ("host", self.hosts)]:
-            for name, data in nodes.items():
-                if isinstance(data, dict):
-                    nip = data.get("nebula_ip", {})
-                    if not nip.get("ipv4") and not nip.get("ipv6"):
-                        raise ValueError(f"{label} '{name}': обязано иметь nebula_ip.ipv4 или nebula_ip.ipv6")
+        # nebula_ip обязателен для генерации конфигов, но НЕ для map editor
+        # placeholder-узлы без IP должны сохраняться
 
         # валидация relay_servers
         seen = set()
