@@ -160,13 +160,14 @@ class ConfigGenerator:
         is_lighthouse = node_type == "lighthouse"
         is_relay = is_lighthouse and node_data.get("am_relay", False)
 
-        # Строим секции
+        # use_relays: true ТОЛЬКО если есть relay-серверы
+        has_relays = bool(relay_servers)
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
             lh_hosts = self.build_lighthouse_hosts_for_lighthouse(lighthouses, node_name)
             am_relay_val = str(node_data.get("am_relay", False)).lower()
             am_aware_val = "true"
-            use_relays_val = "false" if is_relay else "true"
+            use_relays_val = "true" if (has_relays and not is_relay) else "false"
         else:
             static_map = self.build_static_host_map_for_client(lighthouses)
             lh_hosts = self.build_lighthouse_hosts_for_client(lighthouses)
