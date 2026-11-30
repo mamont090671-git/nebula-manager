@@ -195,6 +195,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | GET | `/api/certs/status` | Статус сертификатов |
+| GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
 | GET | `/api/certs/renew-expiring` | Реновация истекающих |
 | GET | `/api/certs/download-ca` | Скачать CA |
 | POST | `/api/deploy/dry-run` | Dry-run деплой |
