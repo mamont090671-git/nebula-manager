@@ -3,7 +3,6 @@ Config generator for nebula-manager.
 Wraps generate_configs.py logic from nebula-config.
 """
 
-import ipaddress
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
