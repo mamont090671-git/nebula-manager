@@ -205,6 +205,9 @@ async def generate_configs(request: Request):
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
 
+    # CA key delivery method (для nebula-cert sign -in-pub)
+    in_pub = config.get("in_pub", "") or None
+
     # ── Step 1: Ensure nebula-cert is available (download if missing) ──
     def find_nebula_cert():
         candidates = [
@@ -333,11 +336,18 @@ async def generate_configs(request: Request):
                 str(ca_crt),
                 "-ca-key",
                 str(ca_key),
-                "-out-crt",
-                str(node_dir / f"{safe_cert_name}.crt"),
-                "-out-key",
-                str(node_dir / f"{safe_cert_name}.key"),
             ]
+            # -in-pub для key-based signing (CA key delivery)
+            if in_pub:
+                cmd.extend(["-in-pub", in_pub])
+            cmd.extend(
+                [
+                    "-out-crt",
+                    str(node_dir / f"{safe_cert_name}.crt"),
+                    "-out-key",
+                    str(node_dir / f"{safe_cert_name}.key"),
+                ]
+            )
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
                 if result.returncode != 0:
@@ -692,11 +702,19 @@ async def generate_host_certs(request: Request):
             str(ca_crt),
             "-ca-key",
             str(ca_key),
-            "-out-crt",
-            str(node_dir / f"{safe_cert_name}.crt"),
-            "-out-key",
-            str(node_dir / f"{safe_cert_name}.key"),
         ]
+        # -in-pub для key-based signing (CA key delivery)
+        in_pub = config.get("in_pub", "") or None
+        if in_pub:
+            cmd.extend(["-in-pub", in_pub])
+        cmd.extend(
+            [
+                "-out-crt",
+                str(node_dir / f"{safe_cert_name}.crt"),
+                "-out-key",
+                str(node_dir / f"{safe_cert_name}.key"),
+            ]
+        )
 
         try:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
