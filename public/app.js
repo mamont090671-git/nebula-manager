@@ -985,15 +985,7 @@ async function exportNebulaConfig() {
       const caKeyRes = await apiFetch('/api/certs/ca-key-status');
       const caKeyData = await caKeyRes.json();
       if (caKeyData.encrypted) {
-        // Берём из .env через API
-        try {
-          const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
-          const envData = await envRes.json();
-          passphrase = envData.value || '';
-        } catch {}
-        if (!passphrase) {
-          passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
-        }
+        passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
       }
     } catch(e) {}
 
@@ -1089,13 +1081,8 @@ async function openNetSettings() {
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
 
-    // Загрузить CA passphrase из .env
-    try {
-      const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
-      const envData = await envRes.json();
-      document.getElementById('ns-ca-passphrase').value = envData.value || '';
-    } catch {}
-
+    // CA passphrase — не храним в браузере, поле пустое
+    // Пользователь вводит при необходимости генерации/сохранения
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);

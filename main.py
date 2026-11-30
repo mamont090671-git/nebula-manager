@@ -1331,6 +1331,7 @@ async def import_config(file: bytes):
 
 
 ENV_PATH = PROJECT_DIR / ".env"
+ALLOWED_ENV_KEYS = {"NEBULA_CA_PASSPHRASE"}
 
 
 def _read_env():
@@ -1345,6 +1346,8 @@ def _write_env(text: str):
 
 def _set_env_var(key: str, value: str):
     """Установить переменную в .env и в os.environ."""
+    if key not in ALLOWED_ENV_KEYS:
+        raise ValueError(f"Unauthorized env key: {key}")
     content = _read_env()
     prefix = f"{key}="
     found = False
@@ -1363,25 +1366,29 @@ def _set_env_var(key: str, value: str):
 
 @app.post("/api/env/set")
 async def set_env_var(request: Request):
-    """Set an env var in .env file."""
+    """Set CA passphrase in .env file."""
     body = await request.json()
     key = body.get("key", "")
     value = body.get("value", "")
     if not key or not value:
         raise HTTPException(status_code=400, detail="key and value required")
+    if key not in ALLOWED_ENV_KEYS:
+        raise HTTPException(status_code=403, detail="Unauthorized env key")
     _set_env_var(key, value)
     return {"ok": True, "message": f"{key} set in .env"}
 
 
 @app.get("/api/env/get")
 async def get_env_var(key: str):
-    """Get env var value from .env file."""
+    """Check if an env var is set in .env file (value NOT returned)."""
+    if key not in ALLOWED_ENV_KEYS:
+        return {"is_set": False}
     content = _read_env()
     prefix = f"{key}="
     for line in content.splitlines():
         if line.startswith(prefix):
-            return {"key": key, "value": line[len(prefix) :]}
-    return {"key": key, "value": "", "not_found": True}
+            return {"is_set": True}
+    return {"is_set": False}
 
 
 # ─────────────────────────────────────────────
