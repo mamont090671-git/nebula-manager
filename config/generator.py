@@ -104,7 +104,7 @@ class ConfigGenerator:
     def build_relays_servers(self, relay_servers_list: list) -> str:
         """Строит relay.relays: секцию из списка relay-серверов."""
         if not relay_servers_list:
-            return "    #relay_servers: []  # Укажите nebula-IP relay-серверов"
+            return "    # Нет relay-серверов"
         lines = []
         for ip in relay_servers_list:
             lines.append(f'    - "{ip}"')
@@ -192,7 +192,7 @@ class ConfigGenerator:
         result = template
         result = result.replace("{{HOST_NAME}}", node_name)
         result = result.replace("# STATIC_HOST_MAP", static_map or "# Нет static_host_map")
-        result = result.replace("    # LHM", lh_hosts or "    # Нет других маяков")
+        result = result.replace("      # LHM", lh_hosts or "      # Нет других маяков")
         result = result.replace("{{AM_RELAY}}", am_relay_val)
         result = result.replace("{{AM_AWARE}}", am_aware_val)
         result = result.replace("{{USE_RELAYS}}", use_relays_val)

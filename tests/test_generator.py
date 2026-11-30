@@ -94,7 +94,7 @@ class TestConfigGenerator:
 
     def test_build_relays_empty(self, generator):
         result = generator.build_relays_servers([])
-        assert "relay_servers" in result and "nebula-IP" in result
+        assert "relay" in result
 
     def test_inline_ca_block(self, generator):
         ca_pem = "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----"

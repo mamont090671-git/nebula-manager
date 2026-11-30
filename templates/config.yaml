@@ -22,7 +22,7 @@ lighthouse:
   am_lighthouse: {{AM_AWARE}}
   interval: 60
   hosts:
-    # LHM
+      # LHM
 
 # Listen address
 listen:
