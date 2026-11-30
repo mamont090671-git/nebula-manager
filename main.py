@@ -146,7 +146,10 @@ async def get_config():
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
     with open(CONFIG_PATH, encoding="utf-8") as f:
-        return yaml.safe_load(f)
+        data = yaml.safe_load(f)
+    if data is None:
+        return {}
+    return data
 
 
 @app.post("/api/config")
@@ -1147,6 +1150,10 @@ async def import_map(data: dict):
 
     config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts
+
+    # Установить дефолтный net-name если пустой (валидатор требует)
+    if not config.get("net-name"):
+        config["net-name"] = "nebula-net"
 
     # Сохраняем связи в config
     if links is not None:
