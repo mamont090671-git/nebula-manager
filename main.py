@@ -141,10 +141,14 @@ async def get_template():
 
 
 @app.post("/api/config/generate")
-async def generate_configs():
+async def generate_configs(request: Request):
     """Generate configs + certs + binaries for all nodes."""
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    # Extract optional passphrase from request body
+    body = await request.json()
+    passphrase = body.get("passphrase", "") if body else ""
 
     config = val.load_config()
     if config is None:
@@ -225,7 +229,7 @@ async def generate_configs():
             with open(ca_key) as f:
                 first_line = f.readline().strip()
             if "ENCRYPTED" in first_line:
-                env["NEBULA_CA_PASSPHRASE"] = os.environ.get("NEBULA_CA_PASSPHRASE", "")
+                env["NEBULA_CA_PASSPHRASE"] = passphrase
 
         for node_name, node_data in all_nodes.items():
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
@@ -694,6 +698,17 @@ async def certs_status():
                 results["hosts"].append({"name": crt_file.stem, "node": node_dir.name, "error": "read failed"})
 
     return results
+
+
+@app.get("/api/certs/ca-key-status")
+async def ca_key_status():
+    """Check if CA key is encrypted."""
+    ca_key = OUTPUT_DIR / "ca" / "ca.key"
+    if not ca_key.exists():
+        return {"exists": False}
+    with open(ca_key) as f:
+        first_line = f.readline().strip()
+    return {"exists": True, "encrypted": "ENCRYPTED" in first_line}
 
 
 @app.get("/api/certs/renew-expiring")

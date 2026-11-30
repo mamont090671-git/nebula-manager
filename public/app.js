@@ -881,8 +881,22 @@ async function exportNebulaConfig() {
       return;
     }
 
+    // Check if CA key is encrypted
+    let passphrase = '';
+    try {
+      const caKeyRes = await apiFetch('/api/certs/ca-key-status');
+      const caKeyData = await caKeyRes.json();
+      if (caKeyData.encrypted) {
+        passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+      }
+    } catch(e) {}
+
     // Generation
-    const genRes = await apiFetch('/api/config/generate', { method: 'POST' });
+    const genRes = await apiFetch('/api/config/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passphrase }),
+    });
     const genData = await genRes.json();
 
     if (genData.errors && genData.errors.length > 0) {
