@@ -983,20 +983,6 @@ async function openNetSettings() {
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
 
-    // Relay servers: collect from nodes with am_relay=true
-    const relayIps = [];
-    const allNodes = {
-      ...currentNetSettings['lighthouse'] || {},
-      ...currentNetSettings['hosts'] || {},
-    };
-    for (const [name, data] of Object.entries(allNodes)) {
-      if (data.am_relay) {
-        const ip = data.nebula_ip?.ipv4 || '';
-        if (ip) relayIps.push(ip);
-      }
-    }
-    document.getElementById('ns-relay-servers-display').textContent = relayIps.join(', ') || '(no relay nodes)';
-
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
     const hasPassphrase = !!(currentNetSettings['ca_passphrase'] && currentNetSettings['ca_passphrase'].length > 0);
