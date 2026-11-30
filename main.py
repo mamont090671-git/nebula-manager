@@ -437,12 +437,13 @@ echo "Deployed to $REMOTE"
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-        # Copy CA cert to node dir if not exists (ca.key NEVER goes to nodes)
+    # ── Copy ca.crt to ALL nodes (including phones) — ca.key NEVER goes to nodes ──
+    for node_name, node_data in {**lighthouses, **hosts}.items():
+        node_dir = OUTPUT_DIR / node_name
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             import shutil
 
             shutil.copy2(ca_crt, node_dir / "ca.crt")
-        # ca.key stays ONLY in output/ca/ — never copied to node directories
 
     generated["errors"].extend(cert_errors)
 
