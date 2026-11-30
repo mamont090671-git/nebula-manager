@@ -83,12 +83,12 @@ docker compose build
 
 ### Параметры монтирования
 
-|| Volume | Назначение |
-||--------|-----------|
-|| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
-|| `output/` | Сертификаты + сгенерированные конфиги (0700) |
-|| `for-all/` | Бинарники nebula/nebula-cert |
-|| `.env` | Секреты (API-токен, CA passphrase через `NEBULA_CA_PASSPHRASE`) |
+| Volume | Назначение |
+|--------|-----------|
+| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
+| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+| `for-all/` | Бинарники nebula/nebula-cert |
+| `.env` | Секреты (API-токен, CA passphrase через `NEBULA_CA_PASSPHRASE`) |
 
 ### Без docker-compose
 
