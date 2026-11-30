@@ -92,18 +92,26 @@ class TestInventoryManager:
 class TestLoadConfig:
     """Тесты загрузки config."""
 
-    def test_load_example_config(self):
-        """Пример config-nebula.yaml должен загружаться."""
-        from pathlib import Path
+    def test_minimal_config_validates(self):
+        """Минимальная конфигурация должна проходить валидацию."""
+        from config.validator import ConfigValidator
 
-        import yaml
-
-        example_path = Path(__file__).resolve().parent.parent / "config-nebula.example.yaml"
-        with open(example_path) as f:
-            data = yaml.safe_load(f)
-        assert data is not None
-        assert "lighthouse" in data
-        assert "hosts" in data
+        val = ConfigValidator()
+        config = {
+            "net-name": "test-network",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home,admin",
+                    "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.1",
+                    "am_lighthouse": True,
+                }
+            },
+            "hosts": {},
+        }
+        valid, error = val.validate(config)
+        assert valid is True
 
 
 if __name__ == "__main__":

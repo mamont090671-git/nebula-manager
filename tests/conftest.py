@@ -18,11 +18,25 @@ ORIG_CONFIG = PROJECT_DIR / "config-nebula.yaml.orig"
 def _ensure_config_nebula():
     """Ensure config-nebula.yaml exists (some tests delete/overwrite it)."""
     if not CONFIG_PATH.exists() or CONFIG_PATH.stat().st_size == 0:
-        subprocess.run(
-            ["git", "checkout", "HEAD", "--", "config-nebula.yaml"],
-            cwd=str(PROJECT_DIR),
-            capture_output=True,
-        )
+        # Создаём минимальный валидный конфиг (не из примера — примера больше нет)
+        minimal = {
+            "net-name": "test-network",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home,admin",
+                    "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.1",
+                    "am_lighthouse": True,
+                }
+            },
+            "hosts": {},
+            "blocklist": [],
+        }
+        import yaml
+
+        with open(CONFIG_PATH, "w") as f:
+            yaml.dump(minimal, f)
 
 
 def _ensure_clean_output():

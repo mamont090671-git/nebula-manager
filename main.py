@@ -46,14 +46,7 @@ from config import validator as val_module  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
-    # НЕ копировать пример — пользовательские данные могут быть стёрты
-    # Пример копируется ТОЛЬКО при первом запуске если файл полностью отсутствует
-    if not CONFIG_PATH.exists():
-        example = PROJECT_DIR / "config-nebula.example.yaml"
-        if example.exists():
-            import shutil
-
-            shutil.copy(example, CONFIG_PATH)
+    # НЕ копировать пример — файл не существует
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     secure_output_dir(OUTPUT_DIR)
     yield
@@ -1042,13 +1035,8 @@ async def ansible_inventory_download():
 @app.post("/api/map/import")
 async def import_map(data: dict):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
-    # Create config if missing
     if not CONFIG_PATH.exists():
-        example = PROJECT_DIR / "config-nebula.example.yaml"
-        if example.exists():
-            import shutil
-
-            shutil.copy(example, CONFIG_PATH)
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     nodes = data.get("nodes", [])
     links = data.get("links", [])  # <-- сохраняем связи!
@@ -1128,13 +1116,8 @@ async def import_map(data: dict):
 @app.get("/api/map/export")
 async def export_map():
     """Export config-nebula.yaml as map data (nodes/links)."""
-    # Create config if missing
     if not CONFIG_PATH.exists():
-        example = PROJECT_DIR / "config-nebula.example.yaml"
-        if example.exists():
-            import shutil
-
-            shutil.copy(example, CONFIG_PATH)
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = val.load_config()
     if config is None:

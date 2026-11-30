@@ -247,16 +247,33 @@ class TestRealConfigValidation:
     """Тесты на реальном config-nebula.yaml."""
 
     def test_example_config_is_valid(self):
-        """Загрузить config-nebula.example.yaml и валидировать."""
-        from pathlib import Path
-
-        import yaml
-
-        example_path = Path(__file__).resolve().parent.parent / "config-nebula.example.yaml"
-        with open(example_path) as f:
-            data = yaml.safe_load(f)
-        is_valid, error = ConfigValidator.validate(data)
-        assert is_valid is True, f"Example config should be valid: {error}"
+        """Валидировать минимальный валидный конфиг (пример удалён)."""
+        config = {
+            "net-name": "test-network",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home,admin,ssh",
+                    "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00::1/64"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.1",
+                    "am_lighthouse": True,
+                    "am_relay": True,
+                }
+            },
+            "hosts": {
+                "server-1": {
+                    "groups": "home,ssh",
+                    "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                    "port": "4242",
+                    "public_ip": "203.0.113.2",
+                    "ssh_target": "root@203.0.113.2:/etc/nebula",
+                }
+            },
+            "relay_servers": ["192.168.10.101"],
+            "blocklist": [],
+        }
+        is_valid, error = ConfigValidator.validate(config)
+        assert is_valid is True, f"Config should be valid: {error}"
 
     def test_nat_hosts_need_relay(self):
         """NAT-хосты (port 0) должны иметь relay_servers."""
