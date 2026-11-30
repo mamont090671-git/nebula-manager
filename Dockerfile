@@ -20,7 +20,7 @@ COPY tests/ tests/
 # ── Runtime stage ──
 FROM python:3.14-slim
 
-ARG NEBULA_VERSION=1.9.2
+ARG NEBULA_VERSION=1.12.0
 ARG TARGETARCH
 
 # Установить зависимости

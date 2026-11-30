@@ -179,14 +179,14 @@ async def generate_configs():
 
         os.makedirs(FOR_ALL_DIR, exist_ok=True)
         platform = "linux-amd64"
-        url = f"https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-{platform}.tar.gz"
+        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-{platform}.tar.gz"
         try:
             req = urllib.request.Request(url)
             ssl_ctx = ssl.create_default_context()
             with urllib.request.urlopen(req, context=ssl_ctx, timeout=60) as resp:
                 data = resp.read()
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
-                tf.extract("nebula-cert", FOR_ALL_DIR)
+                tf.extract("nebula-cert", str(FOR_ALL_DIR))
             nebula_cert = str(FOR_ALL_DIR / "nebula-cert")
             Path(nebula_cert).chmod(0o755)
         except Exception as e:
@@ -350,15 +350,32 @@ set -e
 
 REMOTE="{{SSH_TARGET}}"
 REMOTE_DIR="{{REMOTE_DIR}}"
+NEBULA_VERSION="1.12.0"
+
+# Detect remote architecture
+ARCH=$(ssh -o StrictHostKeyChecking=no "$REMOTE" "uname -m")
+case "$ARCH" in
+    x86_64)   NEBULA_ARCH="linux-amd64" ;;
+    aarch64)  NEBULA_ARCH="linux-arm64" ;;
+    armv7l)   NEBULA_ARCH="linux-arm-7" ;;
+    armv6l)   NEBULA_ARCH="linux-arm-6" ;;
+    armv5l)   NEBULA_ARCH="linux-arm-5" ;;
+    i686|i386) NEBULA_ARCH="linux-386" ;;
+    loongarch64) NEBULA_ARCH="linux-loong64" ;;
+    *) echo "ERROR: unsupported arch $ARCH"; exit 1 ;;
+esac
 
 # Install nebula binary if missing
-ssh -o StrictHostKeyChecking=no "$REMOTE" \
-    'test -f ${REMOTE_DIR}/nebula || (' \
-    'curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v1.8.0/nebula-amd64.tgz ' \
-    '&& tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ ' \
-    '&& chmod +x ${REMOTE_DIR}/nebula && rm /tmp/nebula.tgz)'
-ssh -o StrictHostKeyChecking=no "$REMOTE" \
-    "test -f ${REMOTE_DIR}/nebula-cert || cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
+if ! ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula && test -f ${REMOTE_DIR}/nebula-cert"; then
+    ssh -o StrictHostKeyChecking=no "$REMOTE" \
+        "curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz"
+    ssh -o StrictHostKeyChecking=no "$REMOTE" \
+        "tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ && rm /tmp/nebula.tgz"
+    ssh -o StrictHostKeyChecking=no "$REMOTE" \
+        "chmod +x ${REMOTE_DIR}/nebula"
+    ssh -o StrictHostKeyChecking=no "$REMOTE" \
+        "cp ${REMOTE_DIR}/nebula ${REMOTE_DIR}/nebula-cert"
+fi
 
 # SCP files
 scp -o StrictHostKeyChecking=no config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
