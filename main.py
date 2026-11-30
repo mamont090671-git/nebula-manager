@@ -6,6 +6,7 @@ Visual editor and deployment manager for Nebula VPN.
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 from contextlib import asynccontextmanager
@@ -438,7 +439,7 @@ REMOTE_DIR="{{REMOTE_DIR}}"
 NEBULA_VERSION="1.12.0"
 
 # Detect remote architecture
-ARCH=$(ssh -o StrictHostKeyChecking=no "$REMOTE" "uname -m")
+ARCH=$(ssh -o StrictHostKeyChecking=accept-new "$REMOTE" "uname -m")
 case "$ARCH" in
     x86_64)   NEBULA_ARCH="linux-amd64" ;;
     aarch64)  NEBULA_ARCH="linux-arm64" ;;
@@ -451,18 +452,18 @@ case "$ARCH" in
 esac
 
 # Install nebula binary if missing
-if ! ssh -o StrictHostKeyChecking=no "$REMOTE" "test -f ${REMOTE_DIR}/nebula && test -f ${REMOTE_DIR}/nebula-cert"; then
-    ssh -o StrictHostKeyChecking=no "$REMOTE" \
+if ! ssh -o StrictHostKeyChecking=accept-new "$REMOTE" "test -f '$REMOTE_DIR'/nebula && test -f '$REMOTE_DIR'/nebula-cert"; then
+    ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
         "curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz"
-    ssh -o StrictHostKeyChecking=no "$REMOTE" \
-        "tar -xzf /tmp/nebula.tgz -C ${REMOTE_DIR}/ && rm /tmp/nebula.tgz"
+    ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
+        "tar -xzf /tmp/nebula.tgz -C '$REMOTE_DIR'/ && rm /tmp/nebula.tgz"
 fi
 
 # SCP files
-scp -o StrictHostKeyChecking=no config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
+scp -o StrictHostKeyChecking=accept-new config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
 
 # Create systemd service
-ssh -o StrictHostKeyChecking=no "$REMOTE" "cat > /etc/systemd/system/nebula.service << 'SVCEOF'
+ssh -o StrictHostKeyChecking=accept-new "$REMOTE" "cat > /etc/systemd/system/nebula.service << 'SVCEOF'
 [Unit]
 Description=Nebula VPN
 After=network-online.target
@@ -477,7 +478,7 @@ RestartSec=5
 WantedBy=multi-user.target
 SVCEOF"
 
-ssh -o StrictHostKeyChecking=no "$REMOTE" \
+ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
     "systemctl daemon-reload && systemctl enable nebula && systemctl restart nebula"
 
 echo "Deployed to $REMOTE"
@@ -972,6 +973,7 @@ async def deploy_push():
             continue
 
         remote_host, remote_base = parts
+        remote_base_q = shlex.quote(remote_base)
 
         node_dir = OUTPUT_DIR / node_name
         if not node_dir.exists():
@@ -984,9 +986,9 @@ async def deploy_push():
                 [
                     "ssh",
                     "-o",
-                    "StrictHostKeyChecking=no",
+                    "StrictHostKeyChecking=accept-new",
                     remote_host,
-                    f"test -f {remote_base}/nebula && test -f {remote_base}/nebula-cert",
+                    f"test -f {remote_base_q}/nebula && test -f {remote_base_q}/nebula-cert",
                 ],
                 capture_output=True,
                 text=True,
@@ -996,7 +998,7 @@ async def deploy_push():
             # 2. SCP files
             files = [f for f in node_dir.iterdir() if f.is_file()]
             scp_result = subprocess.run(
-                ["scp"] + [str(f) for f in files] + [f"{remote_host}:{remote_base}/"],
+                ["scp"] + [str(f) for f in files] + [f"{remote_host}:{remote_base_q}/"],
                 capture_output=True,
                 text=True,
                 timeout=120,
@@ -1010,9 +1012,9 @@ async def deploy_push():
                 [
                     "ssh",
                     "-o",
-                    "StrictHostKeyChecking=no",
+                    "StrictHostKeyChecking=accept-new",
                     remote_host,
-                    f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
+                    f"cp -f {remote_base_q}/config.yaml {remote_base_q}/config.yaml.bak 2>/dev/null || true",
                 ],
                 capture_output=True,
                 text=True,
@@ -1024,9 +1026,9 @@ async def deploy_push():
                 [
                     "ssh",
                     "-o",
-                    "StrictHostKeyChecking=no",
+                    "StrictHostKeyChecking=accept-new",
                     remote_host,
-                    f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
+                    f"{remote_base_q}/nebula -test -config {remote_base_q}/config.yaml",
                 ],
                 capture_output=True,
                 text=True,
@@ -1038,10 +1040,10 @@ async def deploy_push():
                     [
                         "ssh",
                         "-o",
-                        "StrictHostKeyChecking=no",
+                        "StrictHostKeyChecking=accept-new",
                         remote_host,
-                        f"test -f {remote_base}/config.yaml.bak && "
-                        f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
+                        f"test -f {remote_base_q}/config.yaml.bak && "
+                        f"cp -f {remote_base_q}/config.yaml.bak {remote_base_q}/config.yaml",
                     ],
                     capture_output=True,
                     text=True,
@@ -1056,7 +1058,7 @@ async def deploy_push():
                 service_content = f.read().replace("{{NEBULA_PATH}}", remote_base)
 
             subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", remote_host],
+                ["ssh", "-o", "StrictHostKeyChecking=accept-new", remote_host],
                 input=(
                     f"cat > /etc/systemd/system/nebula.service << 'EOF'\n"
                     f"{service_content}\n"
@@ -1074,7 +1076,7 @@ async def deploy_push():
                 [
                     "ssh",
                     "-o",
-                    "StrictHostKeyChecking=no",
+                    "StrictHostKeyChecking=accept-new",
                     remote_host,
                     "systemctl restart nebula && systemctl status nebula --no-pager | head -5",
                 ],
