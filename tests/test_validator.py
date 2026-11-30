@@ -161,11 +161,12 @@ class TestNebulaConfigValidation:
             )
 
     def test_missing_nebula_ip(self):
-        with pytest.raises(ValueError, match="nebula_ip"):
-            NebulaConfig(
-                net_name="test",
-                hosts={"host-1": {"groups": "home", "nebula_ip": {}}},
-            )
+        """Placeholder-узлы без nebula_ip допустимы (map editor)."""
+        config = NebulaConfig(
+            net_name="test",
+            hosts={"host-1": {"groups": "home", "nebula_ip": {}}},
+        )
+        assert config.net_name == "test"
 
     def test_invalid_ssh_target(self):
         with pytest.raises(ValueError, match="ssh_target"):
