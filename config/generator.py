@@ -158,7 +158,7 @@ class ConfigGenerator:
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_type == "lighthouse"
-        is_relay = is_lighthouse and node_data.get("am_relay", False)
+        is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
             lh_hosts = self.build_lighthouse_hosts_for_lighthouse(lighthouses, node_name)
@@ -170,10 +170,11 @@ class ConfigGenerator:
             if use_relays_val == "true" and not relay_servers:
                 use_relays_val = "false"
         else:
+            # host — am_relay/am_aware из данных узла, не только из lighthouse
             static_map = self.build_static_host_map_for_client(lighthouses)
             lh_hosts = self.build_lighthouse_hosts_for_client(lighthouses)
-            am_relay_val = "false"
-            am_aware_val = "false"
+            am_relay_val = str(node_data.get("am_relay", False)).lower()
+            am_aware_val = am_relay_val
             port_val = str(node_data.get("port", "4242"))
             # use_relays из данных узла, fallback на port==0
             if "use_relays" in node_data:
