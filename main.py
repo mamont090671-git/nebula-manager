@@ -1094,7 +1094,7 @@ async def import_map(data: dict):
     config["hosts"] = new_hosts
 
     # Сохраняем связи в config
-    if links:
+    if links is not None:
         config["_links"] = links
 
     # Save
@@ -1176,20 +1176,9 @@ async def export_map():
             }
         )
 
-    # Если нет связей — сгенерировать по умолчанию (hosts -> lighthouses)
+    # Не генерировать дефолтные связи — если пользователь стер все связи, вернуть пустые
     if not links:
-        lh_names = list(config.get("lighthouse", {}).keys())
-        for name, _data in config.get("hosts", {}).items():
-            for lh in lh_names:
-                links.append(
-                    {
-                        "source": lh,
-                        "target": name,
-                        "type": "physical",
-                        "label": "",
-                        "details": "",
-                    }
-                )
+        links = []
 
     return {"nodes": nodes, "links": links}
 
