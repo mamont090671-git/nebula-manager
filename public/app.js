@@ -126,8 +126,6 @@ function esc(str) {
 function showStatus(msg, saved) {
   statusEl.textContent = msg;
   statusEl.className = 'status' + (saved ? ' saved' : '');
-  clearTimeout(showStatus._t);
-  showStatus._t = setTimeout(() => { statusEl.textContent = ''; }, 3000);
 }
 function getConnPoint(nodeId, side) {
   const n = nodes.find(x => x.id === nodeId);
