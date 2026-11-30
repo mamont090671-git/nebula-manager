@@ -165,10 +165,7 @@ class ConfigGenerator:
             am_relay_val = str(node_data.get("am_relay", False)).lower()
             am_aware_val = "true"
             # use_relays: только если node_data явно содержит use_relays=true И есть relay-серверы
-            if "use_relays" in node_data:
-                use_relays_val = str(node_data["use_relays"]).lower()
-            else:
-                use_relays_val = "false"
+            use_relays_val = str(node_data["use_relays"]).lower() if "use_relays" in node_data else "false"
             # Если есть use_relays но нет relay-серверов — отключить
             if use_relays_val == "true" and not relay_servers:
                 use_relays_val = "false"
