@@ -691,6 +691,7 @@ function saveNodeModal() {
       ip_nebula, ipv6_nebula,
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula, is_lh, use_relays, ip_public, ip_local, ssh_target, desc,
+      _node_type: type,
       x: snap(cx), y: snap(cy),
       color: NODE_COLORS[type] || '#4a90d9',
       created_at: new Date().toISOString(),
