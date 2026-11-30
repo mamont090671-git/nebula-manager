@@ -535,6 +535,12 @@ async def generate_ca():
     ca_dir = OUTPUT_DIR / "ca"
     ca_dir.mkdir(parents=True, exist_ok=True)
 
+    # НЕ перезаписывать существующий CA — пользователь их бережёт
+    ca_crt = ca_dir / "ca.crt"
+    ca_key = ca_dir / "ca.key"
+    if ca_crt.exists() and ca_key.exists():
+        return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(passphrase), "exists": True}
+
     cmd = [
         nebula_cert,
         "ca",
