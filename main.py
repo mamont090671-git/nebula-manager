@@ -1141,6 +1141,15 @@ async def import_map(data: dict):
     config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts
 
+    # Синхронизировать relay_servers из узлов с am_relay=true
+    relay_ips = []
+    for node_data in {**new_lighthouse, **new_hosts}.values():
+        if node_data.get("am_relay"):
+            ip = node_data.get("nebula_ip", {}).get("ipv4", "")
+            if ip:
+                relay_ips.append(ip)
+    config["relay_servers"] = relay_ips
+
     # Установить дефолтный net-name если пустой (валидатор требует)
     if not config.get("net-name"):
         config["net-name"] = "nebula-net"
