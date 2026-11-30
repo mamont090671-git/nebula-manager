@@ -34,3 +34,5 @@ Thumbs.db
 
 # Agent workspace files
 AGENTS.md
+config-nebula.yaml.orig
+config-nebula.yaml.bak
