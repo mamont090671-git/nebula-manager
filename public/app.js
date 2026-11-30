@@ -985,12 +985,8 @@ async function exportNebulaConfig() {
       const caKeyRes = await apiFetch('/api/certs/ca-key-status');
       const caKeyData = await caKeyRes.json();
       if (caKeyData.encrypted) {
-        // Сначала пробуем ca_passphrase из конфига
-        passphrase = configData['ca_passphrase'] || '';
-        // Если в конфиге нет — спрашиваем у пользователя
-        if (!passphrase) {
-          passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
-        }
+        // Всегда спрашиваем у пользователя
+        passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
       }
     } catch(e) {}
 
@@ -1085,10 +1081,6 @@ async function openNetSettings() {
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
-    const hasPassphrase = !!(currentNetSettings['ca_passphrase'] && currentNetSettings['ca_passphrase'].length > 0);
-    document.getElementById('ns-encrypted-ca').checked = hasPassphrase;
-    document.getElementById('ns-passphrase-field').style.display = hasPassphrase ? 'block' : 'none';
-    document.getElementById('ns-ca-passphrase').value = currentNetSettings['ca_passphrase'] || '';
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
@@ -1107,13 +1099,6 @@ async function saveNetSettings() {
 
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
-  const encrypted = document.getElementById('ns-encrypted-ca').checked;
-  const passphrase = document.getElementById('ns-ca-passphrase').value.trim();
-  if (encrypted && passphrase) {
-    currentNetSettings['ca_passphrase'] = passphrase;
-  } else {
-    delete currentNetSettings['ca_passphrase'];
-  }
 
   try {
     const res = await apiFetch('/api/config', {

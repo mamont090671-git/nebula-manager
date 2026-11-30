@@ -37,7 +37,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
 - **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
-- **CA encryption:** `ca_passphrase` → `nebula-cert ca -encrypt`
+- **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
 
 ## Installation
 
@@ -82,7 +82,7 @@ docker compose build
 | `config-nebula.yaml` | Master config (writable via truncate+write) |
 | `output/` | Certificates + generated configs (0700) |
 | `for-all/` | Nebula binaries |
-| `.env` | Secrets (API token, CA passphrase) |
+| `.env` | Secrets (API token, CA passphrase via `NEBULA_CA_PASSPHRASE`) |
 
 ### Without docker-compose
 

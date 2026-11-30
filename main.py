@@ -513,10 +513,8 @@ async def generate_ca(request: Request):
         raise HTTPException(status_code=400, detail="Invalid config")
 
     network_name = config.get("net-name", "nebula-net")
-    # Passphrase: из request body → config (ca_passphrase) → ENV
+    # Passphrase: из ENV → request body (НЕ из конфига)
     passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
-    if not passphrase:
-        passphrase = config.get("ca_passphrase", "")
     if not passphrase:
         try:
             body = await request.json()
