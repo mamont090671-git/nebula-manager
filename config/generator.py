@@ -206,6 +206,6 @@ class ConfigGenerator:
 
         # Blocklist
         blocklist_text = self.build_blocklist(blocklist)
-        result = result.replace("    # blocklist-placeholder:\n", blocklist_text)
+        result = result.replace("  # blocklist-placeholder:\n", blocklist_text)
 
         return result

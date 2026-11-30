@@ -14,7 +14,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from main import app
-from tests.conftest import ORIG_CONFIG, PROJECT_DIR
+from tests.conftest import PROJECT_DIR
 
 TEST_DIR = pathlib.Path(__file__).resolve().parent
 
@@ -57,7 +57,10 @@ def client(test_config_for_integration):
     """Копируем тестовый конфиг для интеграционных тестов."""
     shutil.copy(test_config_for_integration, PROJECT_DIR / "config-nebula.yaml")
     yield TestClient(app)
-    shutil.copy2(ORIG_CONFIG, PROJECT_DIR / "config-nebula.yaml")
+    # ORIG_CONFIG удалён из репозитория — пропускаем восстановление
+    orig = pathlib.Path(os.environ.get("ORIG_CONFIG_PATH", "/dev/null"))
+    if orig.exists():
+        shutil.copy2(orig, PROJECT_DIR / "config-nebula.yaml")
 
 
 # ── CA generation tests ──────────────────────────────────────────────────
