@@ -1164,7 +1164,8 @@ async def import_map(data: dict):
         if node_data.get("am_relay"):
             ip = node_data.get("nebula_ip", {}).get("ipv4", "")
             if ip:
-                relay_ips.append(ip)
+                # Strip CIDR — relay_servers требует чистый IP (не 192.168.10.101/24)
+                relay_ips.append(ip.split("/")[0])
     config["relay_servers"] = relay_ips
 
     # Установить дефолтный net-name если пустой (валидатор требует)
