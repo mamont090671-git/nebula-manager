@@ -6,6 +6,7 @@ Visual editor and deployment manager for Nebula VPN.
 
 import json
 import os
+import shutil
 import subprocess
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -42,14 +43,12 @@ from config import generator as gen_module  # noqa: E402
 from config import inventory as inv_module  # noqa: E402
 from config import validator as val_module  # noqa: E402
 
-
 BACKUP_PATH = PROJECT_DIR / "config-nebula.yaml.bak"
 _BACKUP_SENTINEL = PROJECT_DIR / ".config-protected"  # маркер защиты
 
 
 def _backup_config():
     """Создать бэкап конфига перед записью."""
-    import shutil
     if CONFIG_PATH.exists():
         size = CONFIG_PATH.stat().st_size
         if size > 0:
@@ -58,20 +57,14 @@ def _backup_config():
 
 def _restore_from_backup():
     """Если config пустой — восстановить из бэкапа."""
-    import shutil
-    if CONFIG_PATH.exists():
-        size = CONFIG_PATH.stat().st_size
-        if size == 0:
-            if BACKUP_PATH.exists():
-                shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+    if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0 and BACKUP_PATH.exists():
+        shutil.copy2(BACKUP_PATH, CONFIG_PATH)
 
 
 def _protect_config():
     """Пометить файл как защищённый — предотвращает случайное стирание."""
     _BACKUP_SENTINEL.touch(exist_ok=True)
     try:
-        import stat
-        # Сделать бэкап неизменяемым
         BACKUP_PATH.chmod(0o444)
         _BACKUP_SENTINEL.chmod(0o444)
     except OSError:
@@ -80,15 +73,11 @@ def _protect_config():
 
 def _check_wipe():
     """Проверить, не стерли ли конфиг — если стерли, восстановить."""
-    import shutil
-    if CONFIG_PATH.exists():
-        size = CONFIG_PATH.stat().st_size
-        if size == 0:
-            if BACKUP_PATH.exists():
-                # КОНФИГ СТЕРТ! Восстанавливаем.
-                shutil.copy2(BACKUP_PATH, CONFIG_PATH)
-                _BACKUP_SENTINEL.chmod(0o644)
-                BACKUP_PATH.chmod(0o644)
+    if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0 and BACKUP_PATH.exists():
+        # КОНФИГ СТЕРТ! Восстанавливаем.
+        shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+        _BACKUP_SENTINEL.chmod(0o644)
+        BACKUP_PATH.chmod(0o644)
 
 
 @asynccontextmanager
