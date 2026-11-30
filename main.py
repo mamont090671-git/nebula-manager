@@ -1445,7 +1445,8 @@ async def get_env_var(key: str):
     prefix = f"{key}="
     for line in content.splitlines():
         if line.startswith(prefix):
-            return {"is_set": True}
+            value = line.split("=", 1)[1].strip()
+            return {"is_set": bool(value)}
     return {"is_set": False}
 
 
