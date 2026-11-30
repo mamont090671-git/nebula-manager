@@ -799,7 +799,7 @@ async def download_ca():
     return Response(
         content=buffer.getvalue(),
         media_type="application/gzip",
-        headers={"Content-Disposition": "attachment; filename=\"ca-certs.tar.gz\""},
+        headers={"Content-Disposition": 'attachment; filename="ca-certs.tar.gz"'},
     )
 
 
