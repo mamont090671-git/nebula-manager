@@ -186,9 +186,7 @@ async def generate_configs(request: Request):
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
-    # Extract optional passphrase from request body
     body = await request.json()
-    passphrase = body.get("passphrase", "") if body else ""
 
     config = val.load_config()
     if config is None:
@@ -281,7 +279,7 @@ async def generate_configs(request: Request):
             with open(ca_key) as f:
                 first_line = f.readline().strip()
             if "ENCRYPTED" in first_line:
-                env["NEBULA_CA_PASSPHRASE"] = passphrase
+                env["NEBULA_CA_PASSPHRASE"] = ca_passphrase
 
         for node_name, node_data in all_nodes.items():
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
