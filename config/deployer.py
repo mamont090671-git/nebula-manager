@@ -137,8 +137,14 @@ class Deployer:
         archive = f"nebula-{version}-linux-{arch}.tar.gz"
         url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
 
-        script = f"""ssh "{ssh_target}" <<'SCRIPT'
-set -e
+        proc = subprocess.Popen(
+            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", ssh_target],
+            stdin=subprocess.PIPE,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        script = f"""set -e
 mkdir -p {remote_path}
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
@@ -153,10 +159,10 @@ for bin in nebula nebula-cert; do
         mv -f "$dest".new "$dest"
     fi
 done
-SCRIPT"""
-        r = subprocess.run(script, shell=True, capture_output=True, text=True, timeout=120)
-        if r.returncode != 0:
-            return False, f"Установка бинарников FAILED: {r.stderr[:300]}"
+"""
+        stdout, stderr = proc.communicate(script, timeout=120)
+        if proc.returncode != 0:
+            return False, f"Установка бинарников FAILED: {stderr[:300]}"
         return True, f"Установлено {version}"
 
     def deploy_service(self, ssh_target: str, remote_path: str) -> tuple[bool, str]:

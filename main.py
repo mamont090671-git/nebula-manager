@@ -239,7 +239,7 @@ async def generate_configs():
             # v2 certs: use -networks instead of -ip
             networks = []
             if ipv4:
-                networks.append(f"{ipv4}/24")
+                networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
             if ipv6:
                 networks.append(f"{ipv6.split('/')[0]}/64")
             networks_str = ",".join(networks)
@@ -299,6 +299,9 @@ async def generate_configs():
         if nebula_ip:
             import ipaddress
 
+            # Если CIDR нет — добавить /24 (PyYAML strip-ит /24 из IPv4)
+            if "/" not in nebula_ip:
+                nebula_ip = f"{nebula_ip}/24"
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
             break
 
@@ -571,24 +574,31 @@ async def generate_host_certs():
             results["failed"].append((node_name, "no nebula_ip"))
             continue
 
-        ip_string = f"{ipv4},{ipv6}" if ipv4 and ipv6 else (ipv4 or ipv6)
+        networks = []
+        if ipv4:
+            networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
+        if ipv6:
+            networks.append(f"{ipv6.split('/')[0]}/64")
+        networks_str = ",".join(networks)
         groups = node_data.get("groups", "home")
-        cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
-        # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
+        cert_name = node_data.get("name", node_name)
         safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
         if not safe_cert_name:
             safe_cert_name = "node"
-
         node_dir = OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-
+        # Удалить старые сертификаты
+        for ext in (".crt", ".key"):
+            old = node_dir / f"{safe_cert_name}{ext}"
+            if old.exists():
+                old.unlink()
         cmd = [
             nebula_cert,
             "sign",
             "-name",
             cert_name,
-            "-ip",
-            ip_string,
+            "-networks",
+            networks_str,
             "-groups",
             groups,
             "-ca-crt",

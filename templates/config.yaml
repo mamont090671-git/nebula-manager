@@ -54,7 +54,7 @@ tun:
   dev: {{NETWORK_DEV}}
   drop_local_broadcast: false
   drop_multicast: false
-  tx_queue: 500
+  tx_queue: 5000
   mtu: 1300
   routes:
   unsafe_routes:
