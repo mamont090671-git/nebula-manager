@@ -1081,6 +1081,13 @@ async def ansible_inventory_download():
 @app.post("/api/map/import")
 async def import_map(data: dict):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    # Авто-создание config если отсутствует (первый импорт)
+    if not CONFIG_PATH.exists():
+        _backup_config()
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            yaml.dump({"net-name": "nebula-net"}, f)
+        _protect_config()
+
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -1166,6 +1173,11 @@ async def import_map(data: dict):
     is_valid, error = val.validate(config)
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    # Проверяем что конфиг НЕ пустой перед записью
+    node_count = len(config.get("lighthouse", {})) + len(config.get("hosts", {}))
+    if node_count == 0:
+        raise HTTPException(status_code=400, detail="Cannot save empty config — must have at least one node")
 
     _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:

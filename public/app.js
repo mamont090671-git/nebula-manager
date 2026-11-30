@@ -224,30 +224,47 @@ async function loadMap() {
 }
 let _saveTimer = null;
 let _savePending = false;
+let _unsavedNodes = null;  // backup for retry on save failure
+let _saveFailures = 0;
 
-// Auto-save on page close
+// Auto-save on page close — uses XHR sync (sendBeacon has 64KB limit and drops silently)
 window.addEventListener('beforeunload', () => {
-  if (_savePending) {
-    navigator.sendBeacon('/api/map/import', JSON.stringify({ nodes, links }));
+  try {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/map/import', false); // sync = blocks page close
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.send(JSON.stringify({ nodes, links }));
+  } catch (e) {
+    // best effort — nothing we can do on unload
   }
 });
 
 async function saveMap() {
-  _savePending = true;
+  // Сохраняем копию для retry
+  _unsavedNodes = JSON.parse(JSON.stringify(nodes));
+  _unsavedLinks = JSON.parse(JSON.stringify(links));
+
   clearTimeout(_saveTimer);
   _saveTimer = setTimeout(async () => {
     try {
-      await apiFetch('/api/map/import', {
+      const res = await apiFetch('/api/map/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nodes, links }),
       });
-      _savePending = false;
-      showStatus('Saved ✓', true);
+      if (res.ok) {
+        _saveFailures = 0;
+        showStatus('Saved ✓', true);
+      } else {
+        const err = await res.json().catch(() => ({}));
+        _saveFailures++;
+        showStatus(`Save failed (${_saveFailures}/3): ` + (err.detail || 'unknown'), false);
+      }
     } catch (e) {
-      showStatus('Save error: ' + e.message, false);
+      _saveFailures++;
+      showStatus(`Save error (${_saveFailures}/3): ` + e.message, false);
     }
-  }, 300);
+  }, 1000);  // увеличил debounce с 300 до 1000мс
 }
 
 // ═══════════════════════════════════════════
