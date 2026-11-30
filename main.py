@@ -452,15 +452,19 @@ case "$ARCH" in
 esac
 
 # Install nebula binary if missing
-if ! ssh -o StrictHostKeyChecking=accept-new "$REMOTE" "test -f '$REMOTE_DIR'/nebula && test -f '$REMOTE_DIR'/nebula-cert"; then
+if ! ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
+    "test -f '$REMOTE_DIR'/nebula && test -f '$REMOTE_DIR'/nebula-cert"; then
     ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
-        "curl -L -o /tmp/nebula.tgz https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz"
+        "curl -L -o /tmp/nebula.tgz \
+         https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NEBULA_ARCH}.tar.gz"
     ssh -o StrictHostKeyChecking=accept-new "$REMOTE" \
         "tar -xzf /tmp/nebula.tgz -C '$REMOTE_DIR'/ && rm /tmp/nebula.tgz"
 fi
 
 # SCP files
-scp -o StrictHostKeyChecking=accept-new config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key "$REMOTE":"${REMOTE_DIR}/"
+scp -o StrictHostKeyChecking=accept-new \
+    config.yaml ca.crt {{CERT_NAME}}.crt {{CERT_NAME}}.key \
+    "$REMOTE":"${REMOTE_DIR}/"
 
 # Create systemd service
 ssh -o StrictHostKeyChecking=accept-new "$REMOTE" "cat > /etc/systemd/system/nebula.service << 'SVCEOF'
