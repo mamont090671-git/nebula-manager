@@ -991,11 +991,10 @@ async function exportNebulaConfig() {
         try {
           const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
           const envData = await envRes.json();
-          passphrase = envData.value || '';
+          if (!envData.is_set) {
+            passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+          }
         } catch {}
-        if (!passphrase) {
-          passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
-        }
       }
     } catch(e) {}
 
