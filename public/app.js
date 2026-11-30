@@ -982,7 +982,21 @@ async function openNetSettings() {
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
-    document.getElementById('ns-relay-servers').value = (currentNetSettings['relay_servers'] || []).join(', ');
+
+    // Relay servers: collect from nodes with am_relay=true
+    const relayIps = [];
+    const allNodes = {
+      ...currentNetSettings['lighthouse'] || {},
+      ...currentNetSettings['hosts'] || {},
+    };
+    for (const [name, data] of Object.entries(allNodes)) {
+      if (data.am_relay) {
+        const ip = data.nebula_ip?.ipv4 || '';
+        if (ip) relayIps.push(ip);
+      }
+    }
+    document.getElementById('ns-relay-servers').value = relayIps.join(', ') || '(no relay nodes)';
+
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
     const hasPassphrase = !!(currentNetSettings['ca_passphrase'] && currentNetSettings['ca_passphrase'].length > 0);
@@ -1004,8 +1018,24 @@ async function saveNetSettings() {
   if (!currentNetSettings) return;
   currentNetSettings['net-name'] = document.getElementById('ns-net-name').value.trim();
   currentNetSettings['dev'] = document.getElementById('ns-dev').value.trim();
+
+  // Parse relay IPs and update nodes
   const relayRaw = document.getElementById('ns-relay-servers').value.trim();
-  currentNetSettings['relay_servers'] = relayRaw ? relayRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+  const relayIps = relayRaw ? relayRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+  // Update relay_servers in config
+  currentNetSettings['relay_servers'] = relayIps;
+
+  // Sync am_relay flag on nodes that match relay IPs
+  const allNodes = {
+    ...currentNetSettings['lighthouse'] || {},
+    ...currentNetSettings['hosts'] || {},
+  };
+  for (const [name, data] of Object.entries(allNodes)) {
+    const ip = data.nebula_ip?.ipv4 || '';
+    data.am_relay = relayIps.includes(ip);
+  }
+
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
   const encrypted = document.getElementById('ns-encrypted-ca').checked;
