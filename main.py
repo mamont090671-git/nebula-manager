@@ -1178,6 +1178,10 @@ async def import_map(data: dict):
     # Save
     is_valid, error = val.validate(config)
     if not is_valid:
+        print(f"[DEBUG import_map] VALIDATION FAILED: {error}")
+        print(f"[DEBUG import_map] lighthouse keys: {list(config.get('lighthouse', {}).keys())}")
+        print(f"[DEBUG import_map] hosts keys: {list(config.get('hosts', {}).keys())}")
+        print(f"[DEBUG import_map] net-name: {config.get('net-name', 'MISSING')}")
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
 
     # Проверяем что конфиг НЕ пустой перед записью
