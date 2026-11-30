@@ -962,7 +962,7 @@ async def deploy_push():
             # 2. SCP files
             files = [f for f in node_dir.iterdir() if f.is_file()]
             scp_result = subprocess.run(
-                ["scp"] + [str(f) for f in files] + [f"{ssh_target}:{remote_base}/"],
+                ["scp"] + [str(f) for f in files] + [f"{remote_host}:{remote_base}/"],
                 capture_output=True,
                 text=True,
                 timeout=120,
