@@ -180,24 +180,22 @@ async function loadCaExpiry() {
       const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
       const dateStr = expiry.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
+      let text = `CA: ${dateStr} (${daysLeft}д)`;
       let color = 'var(--green)';
-      let icon = '✅';
       if (daysLeft <= 0) {
+        text = `CA ПРОСРОЧЕН: ${dateStr}`;
         color = 'var(--red)';
-        icon = '🚨';
       } else if (daysLeft <= 30) {
+        text = `CA истекает: ${dateStr} (${daysLeft}д)`;
         color = 'var(--yellow)';
-        icon = '⚠️';
       } else if (daysLeft <= 90) {
         color = 'var(--accent)';
-        icon = 'ℹ️';
       }
 
-      el.textContent = `${icon} CA: ${dateStr} (${daysLeft}д)`;
-      el.style.color = color;
+      el.textContent = text;
       el.style.fontWeight = daysLeft <= 30 ? '600' : '400';
     } else {
-      el.textContent = '🔑 CA не сгенерирован';
+      el.textContent = 'CA не сгенерирован';
       el.style.color = 'var(--text-muted)';
     }
   } catch {
