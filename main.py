@@ -506,6 +506,8 @@ echo "Deployed to $REMOTE"
         node_dir.mkdir(parents=True, exist_ok=True)
 
         remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
+        remote_base_q = shlex.quote(remote_base)
+        ssh_target_q = shlex.quote(ssh_target)
 
         cert_name = node_data.get("name", node_name)  # имя в сертификате (для nebula-cert)
         # Файлы сертификатов — ТОЛЬКО ASCII-safe имя
@@ -514,8 +516,8 @@ echo "Deployed to $REMOTE"
             safe_cert_name = "node"
 
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
-        script = script.replace("{{SSH_TARGET}}", ssh_target)
-        script = script.replace("{{REMOTE_DIR}}", remote_base)
+        script = script.replace("{{SSH_TARGET}}", ssh_target_q)
+        script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{CERT_NAME}}", safe_cert_name)
 
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
