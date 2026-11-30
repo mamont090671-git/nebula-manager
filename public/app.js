@@ -230,8 +230,6 @@ async function loadMap() {
     renderAll();
   }
 }
-let _saveTimer = null;
-let _savePending = false;
 let _saveFailures = 0;
 let _lastSaveTime = 0;
 
@@ -247,12 +245,17 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
-// Debounce timer — 300ms to avoid hammering the server
-const SAVE_DEBOUNCE_MS = 300;
+// IMMEDIATE save — no debounce. 300ms debounce was losing data because
+// user changes outpaced the timer, so saves never fired while user was working.
+let _lastSaveAttempt = 0;
+const MIN_SAVE_INTERVAL_MS = 100; // rate limit to 10 saves/sec max
 
 async function saveMap() {
   const now = Date.now();
-  const timeSinceLastSave = now - _lastSaveTime;
+  if (now - _lastSaveAttempt < MIN_SAVE_INTERVAL_MS) {
+    // Throttle but still save — don't drop data
+    await new Promise(r => setTimeout(r, MIN_SAVE_INTERVAL_MS - (now - _lastSaveAttempt)));
+  }
 
   // Always save to localStorage as backup
   try {
@@ -260,30 +263,26 @@ async function saveMap() {
     localStorage.setItem('nm-unsaved-links', JSON.stringify(links));
   } catch {}
 
-  // If save was already scheduled and not yet fired, cancel and reschedule
-  clearTimeout(_saveTimer);
-
-  _saveTimer = setTimeout(async () => {
-    try {
-      const res = await apiFetch('/api/map/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nodes, links }),
-      });
-      if (res.ok) {
-        _saveFailures = 0;
-        _lastSaveTime = Date.now();
-        showStatus('Saved ✓', true);
-      } else {
-        const err = await res.json().catch(() => ({}));
-        _saveFailures++;
-        showStatus(`Save failed (${_saveFailures}/3): ` + (err.detail || 'unknown'), false);
-      }
-    } catch (e) {
+  _lastSaveAttempt = Date.now();
+  try {
+    const res = await apiFetch('/api/map/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nodes, links }),
+    });
+    if (res.ok) {
+      _saveFailures = 0;
+      _lastSaveTime = Date.now();
+      showStatus('Saved ✓', true);
+    } else {
+      const err = await res.json().catch(() => ({}));
       _saveFailures++;
-      showStatus(`Save error (${_saveFailures}/3): ` + e.message, false);
+      showStatus(`Save failed (${_saveFailures}/3): ` + (err.detail || 'unknown'), false);
     }
-  }, SAVE_DEBOUNCE_MS);
+  } catch (e) {
+    _saveFailures++;
+    showStatus(`Save error (${_saveFailures}/3): ` + e.message, false);
+  }
 }
 
 // Restore from localStorage if server has no data
