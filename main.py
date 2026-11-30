@@ -1326,6 +1326,65 @@ async def import_config(file: bytes):
 
 
 # ─────────────────────────────────────────────
+# ENV management
+# ─────────────────────────────────────────────
+
+
+ENV_PATH = PROJECT_DIR / ".env"
+
+
+def _read_env():
+    if ENV_PATH.exists():
+        return ENV_PATH.read_text()
+    return ""
+
+
+def _write_env(text: str):
+    ENV_PATH.write_text(text)
+
+
+def _set_env_var(key: str, value: str):
+    """Установить переменную в .env и в os.environ."""
+    content = _read_env()
+    prefix = f"{key}="
+    found = False
+    lines = []
+    for line in content.splitlines():
+        if line.startswith(prefix):
+            lines.append(f"{key}={value}")
+            found = True
+        else:
+            lines.append(line)
+    if not found:
+        lines.append(f"{key}={value}")
+    _write_env("\n".join(lines) + "\n")
+    os.environ[key] = value
+
+
+@app.post("/api/env/set")
+async def set_env_var(request: Request):
+    """Set an env var in .env file."""
+    body = await request.json()
+    key = body.get("key", "")
+    value = body.get("value", "")
+    if not key or not value:
+        raise HTTPException(status_code=400, detail="key and value required")
+    _set_env_var(key, value)
+    return {"ok": True, "message": f"{key} set in .env"}
+
+
+@app.get("/api/env/get")
+async def get_env_var(key: str):
+    """Get env var value from .env file."""
+    content = _read_env()
+    prefix = f"{key}="
+    for line in content.splitlines():
+        if line.startswith(prefix):
+            return {"key": key, "value": line[len(prefix):]}
+    return {"key": key, "value": "", "not_found": True}
+
+
+# ─────────────────────────────────────────────
 # Shutdown
 # ─────────────────────────────────────────────
 

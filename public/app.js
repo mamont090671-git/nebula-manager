@@ -985,8 +985,12 @@ async function exportNebulaConfig() {
       const caKeyRes = await apiFetch('/api/certs/ca-key-status');
       const caKeyData = await caKeyRes.json();
       if (caKeyData.encrypted) {
-        // Берём из localStorage или спрашиваем
-        try { passphrase = localStorage.getItem('nm_ca_passphrase') || ''; } catch {}
+        // Берём из .env через API
+        try {
+          const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
+          const envData = await envRes.json();
+          passphrase = envData.value || '';
+        } catch {}
         if (!passphrase) {
           passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
         }
@@ -1084,6 +1088,14 @@ async function openNetSettings() {
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
+
+    // Загрузить CA passphrase из .env
+    try {
+      const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
+      const envData = await envRes.json();
+      document.getElementById('ns-ca-passphrase').value = envData.value || '';
+    } catch {}
+
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
@@ -1103,9 +1115,19 @@ async function saveNetSettings() {
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
 
-  // CA passphrase — хранить ТОЛЬКО в localStorage, НЕ в конфиге
+  // CA passphrase — сохранить в .env
   const pp = document.getElementById('ns-ca-passphrase').value.trim();
-  try { localStorage.setItem('nm_ca_passphrase', pp); } catch {}
+  if (pp) {
+    try {
+      await apiFetch('/api/env/set', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'NEBULA_CA_PASSPHRASE', value: pp }),
+      });
+    } catch (e) {
+      showStatus('Failed to save CA passphrase: ' + e.message, false);
+    }
+  }
 
   try {
     const res = await apiFetch('/api/config', {
