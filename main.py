@@ -789,7 +789,7 @@ async def ca_key_status():
 @app.get("/api/certs/renew-expiring")
 async def renew_expiring_certs(days: int = 30):
     """Renew certificates expiring within N days."""
-    status = await certs_status.__wrapped__()
+    status = await certs_status()
     expiring = [h for h in status.get("hosts", []) if h.get("expiring_soon") or h.get("expired")]
     return {"expiring": len(expiring), "certs": expiring}
 
