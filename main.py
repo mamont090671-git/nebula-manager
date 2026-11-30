@@ -349,13 +349,15 @@ async def generate_configs(request: Request):
 
     for lh_name, lh_data in lighthouses.items():
         try:
+            # Relay для маяка: только если am_relay=true
+            node_relays = relay_servers if lh_data.get("am_relay", False) else []
             rendered = gen.render_config(
                 template,
                 lh_name,
                 lh_data,
                 "lighthouse",
                 lighthouses,
-                relay_servers,
+                node_relays,
                 blocklist,
                 network_dev=network_dev,
                 network_subnet=network_subnet,
@@ -373,6 +375,8 @@ async def generate_configs(request: Request):
         if node_type in ("printer", "storage"):
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
+        # Relay для хоста: только если use_relays=true
+        node_relays = relay_servers if host_data.get("use_relays", False) else []
         try:
             rendered = gen.render_config(
                 template,
@@ -380,7 +384,7 @@ async def generate_configs(request: Request):
                 host_data,
                 "host",
                 lighthouses,
-                relay_servers,
+                node_relays,
                 blocklist,
                 network_dev=network_dev,
                 network_subnet=network_subnet,
