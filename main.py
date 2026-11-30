@@ -442,7 +442,7 @@ echo "Deployed to $REMOTE"
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
     # ── Copy ca.crt to ALL nodes (including phones) — ca.key NEVER goes to nodes ──
-    for node_name, node_data in {**lighthouses, **hosts}.items():
+    for node_name, _node_data in {**lighthouses, **hosts}.items():
         node_dir = OUTPUT_DIR / node_name
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             import shutil
