@@ -572,7 +572,7 @@ async def generate_ca():
 
 
 @app.post("/api/certs/generate-host-certs")
-async def generate_host_certs():
+async def generate_host_certs(request: Request):
     """Generate host certificates for all nodes."""
     if not CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -609,7 +609,13 @@ async def generate_host_certs():
         with open(ca_key) as f:
             first_line = f.readline().strip()
         if "ENCRYPTED" in first_line:
-            passphrase = input("CA passphrase: ")
+            # Passphrase из тела запроса или ENV (НЕ input() — блокирует сервер)
+            body = await request.json()
+            passphrase = body.get("passphrase", "") if body else ""
+            if not passphrase:
+                passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
+            if not passphrase:
+                raise HTTPException(status_code=400, detail="CA key is encrypted. Pass 'passphrase' in request body or set NEBULA_CA_PASSPHRASE env.")
             env["NEBULA_CA_PASSPHRASE"] = passphrase
 
     results = {"success": [], "failed": []}
