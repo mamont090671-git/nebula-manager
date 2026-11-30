@@ -1111,6 +1111,12 @@ async def import_map(data: dict):
             msg = f"Имя узла содержит кириллицу: '{name}'"
             raise HTTPException(status_code=400, detail=f"{msg}. Только a-z, A-Z, 0-9, -, _")
 
+        # Пропускаем ноды без nebula IP — они не могут быть частью сети
+        ip_nebula = node.get("ip_nebula", "")
+        ipv6_nebula = node.get("ipv6_nebula", "")
+        if not ip_nebula and not ipv6_nebula:
+            continue  # silently skip — no nebula IP means not a valid node
+
         entry = {
             "groups": node.get("groups", "home"),
             "nebula_ip": {},

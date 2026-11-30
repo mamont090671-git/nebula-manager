@@ -217,6 +217,14 @@ async function loadMap() {
     loadViewport();
     renderAll();
     showStatus('Map loaded', true);
+
+    // Если сервер вернул пустую карту — проверить localStorage
+    if (nodes.length === 0) {
+      const restored = restoreFromLocalStorage();
+      if (restored) {
+        showStatus('Restored from local cache', true);
+      }
+    }
   } catch (e) {
     showStatus('Map load error: ' + e.message, false);
     renderAll();
@@ -224,10 +232,10 @@ async function loadMap() {
 }
 let _saveTimer = null;
 let _savePending = false;
-let _unsavedNodes = null;  // backup for retry on save failure
 let _saveFailures = 0;
+let _lastSaveTime = 0;
 
-// Auto-save on page close — uses XHR sync (sendBeacon has 64KB limit and drops silently)
+// Auto-save on page close — uses sync XHR (sendBeacon has 64KB limit and drops silently)
 window.addEventListener('beforeunload', () => {
   try {
     const xhr = new XMLHttpRequest();
@@ -239,12 +247,22 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
-async function saveMap() {
-  // Сохраняем копию для retry
-  _unsavedNodes = JSON.parse(JSON.stringify(nodes));
-  _unsavedLinks = JSON.parse(JSON.stringify(links));
+// Debounce timer — 300ms to avoid hammering the server
+const SAVE_DEBOUNCE_MS = 300;
 
+async function saveMap() {
+  const now = Date.now();
+  const timeSinceLastSave = now - _lastSaveTime;
+
+  // Always save to localStorage as backup
+  try {
+    localStorage.setItem('nm-unsaved-nodes', JSON.stringify(nodes));
+    localStorage.setItem('nm-unsaved-links', JSON.stringify(links));
+  } catch {}
+
+  // If save was already scheduled and not yet fired, cancel and reschedule
   clearTimeout(_saveTimer);
+
   _saveTimer = setTimeout(async () => {
     try {
       const res = await apiFetch('/api/map/import', {
@@ -254,6 +272,7 @@ async function saveMap() {
       });
       if (res.ok) {
         _saveFailures = 0;
+        _lastSaveTime = Date.now();
         showStatus('Saved ✓', true);
       } else {
         const err = await res.json().catch(() => ({}));
@@ -264,7 +283,25 @@ async function saveMap() {
       _saveFailures++;
       showStatus(`Save error (${_saveFailures}/3): ` + e.message, false);
     }
-  }, 1000);  // увеличил debounce с 300 до 1000мс
+  }, SAVE_DEBOUNCE_MS);
+}
+
+// Restore from localStorage if server has no data
+function restoreFromLocalStorage() {
+  try {
+    const nodesStr = localStorage.getItem('nm-unsaved-nodes');
+    const linksStr = localStorage.getItem('nm-unsaved-links');
+    if (nodesStr && linksStr) {
+      const localNodes = JSON.parse(nodesStr);
+      const localLinks = JSON.parse(linksStr);
+      if (localNodes.length > 0) {
+        nodes = localNodes;
+        links = localLinks;
+        return true;
+      }
+    }
+  } catch {}
+  return false;
 }
 
 // ═══════════════════════════════════════════
@@ -726,6 +763,12 @@ function saveNodeModal() {
   // Name validation: ONLY Latin, digits, -, _
   if (label && !/^[a-zA-Z0-9_-]+$/.test(label)) {
     showStatus('Error: node name — ONLY a-z, 0-9, -, _. Cyrillic is not allowed.', false);
+    return;
+  }
+
+  // NEBULA IP required — node cannot exist without a network address
+  if (!ip_nebula && !ipv6_nebula) {
+    showStatus('Error: must specify at least one nebula IP (IPv4 or IPv6)', false);
     return;
   }
 
