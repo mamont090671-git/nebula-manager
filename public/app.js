@@ -1007,10 +1007,9 @@ async function exportNebulaConfig() {
 
     if (genData.errors && genData.errors.length > 0) {
       showStatus('Errors: ' + genData.errors.join('; '), false);
-    } else if (genData.skipped && genData.skipped.length > 0) {
-      showStatus(`Done: ${(genData.deployed||[]).length} deployed, ${(genData.skipped||[]).length} skipped (physical/no-ssh) ✓`, true);
     } else {
-      showStatus(`Done: ${(genData.deployed||[]).length} deployed, ${(genData.failed||[]).length} failed ✓`, true);
+      const total = (genData.lighthouses||[]).length + (genData.hosts||[]).length;
+      showStatus(`Done: ${total} generated ✓`, true);
     }
   } catch (e) {
     showStatus('Error: ' + e.message, false);
