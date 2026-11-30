@@ -242,6 +242,12 @@ async def generate_configs(request: Request):
         ca_dir = OUTPUT_DIR / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
+
+        # Passphrase из ENV → request body (для шифрования CA)
+        ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
+        if not ca_passphrase:
+            ca_passphrase = body.get("passphrase", "") if body else ""
+
         cmd = [
             nebula_cert,
             "ca",
@@ -252,8 +258,14 @@ async def generate_configs(request: Request):
             "-out-crt",
             str(ca_dir / "ca.crt"),
         ]
+
+        ca_env = {}
+        if ca_passphrase:
+            cmd.append("-encrypt")
+            ca_env["NEBULA_CA_PASSPHRASE"] = ca_passphrase
+
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **ca_env})
             if result.returncode != 0:
                 raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
         except subprocess.TimeoutExpired:
