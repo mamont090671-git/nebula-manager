@@ -31,3 +31,6 @@ Thumbs.db
 
 # Secrets
 .env
+
+# Agent workspace files
+AGENTS.md
