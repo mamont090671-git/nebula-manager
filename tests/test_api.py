@@ -145,7 +145,19 @@ class TestMapAPI:
 
 
 class TestCertsAPI:
-    """Тесты API сертификатов (без nebula-cert)."""
+    """Тесты API сертификатов — требуют отсутствия nebula-cert (skipped если установлен)."""
+
+    @pytest.fixture(autouse=True)
+    def _skip_if_nebula_cert_exists(self):
+        import pathlib
+        # Check for-all first (API checks it before which)
+        for_all = pathlib.Path(__file__).resolve().parent.parent / "for-all" / "nebula-cert"
+        if for_all.exists():
+            pytest.skip("for-all/nebula-cert exists")
+        import subprocess
+        r = subprocess.run(["which", "nebula-cert"], capture_output=True)
+        if r.returncode == 0:
+            pytest.skip("nebula-cert installed")
 
     def test_generate_ca_no_nebula_cert(self, client, test_config):
         """POST /api/certs/generate-ca без nebula-cert возвращает ошибку."""
@@ -210,12 +222,9 @@ class TestConfigExportImport:
         # Копируем тестовый конфиг в PROJECT_DIR
         proj_dir = pathlib.Path(__file__).resolve().parent.parent
         shutil.copy(test_config, proj_dir / "config-nebula.yaml")
-        try:
-            resp = client.get("/api/config/export")
-            assert resp.status_code == 200
-            assert "text/yaml" in resp.headers.get("content-type", "")
-        finally:
-            (proj_dir / "config-nebula.yaml").unlink(missing_ok=True)
+        resp = client.get("/api/config/export")
+        assert resp.status_code == 200
+        assert "text/yaml" in resp.headers.get("content-type", "")
 
     def test_import_config(self, client, test_config):
         """POST /api/config/import принимает YAML."""
@@ -223,14 +232,10 @@ class TestConfigExportImport:
             content = f.read()
         proj_dir = pathlib.Path(__file__).resolve().parent.parent
         shutil.copy(test_config, proj_dir / "config-nebula.yaml")
-        try:
-            # Endpoint file: bytes ожидает UploadFile
-            resp = client.post("/api/config/import", files={"file": ("config.yaml", content, "text/yaml")})
-            if resp.status_code == 200:
-                assert resp.json()["ok"] is True
-            # 422 — если endpoint не принимает файлы, это особенность API
-        finally:
-            (proj_dir / "config-nebula.yaml").unlink(missing_ok=True)
+        resp = client.post("/api/config/import", files={"file": ("config.yaml", content, "text/yaml")})
+        if resp.status_code == 200:
+            assert resp.json()["ok"] is True
+        # 422 — если endpoint не принимает файлы, это особенность API
 
     def test_import_invalid_yaml(self, client):
         """POST /api/config/import валидирует YAML."""

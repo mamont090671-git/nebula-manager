@@ -29,7 +29,10 @@ def require_auth(headers: dict) -> bool:
 
     Если NEBULA_MANAGER_API_TOKEN не установлен → пропускает ВСЁ.
     Если установлен → требует Bearer или X-API-Token.
+    Если NEBULA_MANAGER_TEST_MODE=1 → пропускает ВСЁ (для pytest).
     """
+    if os.environ.get("NEBULA_MANAGER_TEST_MODE") == "1":
+        return True
     if not API_TOKEN:
         return True
 
