@@ -995,7 +995,7 @@ async function openNetSettings() {
         if (ip) relayIps.push(ip);
       }
     }
-    document.getElementById('ns-relay-servers').value = relayIps.join(', ') || '(no relay nodes)';
+    document.getElementById('ns-relay-servers-display').textContent = relayIps.join(', ') || '(no relay nodes)';
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
@@ -1018,23 +1018,6 @@ async function saveNetSettings() {
   if (!currentNetSettings) return;
   currentNetSettings['net-name'] = document.getElementById('ns-net-name').value.trim();
   currentNetSettings['dev'] = document.getElementById('ns-dev').value.trim();
-
-  // Parse relay IPs and update nodes
-  const relayRaw = document.getElementById('ns-relay-servers').value.trim();
-  const relayIps = relayRaw ? relayRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
-
-  // Update relay_servers in config
-  currentNetSettings['relay_servers'] = relayIps;
-
-  // Sync am_relay flag on nodes that match relay IPs
-  const allNodes = {
-    ...currentNetSettings['lighthouse'] || {},
-    ...currentNetSettings['hosts'] || {},
-  };
-  for (const [name, data] of Object.entries(allNodes)) {
-    const ip = data.nebula_ip?.ipv4 || '';
-    data.am_relay = relayIps.includes(ip);
-  }
 
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
