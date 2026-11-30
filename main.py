@@ -37,6 +37,15 @@ if not _AT:
 
         sec.API_TOKEN = loaded
 
+# Подгрузить NEBULA_CA_PASSPHRASE из .env в os.environ при старте
+_ENV_PATH = PROJECT_DIR / ".env"
+if _ENV_PATH.exists():
+    for line in _ENV_PATH.read_text().splitlines():
+        if "=" in line and not line.startswith("#"):
+            k, v = line.split("=", 1)
+            if k in ("NEBULA_CA_PASSPHRASE",):
+                os.environ[k] = v
+
 # Sub-modules
 from config import deployer as dep_mod  # noqa: E402
 from config import generator as gen_module  # noqa: E402
@@ -330,7 +339,7 @@ async def generate_configs(request: Request):
                 str(node_dir / f"{safe_cert_name}.key"),
             ]
             try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
                 if result.returncode != 0:
                     cert_errors.append(f"{node_name}: {result.stderr[:200]}")
             except Exception as e:
@@ -690,7 +699,7 @@ async def generate_host_certs(request: Request):
         ]
 
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**env})
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
             if result.returncode == 0:
                 results["success"].append(node_name)
             else:
