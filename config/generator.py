@@ -29,8 +29,9 @@ class ConfigGenerator:
         for lh_data in lighthouses.values():
             ipv4_raw = lh_data.get("nebula_ip", {}).get("ipv4", "")
             ipv6_raw = lh_data.get("nebula_ip", {}).get("ipv6", "")
-            ipv4 = str(ipaddress.ip_interface(ipv4_raw).ip) if ipv4_raw else ""
-            ipv6 = str(ipaddress.ip_interface(ipv6_raw).ip) if ipv6_raw else ""
+            # Сохраняем CIDR-префикс (ip_interface strip-ит его!)
+            ipv4 = ipv4_raw.split("/")[0] if ipv4_raw else ""
+            ipv6 = ipv6_raw.split("/")[0] if ipv6_raw else ""
             public_ip = lh_data.get("public_ip", "")
             port = lh_data.get("port", "")
 
@@ -53,10 +54,10 @@ class ConfigGenerator:
         port = current.get("port", "")
 
         if ipv4_raw and public_ip and port:
-            ipv4 = str(ipaddress.ip_interface(ipv4_raw).ip)
+            ipv4 = ipv4_raw.split("/")[0]
             lines.append(f'  "{ipv4}": ["{public_ip}:{port}"]')
         if ipv6_raw and public_ip and port:
-            ipv6 = str(ipaddress.ip_interface(ipv6_raw).ip)
+            ipv6 = ipv6_raw.split("/")[0]
             lines.append(f'  "{ipv6}": ["{public_ip}:{port}"]')
 
         # Добавляем другие маяки
@@ -68,10 +69,10 @@ class ConfigGenerator:
                 port = lh_data.get("port", "")
 
                 if ipv4_raw and public_ip and port:
-                    ipv4 = str(ipaddress.ip_interface(ipv4_raw).ip)
+                    ipv4 = ipv4_raw.split("/")[0]
                     lines.append(f'  "{ipv4}": ["{public_ip}:{port}"]')
                 if ipv6_raw and public_ip and port:
-                    ipv6 = str(ipaddress.ip_interface(ipv6_raw).ip)
+                    ipv6 = ipv6_raw.split("/")[0]
                     lines.append(f'  "{ipv6}": ["{public_ip}:{port}"]')
 
         return "\n".join(lines)
@@ -104,7 +105,7 @@ class ConfigGenerator:
     def build_relays_servers(self, relay_servers_list: list) -> str:
         """Строит relay.relays: секцию из списка relay-серверов."""
         if not relay_servers_list:
-            return "    # Нет relay-серверов"
+            return "    #relay_servers: []  # Укажите nebula-IP relay-серверов"
         lines = []
         for ip in relay_servers_list:
             lines.append(f'    - "{ip}"')
@@ -180,7 +181,7 @@ class ConfigGenerator:
                 use_relays_val = "true" if port_val == "0" else "false"
 
         relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
-        listen_host = "[::]"
+        listen_host = "::"
         listen_port = str(node_data.get("port", "4242"))
 
         # Inline CA
@@ -202,9 +203,10 @@ class ConfigGenerator:
         result = result.replace("  # FIREWALL", self.build_firewall_rules([]))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
+        result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")
 
         # Blocklist
         blocklist_text = self.build_blocklist(blocklist)
-        result = result.replace("  # blocklist:\n", blocklist_text)
+        result = result.replace("# blocklist-placeholder:\n", blocklist_text)
 
         return result

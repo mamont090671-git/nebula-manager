@@ -27,10 +27,12 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 ### Nebula Config & Deploy
 - Generate `config-nebula.yaml` from map
 - Config validation (CIDR, port, ssh_target, blocklist)
-- CA certificate generation **with optional key encryption**
+- CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
-- SSH config deployment to servers
+- SSH config deployment to servers with `nebula -test` validation
 - Ansible dynamic inventory
+- Relay servers (nebula-IP)
+- CA key delivery via email (`in_pub`)
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -207,8 +209,6 @@ nebula-manager/
 ├── templates/
 │   ├── config.yaml            # Nebula config template
 │   └── nebula.service         # systemd unit template
-├── for-all/                   # nebula/nebula-cert binaries
-├── output/                    # Generated configs + certs (0700)
 ├── public/                    # Web interface
 ├── tests/
 │   ├── __init__.py
@@ -216,12 +216,26 @@ nebula-manager/
 │   ├── test_generator.py      # Generation tests
 │   ├── test_deployer.py       # Deploy tests
 │   ├── test_inventory.py      # Inventory tests
+│   ├── test_api.py            # API tests
+│   ├── test_api_integration.py # Integration tests
 │   └── test_config_mapping.py # Data mapping tests
+├── docs/                      # Plans and reports
+├── screenshots/               # UI screenshots
+├── for-all/                   # nebula/nebula-cert binaries
+├── output/                    # Generated configs + certs (0700)
+├── config-nebula.yaml         # Master config (not committed)
 ├── config-nebula.example.yaml # Example master config
+├── enable-auth.sh             # API token management
+├── Dockerfile                 # Docker image
+├── docker-compose.yml         # Docker Compose
+├── .dockerignore              # Docker exclusions
+├── pyproject.toml             # deps + ruff + pytest
 ├── requirements.txt
-├── pyproject.toml
-├── .gitignore
+├── task_plan.md               # Work plan
+├── CHANGELOG.md               # Change history
+├── AGENTS.md                  # AI agent context
 ├── README.md
+├── README-EN.md
 └── LICENSE
 ```
 

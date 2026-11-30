@@ -963,6 +963,7 @@ async function openNetSettings() {
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
+    document.getElementById('ns-relay-servers').value = (currentNetSettings['relay_servers'] || []).join(', ');
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
     const hasPassphrase = !!(currentNetSettings['ca_passphrase'] && currentNetSettings['ca_passphrase'].length > 0);
@@ -984,6 +985,8 @@ async function saveNetSettings() {
   if (!currentNetSettings) return;
   currentNetSettings['net-name'] = document.getElementById('ns-net-name').value.trim();
   currentNetSettings['dev'] = document.getElementById('ns-dev').value.trim();
+  const relayRaw = document.getElementById('ns-relay-servers').value.trim();
+  currentNetSettings['relay_servers'] = relayRaw ? relayRaw.split(',').map(s => s.trim()).filter(Boolean) : [];
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
   const encrypted = document.getElementById('ns-encrypted-ca').checked;

@@ -5,10 +5,14 @@ pki:
   ca: /etc/nebula/ca.crt
   cert: /etc/nebula/{{HOST_NAME}}.crt
   key: /etc/nebula/{{HOST_NAME}}.key
+  disconnect_invalid: true
 
-  # blocklist (populated automatically from config-nebula.yaml):
-  # blocklist:
-  #   - "sha256:..."
+# Initiating version (controls certificate version for handshakes)
+# Must be set to 2 once all hosts have v2 certificates
+# {{INITIATING_VERSION}}
+# blocklist (populated automatically from config-nebula.yaml):
+# blocklist-placeholder:
+#   - "sha256:..."
 
 # Static host map (populated by generator)
 # STATIC_HOST_MAP
@@ -42,12 +46,17 @@ relay:
 preferred_ranges:
   - "{{NETWORK_SUBNET}}"
 
+# Cipher (all nodes MUST use compatible cipher)
+cipher:
+  type: chacha20
+  authenticator: poly1305
+
 # Virtual interface
 tun:
   dev: {{NETWORK_DEV}}
-  drop_local_broadcast: true
-  drop_multicast: true
-  tx_queue: 500
+  drop_local_broadcast: false
+  drop_multicast: false
+  tx_queue: 5000
   mtu: 1300
   routes:
   unsafe_routes:
