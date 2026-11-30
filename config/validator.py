@@ -105,6 +105,13 @@ class NebulaConfig:
         self.in_pub = self.in_pub.strip() if isinstance(self.in_pub, str) else self.in_pub
         self.ca_key_path = self.ca_key_path.strip() if self.ca_key_path else ""
 
+        # in_pub должен быть путём к .pub/.pem файлу, а не IP/текстом
+        if self.in_pub:
+            if not (self.in_pub.startswith("/") or self.in_pub.startswith("./")):
+                raise ValueError(f"in_pub должен быть путём к файлу (начинаться с / или ./): '{self.in_pub}'")
+            if not any(self.in_pub.endswith(ext) for ext in (".pub", ".pem")):
+                raise ValueError(f"in_pub должен заканчиваться на .pub или .pem: '{self.in_pub}'")
+
         # nebula_ip обязателен для генерации конфигов, но НЕ для map editor
         # placeholder-узлы без IP должны сохраняться
 

@@ -340,7 +340,10 @@ async def generate_configs(request: Request):
             ]
             # -in-pub для key-based signing (CA key delivery)
             if in_pub:
-                cmd.extend(["-in-pub", in_pub])
+                in_pub_path = OUTPUT_DIR / in_pub if not in_pub.startswith("/") else Path(in_pub)
+                if in_pub_path.exists():
+                    cmd.extend(["-in-pub", in_pub])
+                # else: silently skip — файл публичного ключа отсутствует
             cmd.extend(
                 [
                     "-out-crt",
@@ -711,7 +714,10 @@ async def generate_host_certs(request: Request):
         # -in-pub для key-based signing (CA key delivery)
         in_pub = config.get("in_pub", "") or None
         if in_pub:
-            cmd.extend(["-in-pub", in_pub])
+            in_pub_path = OUTPUT_DIR / in_pub if not in_pub.startswith("/") else Path(in_pub)
+            if in_pub_path.exists():
+                cmd.extend(["-in-pub", in_pub])
+            # else: silently skip — файл публичного ключа отсутствует
         cmd.extend(
             [
                 "-out-crt",
