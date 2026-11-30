@@ -14,7 +14,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 ## Features
 
 ### Topology Editor
-- 10000×10000px canvas, pannable and zoomable
+- 100000×100000px canvas, pannable and zoomable
 - Nodes draggable to negative coordinates
 - Connections with **auto-closest edge** selection
 - Dynamic card sizing (reads DOM `offsetWidth/Height`)
@@ -32,7 +32,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - SSH config deployment to servers with `nebula -test` validation
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
-- CA key delivery via email (`in_pub`)
+- CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -193,6 +193,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/config/export` | Download config-nebula.yaml |
 | POST | `/api/config/import` | Upload config-nebula.yaml |
 | POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
+| GET | `/api/env/get` | Get environment variables |
+| POST | `/api/env/set` | Set environment variables |
 
 ## Project Structure
 
@@ -231,9 +233,6 @@ nebula-manager/
 ├── .dockerignore              # Docker exclusions
 ├── pyproject.toml             # deps + ruff + pytest
 ├── requirements.txt
-├── task_plan.md               # Work plan
-├── CHANGELOG.md               # Change history
-├── AGENTS.md                  # AI agent context
 ├── README.md
 ├── README-EN.md
 └── LICENSE
