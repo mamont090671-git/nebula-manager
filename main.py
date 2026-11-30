@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 # ── Security ──
@@ -610,7 +610,10 @@ async def generate_host_certs(request: Request):
             first_line = f.readline().strip()
         if "ENCRYPTED" in first_line:
             # Passphrase из тела запроса или ENV (НЕ input() — блокирует сервер)
-            body = await request.json()
+            try:
+                body = await request.json()
+            except Exception:
+                body = {}
             passphrase = body.get("passphrase", "") if body else ""
             if not passphrase:
                 passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
@@ -774,7 +777,7 @@ async def renew_expiring_certs(days: int = 30):
 
 @app.get("/api/certs/download-ca")
 async def download_ca():
-    """Download CA certificate and key."""
+    """Download CA certificate and key as tar.gz."""
     ca_dir = OUTPUT_DIR / "ca"
     ca_crt = ca_dir / "ca.crt"
     ca_key = ca_dir / "ca.key"
@@ -782,7 +785,6 @@ async def download_ca():
     if not ca_crt.exists():
         raise HTTPException(status_code=404, detail="CA not found")
 
-    # Return both files as a tar.gz
     import io
     import tarfile
 
@@ -794,15 +796,16 @@ async def download_ca():
             tar.add(ca_key, arcname="ca.key")
     buffer.seek(0)
 
-    return JSONResponse(
-        content={"download_url": "/api/certs/download-ca/tar.gz"},
-        headers={"Content-Type": "application/octet-stream"},
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/gzip",
+        headers={"Content-Disposition": "attachment; filename=\"ca-certs.tar.gz\""},
     )
 
 
 @app.post("/api/backup/create")
 async def create_backup():
-    """Create encrypted backup of output/ + config-nebula.yaml as tar.gz."""
+    """Create backup of output/ + config-nebula.yaml as tar.gz."""
     import io
     import tarfile
     from datetime import datetime
@@ -821,15 +824,13 @@ async def create_backup():
                     tar.add(item, arcname=f"output/{arcname}")
 
     buffer.seek(0)
-    data = buffer.read()
+    data = buffer.getvalue()
     filename = f"nebula-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}" + ".tar.gz"
 
-    return JSONResponse(
-        content={"backup_size": len(data)},
-        headers={
-            "Content-Type": "application/octet-stream",
-            "Content-Disposition": f'attachment; filename="{filename}"',
-        },
+    return Response(
+        content=data,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
