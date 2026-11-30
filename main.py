@@ -657,6 +657,8 @@ async def generate_host_certs(request: Request):
             networks.append(f"{ipv6.split('/')[0]}/64")
         networks_str = ",".join(networks)
         groups = node_data.get("groups", "home")
+        if isinstance(groups, list):
+            groups = ",".join(groups)
         cert_name = node_data.get("name", node_name)
         safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
         if not safe_cert_name:
@@ -1319,10 +1321,15 @@ async def export_config():
 
 
 @app.post("/api/config/import")
-async def import_config(file: bytes):
-    """Upload config-nebula.yaml."""
+async def import_config(request: Request):
+    """Upload config-nebula.yaml as multipart file."""
+    form = await request.form()
+    file_data = form.get("file")
+    if not file_data:
+        raise HTTPException(status_code=400, detail="No file uploaded")
+    content = await file_data.read()
     try:
-        data = yaml.safe_load(file)
+        data = yaml.safe_load(content)
     except yaml.YAMLError as e:
         raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
 
