@@ -14,7 +14,7 @@ Visual topology editor and deploy manager for [Nebula VPN](https://github.com/sl
 ## Features
 
 ### Topology Editor
-- 10000x10000px canvas, pannable and zoomable
+- 100000x100000px canvas, pannable and zoomable
 - Draggable nodes (including negative coordinates)
 - Links with auto-detected nearest card edges
 - Dynamic card sizing (reads DOM offsetWidth/Height)
@@ -32,7 +32,7 @@ Visual topology editor and deploy manager for [Nebula VPN](https://github.com/sl
 - Config deploy to servers (SSH) with `nebula -test` validation
 - Ansible dynamic inventory
 - Relay servers auto-synced from nodes with `am_relay: true`
-- CA key delivery via email (`in_pub`)
+- CA key delivery via file (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -207,6 +207,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/config/export` | Скачать config-nebula.yaml |
 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
+| GET | `/api/env/get` | Получить переменные окружения |
+| POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
 
 ## Структура проекта
