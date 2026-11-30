@@ -334,6 +334,7 @@ function renderNodes() {
         <span>${esc(n.label)}</span>
         ${n.is_lh ? '<span class="lh-badge">LH</span>' : ''}
         ${n.is_relay ? '<span class="relay-badge">RLY</span>' : ''}
+        ${n.use_relays ? '<span class="badge badge-blue" style="margin-left:4px;font-size:9px">RELAY</span>' : ''}
         ${!n.deployable && n.deployable !== false ? '' : n.deployable === false ? '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">IP only</span>' : ''}
       </div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
