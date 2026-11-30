@@ -237,6 +237,8 @@ window.addEventListener('beforeunload', () => {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', '/api/map/import', false); // sync = blocks page close
     xhr.setRequestHeader('Content-Type', 'application/json');
+    const token = getToken();
+    if (token) xhr.setRequestHeader('X-API-Token', token);
     xhr.send(JSON.stringify({ nodes, links }));
   } catch (e) {
     // best effort — nothing we can do on unload

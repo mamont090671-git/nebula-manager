@@ -1221,10 +1221,7 @@ async def import_map(data: dict):
     # Никогда не сохраняем ca_passphrase — пароль только в ENV/request body
     config.pop("ca_passphrase", None)
 
-    # Проверяем что конфиг НЕ пустой перед записью
-    node_count = len(config.get("lighthouse", {})) + len(config.get("hosts", {}))
-    if node_count == 0:
-        raise HTTPException(status_code=400, detail="Cannot save empty config — must have at least one node")
+    # Нормализовать пустые секции
 
     _backup_config()
     with open(CONFIG_PATH, "w", encoding="utf-8") as f:
