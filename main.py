@@ -1380,7 +1380,7 @@ async def get_env_var(key: str):
     prefix = f"{key}="
     for line in content.splitlines():
         if line.startswith(prefix):
-            return {"key": key, "value": line[len(prefix):]}
+            return {"key": key, "value": line[len(prefix) :]}
     return {"key": key, "value": "", "not_found": True}
 
 
