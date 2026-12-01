@@ -7,8 +7,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Shared arch map (single source of truth)
+import api.shared as shared
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = PROJECT_DIR / "templates"
+
+NEBULA_ARCH_MAP = shared.NEBULA_ARCH_MAP
 
 
 class Deployer:
@@ -44,30 +49,7 @@ class Deployer:
             sys.stderr.flush()
             return None
         arch = result.stdout.strip()
-        mapping = {
-            "x86_64": "amd64",
-            "i386": "386",
-            "i686": "386",
-            "aarch64": "arm64",
-            "arm64": "arm64",
-            "armv7l": "arm-7",
-            "armhf": "arm-7",
-            "armv6l": "arm-6",
-            "armv5l": "arm-5",
-            "riscv64": "riscv64",
-            "loongarch64": "loong64",
-            "mips": "mips",
-            "mipsb": "mips",
-            "mipsel": "mipsle",
-            "mipsle": "mipsle",
-            "mips64": "mips64",
-            "mips64b": "mips64",
-            "mips64el": "mips64le",
-            "mips64le": "mips64le",
-            "ppc64le": "ppc64le",
-            "ppc64": "ppc64",
-        }
-        return mapping.get(arch)
+        return NEBULA_ARCH_MAP.get(arch)
 
     def get_latest_release(self) -> str | None:
         """Получает последний релиз Nebula."""
