@@ -353,6 +353,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
+        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">🚀</button>
+        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">✕</button>
         <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Edit">✏</button>
         <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Delete">✕</button>
       </div>
@@ -837,22 +839,20 @@ function deleteNodeFromPopup() {
   deleteNode(nodePopupNode.id);
 }
 
-async function removeNebulaFromNode() {
-  console.log('removeNebulaFromNode: nodePopupNode=', nodePopupNode);
-  console.log('removeNebulaFromNode: nodePopup=', nodePopup);
-  if (!nodePopupNode) {
+async function removeNebulaFromNode(nodeId) {
+  const n = nodes.find(x => x.id === nodeId);
+  if (!n) {
     showStatus('No node selected', false);
     return;
   }
-  if (!confirm(`Удалить Nebula с узла "${nodePopupNode.label}"?`)) return;
+  if (!confirm(`Удалить Nebula с узла "${n.label}"?`)) return;
   showStatus('Removing Nebula...', false);
   try {
     const res = await apiFetch('/api/deploy/remove', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ node: nodePopupNode.label }),
+      body: JSON.stringify({ node: n.label }),
     });
-    console.log('removeNebulaFromNode: response=', res.status, res.statusText);
     if (res.ok) {
       showStatus('Nebula removed ✓', true);
       loadMap();
@@ -972,23 +972,23 @@ async function deployNebula() {
   }
 }
 
-async function deployNebulaFromNode() {
-  if (!nodePopupNode) {
+async function deployNebulaFromNode(nodeId) {
+  const n = nodes.find(x => x.id === nodeId);
+  if (!n) {
     showStatus('No node selected', false);
     return;
   }
-  if (!confirm(`Deploy Nebula to node "${nodePopupNode.label}"?`)) return;
-  showStatus(`Deploying to ${nodePopupNode.label}...`, false);
+  if (!confirm(`Deploy Nebula to node "${n.label}"?`)) return;
+  showStatus(`Deploying to ${n.label}...`, false);
   try {
     const res = await apiFetch('/api/deploy/deploy-single', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ node: nodePopupNode.label }),
+      body: JSON.stringify({ node: n.label }),
     });
-    console.log('deployNebulaFromNode: response=', res.status, res.statusText);
     if (res.ok) {
       const data = await res.json();
-      showStatus(`Deploy OK: ${nodePopupNode.label} ✓`, true);
+      showStatus(`Deploy OK: ${n.label} ✓`, true);
       loadMap();
     } else {
       const err = await res.json().catch(() => ({}));
