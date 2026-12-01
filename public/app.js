@@ -142,6 +142,7 @@ function showStatus(msg, saved) {
   statusEl.className = 'status' + (saved ? ' saved' : '');
 }
 function getConnPoint(nodeId, side) {
+  if (nodeId === '__cloud__') return getCloudPoint(side);
   const n = nodes.find(x => x.id === nodeId);
   if (!n) return { x: 0, y: 0 };
   const el = canvas.querySelector(`.node-card[data-id="${nodeId}"]`);
@@ -154,6 +155,17 @@ function getConnPoint(nodeId, side) {
     case 'right': return { x: n.x + w, y: n.y + h / 2 };
   }
   return { x: n.x + w / 2, y: n.y + h / 2 };
+}
+
+function getCloudPoint(side) {
+  const cw = 160, ch = 120;
+  switch (side) {
+    case 'top': return { x: cloud.x + cw / 2, y: cloud.y };
+    case 'bottom': return { x: cloud.x + cw / 2, y: cloud.y + ch };
+    case 'left': return { x: cloud.x, y: cloud.y + ch / 2 };
+    case 'right': return { x: cloud.x + cw, y: cloud.y + ch / 2 };
+  }
+  return { x: cloud.x + cw / 2, y: cloud.y + ch / 2 };
 }
 
 function getClosestSides(srcId, tgtId) {
@@ -556,6 +568,12 @@ function clearLinkPreview() {
       d.style.background = ''; d.style.transform = '';
     });
   }
+  // Сброс conn-dot облака
+  if (cloud.visible) {
+    document.querySelectorAll('.cloud-node .conn-dot').forEach(d => {
+      d.style.background = ''; d.style.transform = '';
+    });
+  }
   linkMode = false; linkSourceNode = null; linkSourceSide = null;
   hideLinkTypePicker();
 }
@@ -641,7 +659,7 @@ document.addEventListener('mousemove', e => {
 
 document.addEventListener('mouseup', e => {
   if (linkMode) {
-    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card');
+    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card') || e.target.closest('.cloud-node');
     if (target) {
       const targetId = target.dataset.node || target.dataset.id;
       if (targetId && targetId !== linkSourceNode) {
@@ -649,13 +667,18 @@ document.addEventListener('mouseup', e => {
         const targetEl = e.target.closest('.conn-dot');
         let targetSide = targetEl ? targetEl.dataset.side : null;
         if (!targetEl) {
-          const tgt = nodes.find(x => x.id === targetId);
-          if (tgt && tgt.x !== undefined) {
-            const srcPt = getConnPoint(linkSourceNode, linkSourceSide || 'right');
-            const dx = tgt.x + 150 - srcPt.x, dy = tgt.y + 45 - srcPt.y;
-            targetSide = Math.abs(dx) > Math.abs(dy)
-              ? (dx > 0 ? 'left' : 'right')
-              : (dy > 0 ? 'top' : 'bottom');
+          // Проверяем облако
+          if (cloud.visible && target.closest('.cloud-node')) {
+            targetSide = 'top';
+          } else {
+            const tgt = nodes.find(x => x.id === targetId);
+            if (tgt && tgt.x !== undefined) {
+              const srcPt = getConnPoint(linkSourceNode, linkSourceSide || 'right');
+              const dx = tgt.x + 150 - srcPt.x, dy = tgt.y + 45 - srcPt.y;
+              targetSide = Math.abs(dx) > Math.abs(dy)
+                ? (dx > 0 ? 'left' : 'right')
+                : (dy > 0 ? 'top' : 'bottom');
+            }
           }
         }
         if (!targetSide) targetSide = 'left';
@@ -1277,6 +1300,10 @@ function renderCloud() {
       <button class="del" onclick="event.stopPropagation(); deleteCloud()" title="Delete cloud">✕</button>
     </div>
     <div class="cloud-label">${esc(cloud.name)}</div>
+    <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
+    <div class="conn-dot bottom" data-side="bottom" data-node="__cloud__"></div>
+    <div class="conn-dot left" data-side="left" data-node="__cloud__"></div>
+    <div class="conn-dot right" data-side="right" data-node="__cloud__"></div>
   `;
 
   el.addEventListener('mousedown', e => {
@@ -1292,6 +1319,19 @@ function renderCloud() {
   });
 
   canvas.appendChild(el);
+
+  // conn-dot для связи с облаком
+  el.querySelectorAll('.conn-dot').forEach(dot => {
+    dot.addEventListener('mousedown', e => {
+      e.stopPropagation();
+      linkMode = true;
+      linkSourceNode = '__cloud__';
+      linkSourceSide = dot.dataset.side;
+      dot.style.background = '#fff';
+      dot.style.transform = 'scale(2)';
+      showStatus('Drag to target node...', false);
+    });
+  });
 }
 
 function deleteCloud() {
