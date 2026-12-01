@@ -14,7 +14,18 @@ TEMPLATE_DIR = PROJECT_DIR / "templates"
 class Deployer:
     """Деплой конфигов Nebula на удалённые сервера."""
 
-    def detect_arch(self, ssh_target: str) -> str | None:
+    @staticmethod
+    def parse_ssh_target(ssh_target: str) -> tuple[str, str] | None:
+        """Парсит 'user@host:path' -> ('user@host', '/path')."""
+        # Формат: user@host:path или user@host
+        if ":" not in ssh_target:
+            return None
+        user_host, path = ssh_target.rsplit(":", 1)
+        if "@" not in user_host:
+            return None
+        return user_host, path
+
+    def detect_arch(self, host: str) -> str | None:
         """Определяет архитекцию удалённой машины через SSH."""
         args = [
             "ssh",
@@ -23,7 +34,7 @@ class Deployer:
             "UserKnownHostsFile=/tmp/nebula_known_hosts",
             "-o",
             "ConnectTimeout=10",
-            ssh_target,
+            host,
             "uname -m",
         ]
         result = subprocess.run(args, capture_output=True, text=True, timeout=10)
@@ -101,9 +112,9 @@ class Deployer:
             pass
         return None
 
-    def deploy_binaries(self, ssh_target: str, remote_path: str) -> tuple[bool, str]:
+    def deploy_binaries(self, host: str, remote_path: str) -> tuple[bool, str]:
         """Автоопределяет архитекцию, скачивает и устанавливает бинарники Nebula."""
-        arch = self.detect_arch(ssh_target)
+        arch = self.detect_arch(host)
         if not arch:
             return False, "Не удалось определить архитекцию"
 
@@ -117,7 +128,7 @@ class Deployer:
             "-o",
             "StrictHostKeyChecking=no",
             "UserKnownHostsFile=/tmp/nebula_known_hosts",
-            ssh_target,
+            host,
             f"test -f {remote_path}/nebula && test -f {remote_path}/nebula-cert",
         ]
         r = subprocess.run(check_args, capture_output=True, text=True, timeout=10)
@@ -127,7 +138,7 @@ class Deployer:
                 "-o",
                 "StrictHostKeyChecking=no",
                 "UserKnownHostsFile=/tmp/nebula_known_hosts",
-                ssh_target,
+                host,
                 f"{remote_path}/nebula-cert version 2>&1 || {remote_path}/nebula version 2>&1 || echo unknown",
             ]
             vr = subprocess.run(ver_args, capture_output=True, text=True, timeout=10)
@@ -139,7 +150,7 @@ class Deployer:
         url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
 
         proc = subprocess.Popen(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", ssh_target],
+            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
             stdin=subprocess.PIPE,
             capture_output=True,
             text=True,
@@ -166,7 +177,7 @@ done
             return False, f"Установка бинарников FAILED: {stderr[:300]}"
         return True, f"Установлено {version}"
 
-    def deploy_service(self, ssh_target: str, remote_path: str) -> tuple[bool, str]:
+    def deploy_service(self, host: str, remote_path: str) -> tuple[bool, str]:
         """Создаёт systemd-сервис из единого шаблона."""
         template_path = TEMPLATE_DIR / "nebula.service"
         if not template_path.exists():
@@ -184,7 +195,7 @@ systemctl daemon-reload
 systemctl enable nebula
 """
         proc = subprocess.Popen(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", ssh_target],
+            ["ssh", "-o", "StrictHostKeyChecking=no", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
             stdin=subprocess.PIPE,
             capture_output=True,
             text=True,
@@ -257,7 +268,7 @@ systemctl enable nebula
             # Deploy binaries
             sys.stderr.write(f"Deploy: {node_name} -> binaries...\n")
             sys.stderr.flush()
-            binaries_result = self.deploy_binaries(ssh_target, remote_base)
+            binaries_result = self.deploy_binaries(remote_host, remote_base)
             if not binaries_result[0]:
                 sys.stderr.write(f"Deploy: ERROR {node_name} binaries: {binaries_result[1]}\n")
                 sys.stderr.flush()
@@ -267,7 +278,7 @@ systemctl enable nebula
             # Deploy service
             sys.stderr.write(f"Deploy: {node_name} -> service...\n")
             sys.stderr.flush()
-            service_result = self.deploy_service(ssh_target, remote_base)
+            service_result = self.deploy_service(remote_host, remote_base)
             if not service_result[0]:
                 sys.stderr.write(f"Deploy: ERROR {node_name} service: {service_result[1]}\n")
                 sys.stderr.flush()
