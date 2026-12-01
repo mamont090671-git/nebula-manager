@@ -262,6 +262,11 @@ async function loadMap() {
         showStatus('Restored from local cache', true);
       }
     }
+
+    // Если облако не видимо — удалить связи с ним
+    if (!cloud.visible) {
+      links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
+    }
   } catch (e) {
     showStatus('Map load error: ' + e.message, false);
     renderAll();
@@ -1335,9 +1340,10 @@ function renderCloud() {
 }
 
 function deleteCloud() {
-  if (!confirm('Delete Internet cloud?')) return;
+  if (!confirm('Delete Internet cloud and all its connections?')) return;
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
+  links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);
