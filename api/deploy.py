@@ -78,3 +78,38 @@ async def deploy_push():
     # Use shared Deployer
     result = shared.dep.deploy_configs(config, lighthouses, hosts, dry_run=False)
     return result
+
+
+@router.post("/remove")
+async def deploy_remove(request: Request):
+    """Remove Nebula from a single node."""
+    body = await request.json()
+    node_name = body.get("node", "")
+    if not node_name:
+        raise HTTPException(status_code=400, detail="missing 'node'")
+
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = shared.val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    all_nodes = {**config.get("lighthouse", {}), **config.get("hosts", {})}
+    node_data = all_nodes.get(node_name)
+    if not node_data:
+        raise HTTPException(status_code=404, detail=f"Node '{node_name}' not found")
+
+    ssh_target = node_data.get("ssh_target", "")
+    if not ssh_target:
+        raise HTTPException(status_code=400, detail="no ssh_target")
+
+    parts = ssh_target.split(":", 1)
+    if len(parts) != 2:
+        raise HTTPException(status_code=400, detail="invalid ssh_target")
+
+    remote_host, remote_base = parts
+    ok, msg = shared.dep.remove_nebula(remote_host, remote_base)
+    if not ok:
+        raise HTTPException(status_code=500, detail=msg)
+    return {"ok": True, "message": msg}

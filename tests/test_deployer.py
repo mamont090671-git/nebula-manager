@@ -153,5 +153,33 @@ class TestDeployerDeployConfigs:
             assert len(result["failed"]) == 1
 
 
+class TestDeployerRemoveNebula:
+    """Тесты удаления Nebula."""
+
+    @pytest.fixture
+    def deployer(self):
+        return Deployer()
+
+    def test_success(self, deployer):
+        with patch.object(subprocess, "run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stdout="ok")
+            ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
+            assert ok is True
+            assert "Nebula removed" in msg
+            assert mock_run.call_count == 4
+
+    def test_step_fails(self, deployer):
+        with patch.object(subprocess, "run") as mock_run:
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout=""),
+                MagicMock(returncode=0, stdout=""),
+                MagicMock(returncode=1, stderr="rm: failed"),
+                MagicMock(returncode=0, stdout=""),
+            ]
+            ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
+            assert ok is False
+            assert "failed" in msg
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

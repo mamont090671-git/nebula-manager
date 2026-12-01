@@ -834,6 +834,28 @@ function deleteNodeFromPopup() {
   deleteNode(nodePopupNode.id);
 }
 
+async function removeNebulaFromNode() {
+  nodePopup.classList.remove('open');
+  if (!nodePopupNode) return;
+  if (!confirm(`Удалить Nebula с узла "${nodePopupNode.label}"?`)) return;
+  showStatus('Removing Nebula...', false);
+  try {
+    const res = await apiFetch('/api/deploy/remove', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ node: nodePopupNode.label }),
+    });
+    if (res.ok) {
+      showStatus('Nebula removed ✓', true);
+    } else {
+      const err = await res.json();
+      showStatus('Error: ' + (err.detail || 'unknown'), false);
+    }
+  } catch (e) {
+    showStatus('Error: ' + e.message, false);
+  }
+}
+
 // ═══════════════════════════════════════════
 //  LINK CRUD
 // ═══════════════════════════════════════════

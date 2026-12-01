@@ -407,3 +407,28 @@ systemctl enable nebula
                 results["failed"].append({"node": node_name, "error": err})
 
         return results
+
+    def remove_nebula(self, host: str, remote_base: str) -> tuple[bool, str]:
+        """Удаляет Nebula с удалённого сервера."""
+        steps = [
+            "systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null",
+            f"rm -f {remote_base}/nebula {remote_base}/nebula-cert",
+            f"rm -f {remote_base}/config.yaml {remote_base}/*.crt {remote_base}/*.key {remote_base}/deploy.sh {remote_base}/config.yaml.bak",
+            "rm -f /etc/systemd/system/nebula.service && systemctl daemon-reload",
+        ]
+        for step in steps:
+            proc = subprocess.run(
+                [
+                    "ssh",
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    host,
+                    step,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if proc.returncode != 0:
+                return False, f"Step failed: {proc.stderr.strip()[:300]}"
+        return True, "Nebula removed"

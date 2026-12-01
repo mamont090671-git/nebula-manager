@@ -201,6 +201,26 @@ class TestDeployAPI:
         resp = client.post("/api/deploy/push")
         assert resp.status_code == 404
 
+    def test_deploy_remove_no_config(self, client):
+        """POST /api/deploy/remove без config-nebula.yaml."""
+        import pathlib
+
+        cfg = pathlib.Path(__file__).resolve().parent.parent / "config-nebula.yaml"
+        if cfg.exists():
+            cfg.unlink()
+        resp = client.post("/api/deploy/remove", json={"node": "test"})
+        assert resp.status_code in (404, 422)
+
+    def test_deploy_remove_no_node(self, client, test_config):
+        """POST /api/deploy/remove без node."""
+        resp = client.post("/api/deploy/remove", json={})
+        assert resp.status_code == 422
+
+    def test_deploy_remove_invalid_node(self, client, test_config):
+        """POST /api/deploy/remove с несуществующим узлом."""
+        resp = client.post("/api/deploy/remove", json={"node": "nonexistent"})
+        assert resp.status_code in (404, 422)
+
 
 class TestInventoryAPI:
     """Тесты API inventory."""
