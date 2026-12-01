@@ -250,6 +250,15 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
 nebula-manager/
 ├── main.py                    # FastAPI приложение
+├── api/                       # APIRouter модули
+│   ├── __init__.py
+│   ├── shared.py              # Общие константы и helpers
+│   ├── config.py              # Config CRUD + generate
+│   ├── certs.py               # Сертификаты
+│   ├── deploy.py              # Деплой
+│   ├── map.py                 # Карта топологии
+│   ├── env.py                 # Переменные окружения
+│   └── misc.py                # Backup, inventory, shutdown
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига

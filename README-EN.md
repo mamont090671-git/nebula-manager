@@ -237,6 +237,15 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
 nebula-manager/
 ├── main.py                    # FastAPI application
+├── api/                       # APIRouter modules
+│   ├── __init__.py
+│   ├── shared.py              # Shared constants and helpers
+│   ├── config.py              # Config CRUD + generate
+│   ├── certs.py               # Certificates
+│   ├── deploy.py              # Deploy
+│   ├── map.py                 # Topology map
+│   ├── env.py                 # Environment variables
+│   └── misc.py                # Backup, inventory, shutdown
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
@@ -262,7 +271,6 @@ nebula-manager/
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config (not committed)
-├── config-nebula.example.yaml # Example master config
 ├── enable-auth.sh             # API token management
 ├── Dockerfile                 # Docker image
 ├── docker-compose.yml         # Docker Compose

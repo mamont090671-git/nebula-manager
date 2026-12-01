@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 COPY pyproject.toml .
 COPY main.py .
+COPY api/ api/
 COPY config/ config/
 COPY templates/ templates/
 COPY public/ public/
@@ -48,6 +49,7 @@ WORKDIR /app
 COPY --from=builder /install /usr/local
 
 # Исходный код
+COPY --from=builder /build/api/ api/
 COPY --from=builder /build/main.py .
 COPY --from=builder /build/config/ config/
 COPY --from=builder /build/templates/ templates/
