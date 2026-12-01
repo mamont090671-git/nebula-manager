@@ -233,35 +233,35 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Show all 21 REST API endpoints</summary>
+<details><summary>Show all 23 REST API endpoints</summary>
 
-| Method | URL | Description |
-|--------|-----|-------------|
-| POST | `/api/config/validate` | Validate config |
-| GET | `/api/config/template` | Get config template |
-| POST | `/api/config/generate` | Generate configs |
-| GET | `/api/config/export` | Download config-nebula.yaml |
-| POST | `/api/config/import` | Upload config-nebula.yaml |
-| POST | `/api/certs/generate-ca` | Generate CA |
-| POST | `/api/certs/generate-host-certs` | Generate host certs |
-| GET | `/api/certs/status` | Certificate status |
-| GET | `/api/certs/ca-key-status` | CA key encrypted status |
-| GET | `/api/certs/renew-expiring` | Renew expiring certs |
-| GET | `/api/certs/download-ca` | Download CA |
-| POST | `/api/deploy/dry-run` | Dry-run deploy |
-| POST | `/api/deploy/push` | Deploy to all nodes |
-| POST | `/api/deploy/deploy-single` | Deploy to a single node |
-| POST | `/api/deploy/remove` | Remove Nebula from a node |
-| GET | `/api/ansible-inventory` | Ansible inventory JSON |
-| GET | `/api/ansible-inventory/download` | Download inventory |
-| POST | `/api/map/import` | Import map → config |
-| GET | `/api/map/export` | Export config → map |
-| POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
-| GET | `/api/env/get` | Get environment variables |
-| POST | `/api/env/set` | Set environment variables |
-| POST | `/api/shutdown` | Shutdown server |
+| № | Method | URL | Description |
+|---|--------|-----|-------------|
+| 1 | POST | `/api/config/validate` | Validate config |
+| 2 | GET | `/api/config/template` | Get config template |
+| 3 | POST | `/api/config/generate` | Generate configs |
+| 4 | GET | `/api/config/export` | Download config-nebula.yaml |
+| 5 | POST | `/api/config/import` | Upload config-nebula.yaml |
+| 6 | POST | `/api/certs/generate-ca` | Generate CA |
+| 7 | POST | `/api/certs/generate-host-certs` | Generate host certs |
+| 8 | GET | `/api/certs/status` | Certificate status |
+| 9 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
+| 10 | GET | `/api/certs/renew-expiring` | Renew expiring certs |
+| 11 | GET | `/api/certs/download-ca` | Download CA |
+| 12 | POST | `/api/deploy/dry-run` | Dry-run deploy |
+| 13 | POST | `/api/deploy/push` | Deploy to all nodes |
+| 14 | POST | `/api/deploy/deploy-single` | Deploy to a single node |
+| 15 | POST | `/api/deploy/remove` | Remove Nebula from a node |
+| 16 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
+| 17 | GET | `/api/ansible-inventory/download` | Download inventory |
+| 18 | POST | `/api/map/import` | Import map → config |
+| 19 | GET | `/api/map/export` | Export config → map |
+| 20 | POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
+| 21 | GET | `/api/env/get` | Get environment variables |
+| 22 | POST | `/api/env/set` | Set environment variables |
+| 23 | POST | `/api/shutdown` | Shutdown server |
 
-21 endpoints
+23 endpoints
 
 </details>
 
