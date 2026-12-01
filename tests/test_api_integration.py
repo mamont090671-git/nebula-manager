@@ -121,7 +121,11 @@ class TestCertsGenerateCA:
                 r.stdout = "/usr/local/bin/nebula-cert"
             return r
 
-        with patch("api.shared.OUTPUT_DIR", clean_output), patch("api.shared.subprocess.run", side_effect=side_effect), patch("api.certs.subprocess.run", side_effect=side_effect):
+        with (
+            patch("api.shared.OUTPUT_DIR", clean_output),
+            patch("api.shared.subprocess.run", side_effect=side_effect),
+            patch("api.certs.subprocess.run", side_effect=side_effect),
+        ):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code == 200
             assert resp.json()["ok"] is True
@@ -145,7 +149,11 @@ class TestCertsGenerateCA:
                 return r
             return mock_result
 
-        with patch("api.shared.OUTPUT_DIR", clean_output), patch("api.shared.subprocess.run", side_effect=side_effect), patch("api.certs.subprocess.run", side_effect=side_effect):
+        with (
+            patch("api.shared.OUTPUT_DIR", clean_output),
+            patch("api.shared.subprocess.run", side_effect=side_effect),
+            patch("api.certs.subprocess.run", side_effect=side_effect),
+        ):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code == 500
             assert "CA generation failed" in resp.json()["detail"]
