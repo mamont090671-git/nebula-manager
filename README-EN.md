@@ -53,6 +53,7 @@ flowchart LR
 - Minimap for navigation
 - **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _)
 - **Physical devices** (printer/phone/storage): "IP only" badge, no deploy
+- **Internet Cloud** (type "Internet"): draggable cloud card with delete button and connection dots for manual links
 
 ### Nebula Config & Deploy
 - Generate `config-nebula.yaml` from map
