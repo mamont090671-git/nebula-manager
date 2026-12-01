@@ -339,7 +339,15 @@ function renderNodes() {
     el.style.left = snap(n.x) + 'px';
     el.style.top = snap(n.y) + 'px';
     el.style.borderColor = NODE_COLORS[n.type] || '#4a90d9';
+    const has_nebula = n.has_nebula ?? (n.ip_nebula || n.ipv6_nebula);
     const icon = ICONS[n.type] || ICONS.other;
+    const nebula_rows = has_nebula ? `
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
+      <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span>${n.ip_local || '—'}</span></span></div>`;
+    const deploy_buttons = has_nebula ? `
+        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">D</button>
+        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">R</button>` : '';
     el.innerHTML = `
       <div class='node-header'>
         <span class='icon'>${icon}</span>
@@ -347,14 +355,12 @@ function renderNodes() {
         ${n.is_lh ? '<span class="lh-badge">LH</span>' : ''}
         ${n.is_relay ? '<span class="relay-badge">RLY</span>' : ''}
         ${n.use_relays ? '<span class="badge badge-blue" style="margin-left:4px;font-size:9px">RELAY</span>' : ''}
-        ${!n.deployable && n.deployable !== false ? '' : n.deployable === false ? '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">IP only</span>' : ''}
+        ${has_nebula ? '' : '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">Net device</span>'}
       </div>
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
+      ${nebula_rows}
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
-        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">D</button>
-        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">R</button>
+        ${deploy_buttons}
         <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Edit">✏</button>
         <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Delete">✕</button>
       </div>
@@ -780,12 +786,7 @@ function saveNodeModal() {
     return;
   }
 
-  // NEBULA IP required — node cannot exist without a network address
-  if (!ip_nebula && !ipv6_nebula) {
-    showStatus('Error: must specify at least one nebula IP (IPv4 or IPv6)', false);
-    return;
-  }
-
+  // IP небула необязателен — для сетевых устройств (роутеры, свитчи, firewall)
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
@@ -795,6 +796,7 @@ function saveNodeModal() {
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
+    editingNode.has_nebula = !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
     const wSize = wrap.getBoundingClientRect();
@@ -803,6 +805,7 @@ function saveNodeModal() {
     const newNode = {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
+      has_nebula: !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
       _node_type: type,

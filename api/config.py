@@ -148,6 +148,8 @@ async def generate_configs(request: Request):
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
             ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
             if not ipv4 and not ipv6:
+                # Узел без IP небула — пометить как non-deployable, но не удалять
+                node_data["_deployable"] = False
                 continue
             node_type = node_data.get("_node_type", "host")
             if node_type in ("printer", "storage"):
@@ -253,6 +255,10 @@ async def generate_configs(request: Request):
         if node_type in ("printer", "storage"):
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
+        # Пропустить узлы без Nebula
+        if host_data.get("_deployable") is False:
+            generated["hosts"].append(host_name + " (no nebula IP)")
+            continue
         node_relays = relay_servers if host_data.get("use_relays", False) else []
         try:
             rendered = shared.gen.render_config(
@@ -341,6 +347,9 @@ echo "Deployed to $REMOTE"
             continue
         node_type = node_data.get("_node_type", "host")
         if node_type in ("printer", "phone", "storage"):
+            continue
+        # Пропустить узлы без Nebula (сетевые устройства)
+        if node_data.get("_deployable") is False:
             continue
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)

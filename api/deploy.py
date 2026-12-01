@@ -37,6 +37,10 @@ async def deploy_dry_run():
         if node_type in ("printer", "phone", "storage"):
             results["would_skip"].append({"node": node_name, "reason": "physical device — no nebula agent"})
             continue
+        # Узлы без Nebula (роутеры, свитчи и т.д.)
+        if node_data.get("_deployable") is False:
+            results["would_skip"].append({"node": node_name, "reason": "no nebula IP (net device)"})
+            continue
 
         parts = ssh_target.split(":", 1)
         if len(parts) != 2:

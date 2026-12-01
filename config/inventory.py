@@ -44,6 +44,7 @@ class InventoryManager:
 
         for name, data in all_nodes.items():
             nebula_ip = data.get("nebula_ip", {})
+            has_nebula = bool(nebula_ip.get("ipv4") or nebula_ip.get("ipv6"))
             public_ip = data.get("public_ip")
             port = data.get("port", "4242")
 
@@ -53,10 +54,14 @@ class InventoryManager:
                 "nebula_port": port,
                 "nebula_ipv4": nebula_ip.get("ipv4", ""),
                 "nebula_ipv6": nebula_ip.get("ipv6", ""),
+                "nebula_enabled": has_nebula,
             }
 
+            # ansible_host: ip_public → ip_local → nebula_ip (для узлов с/без Nebula)
             if public_ip:
                 hostvars["ansible_host"] = public_ip
+            elif data.get("ip_local"):
+                hostvars["ansible_host"] = data["ip_local"]
             elif nebula_ip.get("ipv4"):
                 hostvars["ansible_host"] = nebula_ip["ipv4"].split("/")[0]
 

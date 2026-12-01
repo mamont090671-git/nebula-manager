@@ -40,8 +40,7 @@ async def import_map(data: dict):
 
         ip_nebula = node.get("ip_nebula", "")
         ipv6_nebula = node.get("ipv6_nebula", "")
-        if not ip_nebula and not ipv6_nebula:
-            continue
+        has_nebula = bool(ip_nebula or ipv6_nebula)
 
         entry = {
             "groups": node.get("groups", "home"),
@@ -51,10 +50,11 @@ async def import_map(data: dict):
             "_map_x": node.get("x", 0),
             "_map_y": node.get("y", 0),
         }
-        if node.get("ip_nebula"):
-            entry["nebula_ip"]["ipv4"] = node["ip_nebula"]
-        if node.get("ipv6_nebula"):
-            entry["nebula_ip"]["ipv6"] = node["ipv6_nebula"]
+        if has_nebula:
+            if node.get("ip_nebula"):
+                entry["nebula_ip"]["ipv4"] = node["ip_nebula"]
+            if node.get("ipv6_nebula"):
+                entry["nebula_ip"]["ipv6"] = node["ipv6_nebula"]
         if node.get("ip_public"):
             entry["public_ip"] = node["ip_public"]
         if node.get("ip_local"):
@@ -71,10 +71,13 @@ async def import_map(data: dict):
         if node.get("is_lh") or node.get("type") == "lighthouse":
             entry["am_lighthouse"] = True
             entry["am_relay"] = node.get("is_relay", False)
+            # deployable: false для узлов без Nebula
+            entry["_deployable"] = has_nebula
             new_lighthouse[name] = entry
         else:
-            entry["_deployable"] = node.get("type") not in ("printer", "phone", "storage")
             entry["am_relay"] = node.get("is_relay", False)
+            # deployable: false для узлов без Nebula или физических устройств
+            entry["_deployable"] = has_nebula and node.get("type") not in ("printer", "phone", "storage")
             new_hosts[name] = entry
 
         if "use_relays" in node:
@@ -125,6 +128,7 @@ async def export_map():
     links = list(config.get("_links", []) or [])
 
     for name, data in config.get("lighthouse", {}).items():
+        has_nebula = bool(data.get("nebula_ip", {}).get("ipv4") or data.get("nebula_ip", {}).get("ipv6"))
         nodes.append(
             {
                 "id": data.get("_map_id", name),
@@ -145,12 +149,14 @@ async def export_map():
                 "ssh_target": data.get("ssh_target", ""),
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
+                "has_nebula": has_nebula,
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
             }
         )
 
     for name, data in config.get("hosts", {}).items():
+        has_nebula = bool(data.get("nebula_ip", {}).get("ipv4") or data.get("nebula_ip", {}).get("ipv6"))
         nodes.append(
             {
                 "id": data.get("_map_id", name),
@@ -171,6 +177,7 @@ async def export_map():
                 "ssh_target": data.get("ssh_target", ""),
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
+                "has_nebula": has_nebula,
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "deployable": data.get("_deployable", True),
