@@ -5,6 +5,7 @@
 // ═══════════════════════════════════════════
 let nodes = [];
 let links = [];
+let cloud = { x: 0, y: 0, name: 'Internet', visible: false };
 
 // Transliteration Cyrillic → Latin
 // ── API Token ──
@@ -97,6 +98,7 @@ function loadViewport() {
 }
 
 let dragNode = null, dragOffX = 0, dragOffY = 0;
+let dragCloud = false, cloudDragOffX = 0, cloudDragOffY = 0;
 let panStart = null, isPanning = false;
 let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
@@ -154,13 +156,24 @@ function getConnPoint(nodeId, side) {
   return { x: n.x + w / 2, y: n.y + h / 2 };
 }
 
+function getCloudPoint(side) {
+  const cw = 160, ch = 120;
+  switch (side) {
+    case 'top': return { x: cloud.x + cw / 2, y: cloud.y };
+    case 'bottom': return { x: cloud.x + cw / 2, y: cloud.y + ch };
+    case 'left': return { x: cloud.x, y: cloud.y + ch / 2 };
+    case 'right': return { x: cloud.x + cw, y: cloud.y + ch / 2 };
+  }
+  return { x: cloud.x + cw / 2, y: cloud.y + ch / 2 };
+}
+
 function getClosestSides(srcId, tgtId) {
   const sides = ['top', 'bottom', 'left', 'right'];
   let best = { sourceSide: 'right', targetSide: 'left', dist: Infinity };
   for (const s of sides) {
-    const p1 = getConnPoint(srcId, s);
+    const p1 = srcId === '__cloud__' ? getCloudPoint(s) : getConnPoint(srcId, s);
     for (const t of sides) {
-      const p2 = getConnPoint(tgtId, t);
+      const p2 = tgtId === '__cloud__' ? getCloudPoint(t) : getConnPoint(tgtId, t);
       const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
       if (dist < best.dist) best = { sourceSide: s, targetSide: t, dist };
     }
@@ -224,7 +237,18 @@ async function loadMap() {
       label: toASCII(n.label || n.name || 'node'),
     }));
     links = data.links || [];
+    // Загрузка позиции облака из конфига
+    const confRes = await apiFetch('/api/config');
+    if (confRes.ok) {
+      const conf = await confRes.json();
+      cloud.x = conf.cloud_x || 0;
+      cloud.y = conf.cloud_y || 0;
+      cloud.name = conf.cloud_name || 'Internet';
+      cloud.visible = conf.cloud_x !== undefined;
+    }
     loadViewport();
+    // Авто-связи облака
+    ensureCloudLinks();
     renderAll();
     showStatus('Map loaded', true);
 
@@ -286,6 +310,14 @@ async function saveMap() {
       _saveFailures = 0;
       _lastSaveTime = Date.now();
       showStatus('Saved ✓', true);
+      // Сохраняем позицию облака отдельно
+      try {
+        await apiFetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cloud_x: cloud.x, cloud_y: cloud.y, cloud_name: cloud.name }),
+        });
+      } catch {}
     } else {
       const err = await res.json().catch(() => ({}));
       _saveFailures++;
@@ -320,6 +352,7 @@ function restoreFromLocalStorage() {
 // ═══════════════════════════════════════════
 function renderAll() {
   renderNodes();
+  renderCloud();
   renderLinks();
   updateViewport();
   updateMinimap();
@@ -787,6 +820,28 @@ function saveNodeModal() {
   }
 
   // IP небула необязателен — для сетевых устройств (роутеры, свитчи, firewall)
+
+  // Если тип "internet" — создаём облако
+  if (type === 'internet') {
+    // Удаляем старое облако если есть
+    cloud.visible = false;
+    links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
+    // Создаём новое
+    const wSize = wrap.getBoundingClientRect();
+    const cx = (wSize.width / 2 - panX) / zoom - 80;
+    const cy = (wSize.height / 2 - panY) / zoom - 60;
+    cloud.x = snap(cx);
+    cloud.y = snap(cy);
+    cloud.name = label || 'Internet';
+    cloud.visible = true;
+    ensureCloudLinks();
+    closeNodeModal();
+    saveMap();
+    renderAll();
+    showStatus('Internet cloud created', true);
+    return;
+  }
+
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
@@ -1210,5 +1265,99 @@ async function saveNetSettings() {
     }
   } catch (e) {
     showStatus('Error: ' + e.message, false);
+  }
+}
+
+// ═══════════════════════════════════════════
+//  CLOUD RENDERING
+// ═══════════════════════════════════════════
+function ensureCloudLinks() {
+  if (!cloud.visible || nodes.length === 0) return;
+  // Собираем узлы уже связанные с облаком
+  const linkedNodeIds = new Set();
+  links.filter(l => l.source === '__cloud__' || l.target === '__cloud__')
+    .forEach(l => {
+      if (l.source === '__cloud__') linkedNodeIds.add(l.target);
+      if (l.target === '__cloud__') linkedNodeIds.add(l.source);
+    });
+  // Создаём недостающие связи
+  for (const n of nodes) {
+    if (!linkedNodeIds.has(n.id)) {
+      links.push({
+        id: crypto.randomUUID(),
+        source: '__cloud__', target: n.id,
+        sourceSide: 'bottom', targetSide: 'top',
+        type: 'virtual', label: '', details: '',
+        created_at: new Date().toISOString(),
+      });
+    }
+  }
+}
+
+function renderCloud() {
+  if (!cloud.visible) return;
+  ensureCloudLinks();
+  // Удаляем старое облако
+  const old = canvas.querySelector('.cloud-node');
+  if (old) old.remove();
+
+  const el = document.createElement('div');
+  el.className = 'cloud-node' + (selectedNodeId === '__cloud__' ? ' selected' : '');
+  el.dataset.id = '__cloud__';
+  el.style.left = cloud.x + 'px';
+  el.style.top = cloud.y + 'px';
+
+  el.innerHTML = `
+    <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M40 80 Q40 55 65 55 Q70 30 100 30 Q130 30 135 55 Q160 55 160 80 Q160 105 135 105 L40 105 Q15 105 15 80 Q15 55 40 55Z" fill="#161b22" stroke="#30363d" stroke-width="2"/>
+      <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
+    </svg>
+    <div class="cloud-actions">
+      <button class="del" onclick="event.stopPropagation(); deleteCloud()" title="Delete cloud">✕</button>
+    </div>
+    <div class="cloud-label">${esc(cloud.name)}</div>
+  `;
+
+  // Drag support
+  el.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    dragCloud = true;
+    const rect = el.getBoundingClientRect();
+    cloudDragOffX = e.clientX - rect.left;
+    cloudDragOffY = e.clientY - rect.top;
+    el.classList.add('dragging');
+    selectedNodeId = '__cloud__';
+    renderAll();
+  });
+
+  canvas.appendChild(el);
+}
+
+function deleteCloud() {
+  if (!confirm('Delete Internet cloud?')) return;
+  cloud.visible = false;
+  cloud.x = 0; cloud.y = 0;
+  links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
+  saveMap();
+  renderAll();
+  showStatus('Cloud deleted', true);
+}
+
+function onCloudMouseMove(e) {
+  if (!dragCloud) return;
+  const wp = screenToWorld(e.clientX, e.clientY);
+  cloud.x = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - cloudDragOffX)));
+  cloud.y = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - cloudDragOffY)));
+  const el = canvas.querySelector('.cloud-node');
+  if (el) { el.style.left = cloud.x + 'px'; el.style.top = cloud.y + 'px'; }
+  renderLinks(); updateMinimap();
+}
+
+function onCloudMouseUp() {
+  if (dragCloud) {
+    const el = canvas.querySelector('.cloud-node');
+    if (el) el.classList.remove('dragging');
+    saveMap(); dragCloud = false;
   }
 }
