@@ -377,13 +377,18 @@ systemctl enable nebula
             sys.stderr.write(f"Deploy: {node_name} -> restart nebula...\n")
             sys.stderr.flush()
             # Stop first to release TUN device
+            stop_cmd = (
+                "systemctl stop nebula 2>/dev/null; "
+                "sleep 1; systemctl start nebula && "
+                "sleep 2 && systemctl status nebula --no-pager | head -5"
+            )
             stop = subprocess.run(
                 [
                     "ssh",
                     "-o", "StrictHostKeyChecking=no",
                     "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
-                    "systemctl stop nebula 2>/dev/null; sleep 1; systemctl start nebula && sleep 2 && systemctl status nebula --no-pager | head -5",
+                    stop_cmd,
                 ],
                 capture_output=True,
                 text=True,
