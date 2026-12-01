@@ -7,13 +7,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-# Shared arch map (single source of truth)
-import api.shared as shared
+from config.arch_map import NEBULA_ARCH_MAP
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = PROJECT_DIR / "templates"
-
-NEBULA_ARCH_MAP = shared.NEBULA_ARCH_MAP
 
 
 class Deployer:

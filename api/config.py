@@ -88,14 +88,13 @@ async def generate_configs(request: Request):
         import urllib.request
 
         os.makedirs(shared.FOR_ALL_DIR, exist_ok=True)
-        arch = shared.local_nebula_arch()
-        if not arch:
+        from config.arch_map import SUPPORTED_PLATFORMS, uname_to_nebula_arch
+
+        arch = uname_to_nebula_arch(os.uname().machine)
+        if arch is None:
             raise HTTPException(
                 status_code=500,
-                detail=(
-                    f"Неизвестная архитектура: {os.uname().machine}. "
-                    f"Поддерживаемые: {', '.join(sorted(shared.NEBULA_ARCH_MAP.keys()))}"
-                ),
+                detail=(f"Неизвестная архитектура: {os.uname().machine}. Поддерживаемые: {SUPPORTED_PLATFORMS}"),
             )
         url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-linux-{arch}.tar.gz"
         try:
