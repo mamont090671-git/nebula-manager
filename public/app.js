@@ -1297,7 +1297,7 @@ function renderCloud() {
       <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
     </svg>
     <div class="cloud-actions">
-      <button class="del" data-action="delete-cloud" title="Delete cloud">✕</button>
+      <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" title="Delete cloud">✕</button>
     </div>
     <div class="cloud-label">${esc(cloud.name)}</div>
     <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
@@ -1332,15 +1332,6 @@ function renderCloud() {
       showStatus('Drag to target node...', false);
     });
   });
-
-  // Кнопка удаления облака
-  const delBtn = el.querySelector('[data-action="delete-cloud"]');
-  if (delBtn) {
-    delBtn.addEventListener('click', e => {
-      e.stopPropagation();
-      deleteCloud(e);
-    });
-  }
 }
 
 function deleteCloud(e) {
