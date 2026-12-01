@@ -232,18 +232,19 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Show all 25 REST API endpoints</summary>
+<details><summary>Show all 23 REST API endpoints</summary>
 
 | Method | URL | Description |
 |--------|-----|-------------|
-| GET | `/api/config` | Get config-nebula.yaml |
-| POST | `/api/config` | Save config-nebula.yaml |
 | POST | `/api/config/validate` | Validate config |
 | GET | `/api/config/template` | Get config template |
 | POST | `/api/config/generate` | Generate configs |
+| GET | `/api/config/export` | Download config-nebula.yaml |
+| POST | `/api/config/import` | Upload config-nebula.yaml |
 | POST | `/api/certs/generate-ca` | Generate CA |
 | POST | `/api/certs/generate-host-certs` | Generate host certs |
 | GET | `/api/certs/status` | Certificate status |
+| GET | `/api/certs/ca-key-status` | CA key encrypted status |
 | GET | `/api/certs/renew-expiring` | Renew expiring certs |
 | GET | `/api/certs/download-ca` | Download CA |
 | POST | `/api/deploy/dry-run` | Dry-run deploy |
@@ -254,14 +255,12 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/ansible-inventory/download` | Download inventory |
 | POST | `/api/map/import` | Import map → config |
 | GET | `/api/map/export` | Export config → map |
-| GET | `/api/config/export` | Download config-nebula.yaml |
-| POST | `/api/config/import` | Upload config-nebula.yaml |
 | POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
 | GET | `/api/env/get` | Get environment variables |
 | POST | `/api/env/set` | Set environment variables |
 | POST | `/api/shutdown` | Shutdown server |
 
-25 endpoints
+23 endpoints
 
 </details>
 

@@ -238,15 +238,15 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Показать все 25 эндпоинтов REST API</summary>
+<details><summary>Показать все 23 эндпоинта REST API</summary>
 
 | Метод | URL | Описание |
 |-------|-----|----------|
-| GET | `/api/config` | Получить config-nebula.yaml |
-| POST | `/api/config` | Сохранить config-nebula.yaml |
 | POST | `/api/config/validate` | Валидация конфига |
 | GET | `/api/config/template` | Получить шаблон конфига |
 | POST | `/api/config/generate` | Сгенерировать конфиги |
+| GET | `/api/config/export` | Скачать config-nebula.yaml |
+| POST | `/api/config/import` | Загрузить config-nebula.yaml |
 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | GET | `/api/certs/status` | Статус сертификатов |
@@ -261,14 +261,12 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/ansible-inventory/download` | Скачать inventory |
 | POST | `/api/map/import` | Импорт карты → config |
 | GET | `/api/map/export` | Экспорт config → карта |
-| GET | `/api/config/export` | Скачать config-nebula.yaml |
-| POST | `/api/config/import` | Загрузить config-nebula.yaml |
 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
 | GET | `/api/env/get` | Получить переменные окружения |
 | POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
 
-25 эндпоинтов
+23 эндпоинта
 
 </details>
 
