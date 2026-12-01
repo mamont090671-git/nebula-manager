@@ -314,7 +314,7 @@ systemctl enable nebula
             scp_args = (
                 ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
                 + [str(f) for f in all_files]
-                + [f"{ssh_target}:{remote_base}/"]
+                + [f"{remote_host}:{remote_base}/"]
             )
             scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
             if scp_result.returncode != 0:
