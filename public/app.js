@@ -1292,12 +1292,12 @@ function renderCloud() {
   el.style.top = cloud.y + 'px';
 
   el.innerHTML = `
-    <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="pointer-events: none;">
       <path d="M40 80 Q40 55 65 55 Q70 30 100 30 Q130 30 135 55 Q160 55 160 80 Q160 105 135 105 L40 105 Q15 105 15 80 Q15 55 40 55Z" fill="#161b22" stroke="#30363d" stroke-width="2"/>
       <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
     </svg>
     <div class="cloud-actions">
-      <button class="del" onclick="event.stopPropagation(); deleteCloud()" title="Delete cloud">✕</button>
+      <button class="del" onclick="event.stopPropagation(); deleteCloud(event)" title="Delete cloud">✕</button>
     </div>
     <div class="cloud-label">${esc(cloud.name)}</div>
     <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
@@ -1334,7 +1334,8 @@ function renderCloud() {
   });
 }
 
-function deleteCloud() {
+function deleteCloud(e) {
+  if (e) { e.stopPropagation(); }
   if (!confirm('Delete Internet cloud and all its connections?')) return;
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
