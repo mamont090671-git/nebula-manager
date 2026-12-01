@@ -371,8 +371,10 @@ echo "Deployed to $REMOTE"
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-    # ── Copy ca.crt to ALL nodes ──
-    for node_name, _node_data in {**lighthouses, **hosts}.items():
+    # ── Copy ca.crt to ALL deployable nodes ──
+    for node_name, node_data in {**lighthouses, **hosts}.items():
+        if not node_data.get("_deployable", False):
+            continue
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
