@@ -358,10 +358,12 @@ systemctl enable nebula
                 err_msg += test_result.stderr.strip()[:300]
                 sys.stderr.write(f"Deploy: ERROR {node_name}: {err_msg}\n")
                 sys.stderr.flush()
-                results["failed"].append({
-                    "node": node_name,
-                    "error": err_msg,
-                })
+                results["failed"].append(
+                    {
+                        "node": node_name,
+                        "error": err_msg,
+                    }
+                )
                 continue
 
             # Restart
