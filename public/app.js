@@ -835,8 +835,12 @@ function deleteNodeFromPopup() {
 }
 
 async function removeNebulaFromNode() {
-  nodePopup.classList.remove('open');
-  if (!nodePopupNode) return;
+  console.log('removeNebulaFromNode: nodePopupNode=', nodePopupNode);
+  console.log('removeNebulaFromNode: nodePopup=', nodePopup);
+  if (!nodePopupNode) {
+    showStatus('No node selected', false);
+    return;
+  }
   if (!confirm(`Удалить Nebula с узла "${nodePopupNode.label}"?`)) return;
   showStatus('Removing Nebula...', false);
   try {
@@ -845,10 +849,12 @@ async function removeNebulaFromNode() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ node: nodePopupNode.label }),
     });
+    console.log('removeNebulaFromNode: response=', res.status, res.statusText);
     if (res.ok) {
       showStatus('Nebula removed ✓', true);
+      loadMap();
     } else {
-      const err = await res.json();
+      const err = await res.json().catch(() => ({}));
       showStatus('Error: ' + (err.detail || 'unknown'), false);
     }
   } catch (e) {
