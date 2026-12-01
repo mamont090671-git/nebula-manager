@@ -53,6 +53,9 @@ document.addEventListener('keydown', (e) => {
     closeLinkPopup();
   }
 });
+function closeLinkPopup() {
+  if (linkPopup) linkPopup.classList.remove('open');
+}
 function clearToken() {
   sessionStorage.removeItem(API_TOKEN_STORAGE);
   localStorage.removeItem(API_TOKEN_STORAGE);
