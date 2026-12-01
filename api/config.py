@@ -374,6 +374,7 @@ echo "Deployed to $REMOTE"
     # ── Copy ca.crt to ALL nodes ──
     for node_name, _node_data in {**lighthouses, **hosts}.items():
         node_dir = shared.OUTPUT_DIR / node_name
+        node_dir.mkdir(parents=True, exist_ok=True)
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             shutil.copy2(ca_crt, node_dir / "ca.crt")
 
