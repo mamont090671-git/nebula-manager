@@ -68,6 +68,14 @@ flowchart LR
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
 - **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
 - **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
+- **Config backup:** auto-backup before writes, auto-restore on startup
+
+### UI
+- CA certificate expiry display in toolbar (date, days remaining, color coding)
+- Separate Lighthouse and Relay checkboxes per node
+- Relay servers auto-computed from nodes with relay flag
+- Node popup (right-click): Edit, Deploy Nebula, Delete node, Remove Nebula
+- Deploy/remove logging to server console (print+flush)
 
 ## Installation
 
@@ -187,12 +195,28 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
 ### 5. Deploy
+
+#### Deploy to all nodes
 ```bash
 # Dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 # Push
 curl -X POST http://127.0.0.1:3000/api/deploy/push
+```
+
+#### Deploy to a single node
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
+```
+
+#### Remove Nebula from a node
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/remove \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
 ```
 
 ### 6. Ansible inventory
@@ -218,7 +242,9 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/certs/renew-expiring` | Renew expiring certs |
 | GET | `/api/certs/download-ca` | Download CA |
 | POST | `/api/deploy/dry-run` | Dry-run deploy |
-| POST | `/api/deploy/push` | Deploy |
+| POST | `/api/deploy/push` | Deploy to all nodes |
+| POST | `/api/deploy/deploy-single` | Deploy to a single node |
+| POST | `/api/deploy/remove` | Remove Nebula from a node |
 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
 | GET | `/api/ansible-inventory/download` | Download inventory |
 | POST | `/api/map/import` | Import map → config |
@@ -229,6 +255,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/env/get` | Get environment variables |
 | POST | `/api/env/set` | Set environment variables |
 | POST | `/api/shutdown` | Shutdown server |
+
+28 endpoints
 
 </details>
 
