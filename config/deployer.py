@@ -354,9 +354,14 @@ systemctl enable nebula
                     text=True,
                     timeout=10,
                 )
-                sys.stderr.write(f"Deploy: ERROR {node_name}: config test failed (rc={test_result.returncode}): {test_result.stderr.strip()[:300]}\n")
+                err_msg = f"config test failed (rc={test_result.returncode}): "
+                err_msg += test_result.stderr.strip()[:300]
+                sys.stderr.write(f"Deploy: ERROR {node_name}: {err_msg}\n")
                 sys.stderr.flush()
-                results["failed"].append({"node": node_name, "error": f"config test failed (rc={test_result.returncode}): {test_result.stderr.strip()[:300]}"})
+                results["failed"].append({
+                    "node": node_name,
+                    "error": err_msg,
+                })
                 continue
 
             # Restart
