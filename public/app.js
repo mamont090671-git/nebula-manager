@@ -969,6 +969,33 @@ async function deployNebula() {
   }
 }
 
+async function deployNebulaFromNode() {
+  if (!nodePopupNode) {
+    showStatus('No node selected', false);
+    return;
+  }
+  if (!confirm(`Deploy Nebula to node "${nodePopupNode.label}"?`)) return;
+  showStatus(`Deploying to ${nodePopupNode.label}...`, false);
+  try {
+    const res = await apiFetch('/api/deploy/deploy-single', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ node: nodePopupNode.label }),
+    });
+    console.log('deployNebulaFromNode: response=', res.status, res.statusText);
+    if (res.ok) {
+      const data = await res.json();
+      showStatus(`Deploy OK: ${nodePopupNode.label} ✓`, true);
+      loadMap();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + (err.detail || 'unknown'), false);
+    }
+  } catch (e) {
+    showStatus('Error: ' + e.message, false);
+  }
+}
+
 // ═══════════════════════════════════════════
 //  EXPORT / IMPORT
 // ═══════════════════════════════════════════
