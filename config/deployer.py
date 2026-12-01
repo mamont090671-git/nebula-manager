@@ -376,26 +376,25 @@ systemctl enable nebula
             # Restart
             sys.stderr.write(f"Deploy: {node_name} -> restart nebula...\n")
             sys.stderr.flush()
-            restart = subprocess.run(
+            # Stop first to release TUN device
+            stop = subprocess.run(
                 [
                     "ssh",
-                    "-o",
-                    "StrictHostKeyChecking=no",
-                    "-o",
-                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    "-o", "StrictHostKeyChecking=no",
+                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
-                    "systemctl restart nebula && systemctl status nebula --no-pager | head -5",
+                    "systemctl stop nebula 2>/dev/null; sleep 1; systemctl start nebula && sleep 2 && systemctl status nebula --no-pager | head -5",
                 ],
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
-            if restart.returncode == 0:
+            if stop.returncode == 0:
                 sys.stderr.write(f"Deploy: OK {node_name}\n")
                 sys.stderr.flush()
-                results["deployed"].append({"node": node_name, "output": restart.stdout[:500]})
+                results["deployed"].append({"node": node_name, "output": stop.stdout[:500]})
             else:
-                err = f"restart: {restart.stderr[:300]}"
+                err = f"restart: {stop.stderr[:300]}"
                 sys.stderr.write(f"Deploy: ERROR {node_name}: {err}\n")
                 sys.stderr.flush()
                 results["failed"].append({"node": node_name, "error": err})

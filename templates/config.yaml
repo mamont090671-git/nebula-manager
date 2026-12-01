@@ -46,10 +46,6 @@ relay:
 preferred_ranges:
   - "{{NETWORK_SUBNET}}"
 
-# Cipher (all nodes MUST use compatible cipher)
-cipher:
-  type: chacha20
-  authenticator: poly1305
 
 # Virtual interface
 tun:
