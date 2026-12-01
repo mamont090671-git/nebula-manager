@@ -151,7 +151,7 @@ class Deployer:
             if current == version:
                 return True, f"Nebula {current} уже установлена"
 
-        archive = f"nebula-{version}-linux-{arch}.tar.gz"
+        archive = f"nebula-linux-{arch}.tar.gz"
         url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
 
         proc = subprocess.Popen(
