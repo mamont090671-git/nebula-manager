@@ -4,9 +4,9 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-logger = logging.getLogger(__name__)
-
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 
