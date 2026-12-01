@@ -144,7 +144,9 @@ async def deploy_single(request: Request):
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
     remote_host, remote_base = parts
+    print(f"Deploy single: node={node_name} host={remote_host} base={remote_base}", flush=True)
     ok, msg = shared.dep.deploy_single_node(remote_host, remote_base, node_name)
+    print(f"Deploy single: node={node_name} result={ok} msg={msg[:100]}", flush=True)
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
     return {"ok": True, "message": msg}

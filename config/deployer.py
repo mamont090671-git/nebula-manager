@@ -545,5 +545,9 @@ systemctl enable nebula
             timeout=30,
         )
         if stop.returncode == 0:
-            return True, f"Deploy OK: {stop.stdout[:500]}"
-        return False, f"restart failed: {stop.stderr[:300]}"
+            msg = f"Deploy OK: {stop.stdout[:500]}"
+            print(f"Deploy: OK {node_name}", flush=True)
+            return True, msg
+        err = f"restart failed: {stop.stderr[:300]}"
+        print(f"Deploy: ERROR {node_name}: {err}", flush=True)
+        return False, err
