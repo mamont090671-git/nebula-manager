@@ -232,7 +232,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Show all 24 REST API endpoints</summary>
+<details><summary>Show all 25 REST API endpoints</summary>
 
 | Method | URL | Description |
 |--------|-----|-------------|
@@ -261,7 +261,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/env/set` | Set environment variables |
 | POST | `/api/shutdown` | Shutdown server |
 
-28 endpoints
+25 endpoints
 
 </details>
 

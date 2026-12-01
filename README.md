@@ -238,7 +238,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Показать все 24 эндпоинта REST API</summary>
+<details><summary>Показать все 25 эндпоинтов REST API</summary>
 
 | Метод | URL | Описание |
 |-------|-----|----------|
@@ -268,7 +268,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
 
-28 эндпоинтов
+25 эндпоинтов
 
 </details>
 
