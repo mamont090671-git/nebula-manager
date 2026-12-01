@@ -73,6 +73,8 @@ flowchart LR
 - Отображение срока действия CA-сертификата в тулбаре (дата, дней осталось, цветовая индикация)
 - Отдельные чекбоксы Lighthouse и Relay для каждого узла
 - Relay-серверы автоматически вычисляются из узлов с флагом relay
+- Popup узла (правый клик): Edit, Deploy Nebula, Delete node, Remove Nebula
+- Логирование деплоя/удаления в консоль сервера (print+flush)
 
 ## Установка
 
@@ -199,12 +201,28 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 Результат: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
 ### 5. Деплой
+
+#### Деплой на все узлы
 ```bash
 # Dry-run
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 # Push
 curl -X POST http://127.0.0.1:3000/api/deploy/push
+```
+
+#### Деплой на один узел
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
+```
+
+#### Удаление Nebula с узла
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/remove \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
 ```
 
 ### 6. Инвентарь Ansible
@@ -231,7 +249,9 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/certs/renew-expiring` | Реновация истекающих |
 | GET | `/api/certs/download-ca` | Скачать CA |
 | POST | `/api/deploy/dry-run` | Dry-run деплой |
-| POST | `/api/deploy/push` | Деплой |
+| POST | `/api/deploy/push` | Деплой на все узлы |
+| POST | `/api/deploy/deploy-single` | Деплой на один узел |
+| POST | `/api/deploy/remove` | Удаление Nebula с узла |
 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
 | GET | `/api/ansible-inventory/download` | Скачать inventory |
 | POST | `/api/map/import` | Импорт карты → config |
@@ -242,6 +262,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/env/get` | Получить переменные окружения |
 | POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
+
+28 эндпоинтов
 
 </details>
 
