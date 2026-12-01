@@ -1123,8 +1123,9 @@ async function exportNebulaConfig() {
     if (genData.errors && genData.errors.length > 0) {
       showStatus('Errors: ' + genData.errors.join('; '), false);
     } else {
-      const total = (genData.lighthouses||[]).length + (genData.hosts||[]).length;
-      showStatus(`Done: ${total} generated ✓`, true);
+      const lh = (genData.lighthouses || []).length;
+      const hosts = (genData.hosts || []).filter(h => !h.includes(' (physical') && !h.includes(' (no nebula')).length;
+      showStatus(`Done: ${lh + hosts} generated ✓`, true);
     }
   } catch (e) {
     showStatus('Error: ' + e.message, false);
