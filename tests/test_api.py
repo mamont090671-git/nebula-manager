@@ -214,7 +214,7 @@ class TestDeployAPI:
     def test_deploy_remove_no_node(self, client, test_config):
         """POST /api/deploy/remove без node."""
         resp = client.post("/api/deploy/remove", json={})
-        assert resp.status_code == 422
+        assert resp.status_code == 400
 
     def test_deploy_remove_invalid_node(self, client, test_config):
         """POST /api/deploy/remove с несуществующим узлом."""

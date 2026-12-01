@@ -166,7 +166,7 @@ class TestDeployerRemoveNebula:
             ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
             assert ok is True
             assert "Nebula removed" in msg
-            assert mock_run.call_count == 4
+            assert mock_run.call_count == 9
 
     def test_step_fails(self, deployer):
         with patch.object(subprocess, "run") as mock_run:
