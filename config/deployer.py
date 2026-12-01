@@ -165,7 +165,7 @@ class Deployer:
 mkdir -p {remote_path}
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
-curl -fSL --retry 3 {url} -o "$TMPDIR/{archive}"
+curl -fsSL --retry 3 --retry-delay 2 {url} -o "$TMPDIR/{archive}"
 tar xzf "$TMPDIR/{archive}" -C "$TMPDIR"
 for bin in nebula nebula-cert; do
     src=$(find "$TMPDIR" -name "$bin" -type f ! -name "*_test" 2>/dev/null | head -1)
@@ -179,7 +179,7 @@ done
 """
         stdout, stderr = proc.communicate(script, timeout=120)
         if proc.returncode != 0:
-            return False, f"Установка бинарников FAILED: {stderr[:300]}"
+            return False, f"Установка бинарников FAILED (rc={proc.returncode}): {stderr.strip()[:300]}"
         return True, f"Установлено {version}"
 
     def deploy_service(self, host: str, remote_path: str) -> tuple[bool, str]:
