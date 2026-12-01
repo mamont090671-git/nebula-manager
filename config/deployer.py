@@ -29,9 +29,12 @@ class Deployer:
         """Определяет архитекцию удалённой машины через SSH."""
         args = [
             "ssh",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
-            "-o", "ConnectTimeout=10",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/tmp/nebula_known_hosts",
+            "-o",
+            "ConnectTimeout=10",
             host,
             "uname -m",
         ]
@@ -125,8 +128,10 @@ class Deployer:
         # Проверяем есть ли бинарники
         check_args = [
             "ssh",
-            "-o", "StrictHostKeyChecking=no",
-            "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/tmp/nebula_known_hosts",
             host,
             f"test -f {remote_path}/nebula && test -f {remote_path}/nebula-cert",
         ]
@@ -134,8 +139,10 @@ class Deployer:
         if r.returncode == 0:
             ver_args = [
                 "ssh",
-                "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 host,
                 f"{remote_path}/nebula-cert version 2>&1 || {remote_path}/nebula version 2>&1 || echo unknown",
             ]
@@ -289,8 +296,10 @@ systemctl enable nebula
             subprocess.run(
                 [
                     "ssh",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
                     f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
                 ],
@@ -320,8 +329,10 @@ systemctl enable nebula
             sys.stderr.flush()
             test_args = [
                 "ssh",
-                "-o", "StrictHostKeyChecking=no",
-                "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 remote_host,
                 f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
             ]
@@ -331,8 +342,10 @@ systemctl enable nebula
                 subprocess.run(
                     [
                         "ssh",
-                        "-o", "StrictHostKeyChecking=no",
-                        "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                        "-o",
+                        "StrictHostKeyChecking=no",
+                        "-o",
+                        "UserKnownHostsFile=/tmp/nebula_known_hosts",
                         remote_host,
                         f"test -f {remote_base}/config.yaml.bak && "
                         f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
@@ -352,8 +365,10 @@ systemctl enable nebula
             restart = subprocess.run(
                 [
                     "ssh",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
                     "systemctl restart nebula && systemctl status nebula --no-pager | head -5",
                 ],
