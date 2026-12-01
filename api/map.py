@@ -96,6 +96,17 @@ async def import_map(data: dict):
                 relay_ips.append(ip.split("/")[0])
     config["relay_servers"] = relay_ips
 
+    # Сохраняем позицию облака
+    cloud_data = data.get("cloud")
+    if cloud_data and cloud_data.get("visible"):
+        config["internet"] = {
+            "x": cloud_data.get("x", 0),
+            "y": cloud_data.get("y", 0),
+            "name": cloud_data.get("name", "Internet"),
+        }
+    elif "internet" in config:
+        del config["internet"]
+
     if not config.get("net-name"):
         config["net-name"] = "nebula-net"
 
@@ -126,6 +137,17 @@ async def export_map():
 
     nodes = []
     links = list(config.get("_links", []) or [])
+
+    # Читаем позицию облака из конфига
+    internet = config.get("internet")
+    cloud = {}
+    if internet:
+        cloud = {
+            "visible": True,
+            "x": internet.get("x", 0),
+            "y": internet.get("y", 0),
+            "name": internet.get("name", "Internet"),
+        }
 
     for name, data in config.get("lighthouse", {}).items():
         has_nebula = bool(data.get("nebula_ip", {}).get("ipv4") or data.get("nebula_ip", {}).get("ipv6"))
@@ -187,4 +209,4 @@ async def export_map():
     if not links:
         links = []
 
-    return {"nodes": nodes, "links": links}
+    return {"nodes": nodes, "links": links, "cloud": cloud}

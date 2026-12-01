@@ -238,19 +238,7 @@ async function loadMap() {
       label: toASCII(n.label || n.name || 'node'),
     }));
     links = data.links || [];
-    // Загрузка позиции облака из UI state
-    try {
-      const uiRes = await apiFetch('/api/ui-state');
-      if (uiRes.ok) {
-        const ui = await uiRes.json();
-        if (ui.cloud_x !== undefined && ui.cloud_x !== null) {
-          cloud.x = ui.cloud_x;
-          cloud.y = ui.cloud_y;
-          cloud.name = ui.cloud_name || 'Internet';
-          cloud.visible = true;
-        }
-      }
-    } catch {}
+    cloud = data.cloud || { x: 0, y: 0, name: 'Internet', visible: false };
     loadViewport();
     renderAll();
     showStatus('Map loaded', true);
@@ -307,20 +295,12 @@ async function saveMap() {
     const res = await apiFetch('/api/map/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodes, links }),
+      body: JSON.stringify({ nodes, links, cloud }),
     });
     if (res.ok) {
       _saveFailures = 0;
       _lastSaveTime = Date.now();
       showStatus('Saved ✓', true);
-      // Сохраняем позицию облака в ui-state (не в config-nebula.yaml!)
-      try {
-        await apiFetch('/api/ui-state', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cloud_x: cloud.x, cloud_y: cloud.y, cloud_name: cloud.name }),
-        });
-      } catch {}
     } else {
       const err = await res.json().catch(() => ({}));
       _saveFailures++;
@@ -1341,14 +1321,6 @@ function deleteCloud(e) {
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
   links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
-  // Очищаем позицию облака из UI state
-  try {
-    apiFetch('/api/ui-state', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ cloud_x: null, cloud_y: null, cloud_name: null }),
-    }).catch(() => {});
-  } catch {}
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);
