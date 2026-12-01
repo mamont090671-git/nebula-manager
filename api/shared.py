@@ -116,6 +116,31 @@ def _set_env_var(key: str, value: str):
     os.environ[key] = value
 
 
+NEBULA_ARCH_MAP = {
+    "x86_64": "amd64",
+    "i386": "386",
+    "i686": "386",
+    "aarch64": "arm64",
+    "arm64": "arm64",
+    "armv7l": "arm-7",
+    "armhf": "arm-7",
+    "armv6l": "arm-6",
+    "armv5l": "arm-5",
+    "riscv64": "riscv64",
+    "loongarch64": "loong64",
+    "mips": "mips",
+    "mipsb": "mips",
+    "mipsel": "mipsle",
+    "mipsle": "mipsle",
+    "mips64": "mips64",
+    "mips64b": "mips64",
+    "mips64el": "mips64le",
+    "mips64le": "mips64le",
+    "ppc64le": "ppc64le",
+    "ppc64": "ppc64",
+}
+
+
 def find_nebula_cert():
     """Find nebula-cert binary on the system."""
     candidates = [
@@ -130,3 +155,8 @@ def find_nebula_cert():
     if result.returncode == 0:
         return result.stdout.strip()
     return None
+
+
+def local_nebula_arch() -> str | None:
+    """Return the Nebula platform string for the current machine, or None."""
+    return NEBULA_ARCH_MAP.get(os.uname().machine)

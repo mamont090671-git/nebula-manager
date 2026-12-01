@@ -88,8 +88,16 @@ async def generate_configs(request: Request):
         import urllib.request
 
         os.makedirs(shared.FOR_ALL_DIR, exist_ok=True)
-        plat = "linux-amd64" if os.uname().machine in ("x86_64", "amd64") else "linux-arm64"
-        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-{plat}.tar.gz"
+        arch = shared.local_nebula_arch()
+        if not arch:
+            raise HTTPException(
+                status_code=500,
+                detail=(
+                    f"Неизвестная архитектура: {os.uname().machine}. "
+                    f"Поддерживаемые: {', '.join(sorted(shared.NEBULA_ARCH_MAP.keys()))}"
+                ),
+            )
+        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-linux-{arch}.tar.gz"
         try:
             req = urllib.request.Request(url)
             ssl_ctx = ssl.create_default_context()
