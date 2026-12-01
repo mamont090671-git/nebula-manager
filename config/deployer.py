@@ -4,6 +4,7 @@ Based on deploy logic from generate_configs.py in nebula-config.
 """
 
 import subprocess
+import sys
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -209,24 +210,36 @@ systemctl enable nebula
         results = {"deployed": [], "failed": [], "skipped": []}
 
         for node_name, node_data in all_nodes.items():
+            sys.stderr.write(f"Deploy: processing node={node_name}\n")
+            sys.stderr.flush()
             ssh_target = node_data.get("ssh_target", "")
             if not ssh_target:
+                sys.stderr.write(f"Deploy: skip {node_name} (no ssh_target)\n")
+                sys.stderr.flush()
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
             parts = ssh_target.split(":", 1)
             if len(parts) != 2:
-                results["failed"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
+                err = f"invalid ssh_target: {ssh_target}"
+                sys.stderr.write(f"Deploy: ERROR {node_name}: {err}\n")
+                sys.stderr.flush()
+                results["failed"].append({"node": node_name, "error": err})
                 continue
 
             remote_host, remote_base = parts
             node_dir = PROJECT_DIR / "output" / node_name
 
             if not node_dir.exists():
-                results["failed"].append({"node": node_name, "error": "output dir not found"})
+                err = f"output dir not found: {node_dir}"
+                sys.stderr.write(f"Deploy: ERROR {node_name}: {err}\n")
+                sys.stderr.flush()
+                results["failed"].append({"node": node_name, "error": err})
                 continue
 
             all_files = [f for f in node_dir.iterdir() if f.is_file()]
+            sys.stderr.write(f"Deploy: {node_name} files={[f.name for f in all_files]} ssh_target={ssh_target}\n")
+            sys.stderr.flush()
 
             # Dry run
             if dry_run:
@@ -242,18 +255,28 @@ systemctl enable nebula
                 continue
 
             # Deploy binaries
+            sys.stderr.write(f"Deploy: {node_name} -> binaries...\n")
+            sys.stderr.flush()
             binaries_result = self.deploy_binaries(ssh_target, remote_base)
             if not binaries_result[0]:
+                sys.stderr.write(f"Deploy: ERROR {node_name} binaries: {binaries_result[1]}\n")
+                sys.stderr.flush()
                 results["failed"].append({"node": node_name, "error": f"binaries: {binaries_result[1]}"})
                 continue
 
             # Deploy service
+            sys.stderr.write(f"Deploy: {node_name} -> service...\n")
+            sys.stderr.flush()
             service_result = self.deploy_service(ssh_target, remote_base)
             if not service_result[0]:
+                sys.stderr.write(f"Deploy: ERROR {node_name} service: {service_result[1]}\n")
+                sys.stderr.flush()
                 results["failed"].append({"node": node_name, "error": f"service: {service_result[1]}"})
                 continue
 
             # Backup config
+            sys.stderr.write(f"Deploy: {node_name} -> backup config...\n")
+            sys.stderr.flush()
             subprocess.run(
                 [
                     "ssh",
@@ -269,6 +292,8 @@ systemctl enable nebula
             )
 
             # SCP files
+            sys.stderr.write(f"Deploy: {node_name} -> scp...\n")
+            sys.stderr.flush()
             scp_args = (
                 ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
                 + [str(f) for f in all_files]
@@ -276,10 +301,15 @@ systemctl enable nebula
             )
             scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
             if scp_result.returncode != 0:
-                results["failed"].append({"node": node_name, "error": f"scp: {scp_result.stderr[:200]}"})
+                err = f"scp: {scp_result.stderr[:300]}"
+                sys.stderr.write(f"Deploy: ERROR {node_name}: {err}\n")
+                sys.stderr.flush()
+                results["failed"].append({"node": node_name, "error": err})
                 continue
 
             # Test config
+            sys.stderr.write(f"Deploy: {node_name} -> test config...\n")
+            sys.stderr.flush()
             test_args = [
                 "ssh",
                 "-o",
@@ -305,10 +335,14 @@ systemctl enable nebula
                     text=True,
                     timeout=10,
                 )
+                sys.stderr.write(f"Deploy: ERROR {node_name}: config test failed\n")
+                sys.stderr.flush()
                 results["failed"].append({"node": node_name, "error": "config test failed, rolled back"})
                 continue
 
             # Restart
+            sys.stderr.write(f"Deploy: {node_name} -> restart nebula...\n")
+            sys.stderr.flush()
             restart = subprocess.run(
                 [
                     "ssh",
@@ -323,8 +357,13 @@ systemctl enable nebula
                 timeout=30,
             )
             if restart.returncode == 0:
-                results["deployed"].append({"node": node_name, "output": restart.stdout.decode()[:500]})
+                sys.stderr.write(f"Deploy: OK {node_name}\n")
+                sys.stderr.flush()
+                results["deployed"].append({"node": node_name, "output": restart.stdout[:500]})
             else:
-                results["failed"].append({"node": node_name, "error": f"restart: {restart.stderr[:200]}"})
+                err = f"restart: {restart.stderr[:300]}"
+                sys.stderr.write(f"Deploy: ERROR {node_name}: {err}\n")
+                sys.stderr.flush()
+                results["failed"].append({"node": node_name, "error": err})
 
         return results

@@ -284,12 +284,27 @@ class TestDeployPush:
                 # which nebula-cert
                 r.returncode = 0
                 r.stdout = "/usr/local/bin/nebula-cert"
+            if len(cmd) >= 3 and "uname -m" in cmd[-1]:
+                r.stdout = "x86_64"
+            if cmd[0] == "gh" and "release" in cmd:
+                r.stdout = "v2.3.6"
+            if cmd[0] == "curl":
+                r.stdout = '{"tag_name": "v2.3.6"}'
             return r
 
         service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "nebula.service"
 
+        def mock_popen(*args, **kwargs):
+            r = MagicMock()
+            r.returncode = 0
+            r.stdout = b"x86_64"
+            r.stderr = b""
+            r.communicate.return_value = (b"x86_64", b"")
+            return r
+
         with (
-            patch("api.deploy.subprocess.run", side_effect=side_effect),
+            patch("subprocess.run", side_effect=side_effect),
+            patch("subprocess.Popen", mock_popen),
             patch("api.shared.OUTPUT_DIR", output_dir),
             patch("api.shared.TEMPLATE_PATH", service_template),
         ):
