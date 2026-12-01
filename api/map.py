@@ -1,0 +1,183 @@
+"""Map import/export endpoints (network-map ↔ config-nebula.yaml)."""
+
+import yaml
+from fastapi import APIRouter, HTTPException
+
+from . import shared
+
+router = APIRouter(prefix="/api/map", tags=["map"])
+
+
+@router.post("/import")
+async def import_map(data: dict):
+    """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    if not shared.CONFIG_PATH.exists():
+        shared._backup_config()
+        with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+            yaml.dump({"net-name": "nebula-net"}, f)
+        shared._protect_config()
+
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    nodes = data.get("nodes", [])
+    links = data.get("links", [])
+
+    config = shared.val.load_config() or {}
+    new_lighthouse = {}
+    new_hosts = {}
+
+    def _has_cyrillic(text):
+        return any("\u0400" <= c <= "\u04ff" for c in text)
+
+    for node in nodes:
+        name = node.get("label", node.get("name", ""))
+        if not name:
+            continue
+        if _has_cyrillic(name):
+            msg = f"Имя узла содержит кириллицу: '{name}'"
+            raise HTTPException(status_code=400, detail=f"{msg}. Только a-z, A-Z, 0-9, -, _")
+
+        ip_nebula = node.get("ip_nebula", "")
+        ipv6_nebula = node.get("ipv6_nebula", "")
+        if not ip_nebula and not ipv6_nebula:
+            continue
+
+        entry = {
+            "groups": node.get("groups", "home"),
+            "nebula_ip": {},
+            "port": node.get("port_nebula", "4242"),
+            "_map_id": node.get("id", ""),
+            "_map_x": node.get("x", 0),
+            "_map_y": node.get("y", 0),
+        }
+        if node.get("ip_nebula"):
+            entry["nebula_ip"]["ipv4"] = node["ip_nebula"]
+        if node.get("ipv6_nebula"):
+            entry["nebula_ip"]["ipv6"] = node["ipv6_nebula"]
+        if node.get("ip_public"):
+            entry["public_ip"] = node["ip_public"]
+        if node.get("ip_local"):
+            entry["ip_local"] = node["ip_local"]
+        if node.get("desc"):
+            entry["desc"] = node["desc"]
+        if node.get("ssh_target"):
+            entry["ssh_target"] = node["ssh_target"]
+        if node.get("name"):
+            entry["name"] = node["name"]
+        if node.get("type") and node.get("type") != "host":
+            entry["_node_type"] = node["type"]
+
+        if node.get("is_lh") or node.get("type") == "lighthouse":
+            entry["am_lighthouse"] = True
+            entry["am_relay"] = node.get("is_relay", False)
+            new_lighthouse[name] = entry
+        else:
+            entry["_deployable"] = node.get("type") not in ("printer", "phone", "storage")
+            entry["am_relay"] = node.get("is_relay", False)
+            new_hosts[name] = entry
+
+        if "use_relays" in node:
+            target = new_lighthouse.get(name) or new_hosts.get(name)
+            if target:
+                target["use_relays"] = node["use_relays"]
+
+    config["lighthouse"] = new_lighthouse
+    config["hosts"] = new_hosts
+
+    relay_ips = []
+    for node_data in {**new_lighthouse, **new_hosts}.values():
+        if node_data.get("am_relay"):
+            ip = node_data.get("nebula_ip", {}).get("ipv4", "")
+            if ip:
+                relay_ips.append(ip.split("/")[0])
+    config["relay_servers"] = relay_ips
+
+    if not config.get("net-name"):
+        config["net-name"] = "nebula-net"
+
+    if links is not None:
+        config["_links"] = links
+
+    is_valid, error = shared.val.validate(config)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
+
+    config.pop("ca_passphrase", None)
+    shared._backup_config()
+    with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+        yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
+
+    return {"ok": True, "lighthouses": len(new_lighthouse), "hosts": len(new_hosts)}
+
+
+@router.get("/export")
+async def export_map():
+    """Export config-nebula.yaml as map data (nodes/links)."""
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = shared.val.load_config()
+    if config is None:
+        config = {}
+
+    nodes = []
+    links = list(config.get("_links", []) or [])
+
+    for name, data in config.get("lighthouse", {}).items():
+        nodes.append(
+            {
+                "id": data.get("_map_id", name),
+                "label": data.get("name", name),
+                "type": data.get("_node_type", "lighthouse"),
+                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+                "port_nebula": data.get("port", "4242"),
+                "ip_public": data.get("public_ip", ""),
+                "groups": (
+                    data.get("groups", "")
+                    if isinstance(data.get("groups"), list)
+                    else (data.get("groups", "").split(",") if data.get("groups") else [])
+                ),
+                "is_lh": True,
+                "is_relay": data.get("am_relay", False),
+                "use_relays": data.get("use_relays", False),
+                "ssh_target": data.get("ssh_target", ""),
+                "ip_local": data.get("ip_local", ""),
+                "desc": data.get("desc", ""),
+                "x": data.get("_map_x", 0),
+                "y": data.get("_map_y", 0),
+            }
+        )
+
+    for name, data in config.get("hosts", {}).items():
+        nodes.append(
+            {
+                "id": data.get("_map_id", name),
+                "label": data.get("name", name),
+                "type": data.get("_node_type", "host"),
+                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
+                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
+                "port_nebula": data.get("port", "4242"),
+                "ip_public": data.get("public_ip", ""),
+                "groups": (
+                    data.get("groups", "")
+                    if isinstance(data.get("groups"), list)
+                    else (data.get("groups", "").split(",") if data.get("groups") else [])
+                ),
+                "is_lh": False,
+                "is_relay": data.get("am_relay", False),
+                "use_relays": data.get("use_relays", False),
+                "ssh_target": data.get("ssh_target", ""),
+                "ip_local": data.get("ip_local", ""),
+                "desc": data.get("desc", ""),
+                "x": data.get("_map_x", 0),
+                "y": data.get("_map_y", 0),
+                "deployable": data.get("_deployable", True),
+            }
+        )
+
+    if not links:
+        links = []
+
+    return {"nodes": nodes, "links": links}

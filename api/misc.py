@@ -1,0 +1,77 @@
+"""Miscellaneous endpoints: backup, ansible inventory, shutdown."""
+
+import io
+import json
+import os
+import signal
+import tarfile
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse, Response
+
+from . import shared
+
+router = APIRouter(prefix="/api", tags=["misc"])
+
+
+@router.post("/backup/create")
+async def create_backup():
+    """Create backup of output/ + config-nebula.yaml as tar.gz."""
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        if shared.CONFIG_PATH.exists():
+            tar.add(shared.CONFIG_PATH, arcname="config/config-nebula.yaml")
+        if shared.OUTPUT_DIR.exists():
+            for item in shared.OUTPUT_DIR.rglob("*"):
+                if item.is_file():
+                    arcname = str(item.relative_to(shared.OUTPUT_DIR))
+                    tar.add(item, arcname=f"output/{arcname}")
+
+    buffer.seek(0)
+    data = buffer.getvalue()
+    filename = f"nebula-backup-{datetime.now().strftime('%Y%m%d-%H%M%S')}" + ".tar.gz"
+
+    return Response(
+        content=data,
+        media_type="application/gzip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/ansible-inventory")
+async def ansible_inventory():
+    """Get Ansible dynamic inventory as JSON."""
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = shared.val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    inventory = shared.inv.build_inventory(config)
+    return inventory
+
+
+@router.get("/ansible-inventory/download")
+async def ansible_inventory_download():
+    """Download Ansible inventory as JSON file."""
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+    config = shared.val.load_config()
+    if config is None:
+        raise HTTPException(status_code=400, detail="Invalid config")
+
+    inventory = shared.inv.build_inventory(config)
+    inv_path = shared.OUTPUT_DIR / "ansible_inventory.json"
+    with open(inv_path, "w", encoding="utf-8") as f:
+        json.dump(inventory, f, indent=2, ensure_ascii=False)
+    return FileResponse(str(inv_path), media_type="application/json", filename="ansible_inventory.json")
+
+
+@router.post("/shutdown")
+async def shutdown():
+    """Graceful shutdown."""
+    os.kill(os.getpid(), signal.SIGTERM)
+    return {"ok": True, "message": "Shutting down..."}

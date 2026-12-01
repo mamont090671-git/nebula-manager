@@ -121,7 +121,7 @@ class TestCertsGenerateCA:
                 r.stdout = "/usr/local/bin/nebula-cert"
             return r
 
-        with patch("main.OUTPUT_DIR", clean_output), patch("subprocess.run", side_effect=side_effect):
+        with patch("api.shared.OUTPUT_DIR", clean_output), patch("api.shared.subprocess.run", side_effect=side_effect), patch("api.certs.subprocess.run", side_effect=side_effect):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code == 200
             assert resp.json()["ok"] is True
@@ -145,7 +145,7 @@ class TestCertsGenerateCA:
                 return r
             return mock_result
 
-        with patch("main.OUTPUT_DIR", clean_output), patch("subprocess.run", side_effect=side_effect):
+        with patch("api.shared.OUTPUT_DIR", clean_output), patch("api.shared.subprocess.run", side_effect=side_effect), patch("api.certs.subprocess.run", side_effect=side_effect):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code == 500
             assert "CA generation failed" in resp.json()["detail"]
@@ -281,9 +281,9 @@ class TestDeployPush:
         service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "nebula.service"
 
         with (
-            patch("subprocess.run", side_effect=side_effect),
-            patch("main.OUTPUT_DIR", output_dir),
-            patch("main.TEMPLATE_PATH", service_template),
+            patch("api.deploy.subprocess.run", side_effect=side_effect),
+            patch("api.shared.OUTPUT_DIR", output_dir),
+            patch("api.shared.TEMPLATE_PATH", service_template),
         ):
             resp = client.post("/api/deploy/push")
             assert resp.status_code == 200
@@ -303,7 +303,7 @@ class TestAnsibleInventory:
         output_dir = tmp_path / "output"
         output_dir.mkdir(parents=True)
 
-        with patch("main.OUTPUT_DIR", output_dir):
+        with patch("api.shared.OUTPUT_DIR", output_dir):
             resp = client.get("/api/ansible-inventory")
             assert resp.status_code == 200
             body = resp.json()
@@ -315,7 +315,7 @@ class TestAnsibleInventory:
         output_dir = tmp_path / "output"
         output_dir.mkdir(parents=True)
 
-        with patch("main.OUTPUT_DIR", output_dir):
+        with patch("api.shared.OUTPUT_DIR", output_dir):
             resp = client.get("/api/ansible-inventory/download")
             assert resp.status_code == 200
             assert "application/json" in resp.headers.get("content-type", "")

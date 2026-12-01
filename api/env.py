@@ -1,0 +1,35 @@
+"""Environment variable management endpoints."""
+
+from fastapi import APIRouter, HTTPException, Request
+
+from . import shared
+
+router = APIRouter(prefix="/api/env", tags=["env"])
+
+
+@router.post("/set")
+async def set_env_var(request: Request):
+    """Set CA passphrase in .env file."""
+    body = await request.json()
+    key = body.get("key", "")
+    value = body.get("value", "")
+    if not key or not value:
+        raise HTTPException(status_code=400, detail="key and value required")
+    if key not in shared.ALLOWED_ENV_KEYS:
+        raise HTTPException(status_code=403, detail="Unauthorized env key")
+    shared._set_env_var(key, value)
+    return {"ok": True, "message": f"{key} set in .env"}
+
+
+@router.get("/get")
+async def get_env_var(key: str):
+    """Get value of a whitelisted env var from .env file."""
+    if key not in shared.ALLOWED_ENV_KEYS:
+        return {"is_set": False}
+    content = shared._read_env()
+    prefix = f"{key}="
+    for line in content.splitlines():
+        if line.startswith(prefix):
+            value = line.split("=", 1)[1].strip()
+            return {"is_set": bool(value)}
+    return {"is_set": False}
