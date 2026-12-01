@@ -88,8 +88,8 @@ async def generate_configs(request: Request):
         import urllib.request
 
         os.makedirs(shared.FOR_ALL_DIR, exist_ok=True)
-        platform = "linux-amd64"
-        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-{platform}.tar.gz"
+        plat = "linux-amd64" if os.uname().machine in ("x86_64", "amd64") else "linux-arm64"
+        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-{plat}.tar.gz"
         try:
             req = urllib.request.Request(url)
             ssl_ctx = ssl.create_default_context()
