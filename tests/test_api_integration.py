@@ -305,6 +305,7 @@ class TestDeployPush:
         with (
             patch("subprocess.run", side_effect=side_effect),
             patch("subprocess.Popen", mock_popen),
+            patch("config.deployer.PROJECT_DIR", output_dir.parent),
             patch("api.shared.OUTPUT_DIR", output_dir),
             patch("api.shared.TEMPLATE_PATH", service_template),
         ):
