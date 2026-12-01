@@ -2,14 +2,43 @@
 
 Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
 
+🌐 **Язык:** Русский | [English](README-EN.md)
+
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
-| | |
-|:--:|:--:|
-| **Topology Map**<br>![Topology Editor](screenshots/screenshot-map.png) | **Link Editor**<br>![Link Editor](screenshots/screenshot-topology.png) |
+<table>
+  <tr>
+    <td align="center"><b>Редактор топологии</b><br><img src="screenshots/screenshot-map.png" width="420"></td>
+    <td align="center"><b>Редактор связей</b><br><img src="screenshots/screenshot-topology.png" width="420"></td>
+  </tr>
+</table>
+
+## Оглавление
+
+- [Возможности](#возможности)
+- [Установка](#установка)
+- [Запуск](#запуск)
+- [Docker](#docker)
+- [Аутентификация](#аутентификация)
+- [Использование](#использование)
+- [REST API](#rest-api)
+- [Структура проекта](#структура-проекта)
+- [Тесты](#тесты)
+- [Лицензия](#лицензия)
+
+## Пайплайн
+
+```mermaid
+flowchart LR
+    A[Веб-редактор топологии] -->|POST /api/map/import| B[config-nebula.yaml]
+    B --> C{Валидатор & Генератор}
+    C -->|nebula-cert| D[CA + Сертификаты узлов]
+    C -->|Шаблоны| E[Конфиги узлов + systemd]
+    D & E -->|SSH / Dry-run| F[Удалённые хосты Nebula]
+```
 
 ## Возможности
 
@@ -186,6 +215,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
+<details><summary>Показать все 24 эндпоинта REST API</summary>
+
 | Метод | URL | Описание |
 |-------|-----|----------|
 | GET | `/api/config` | Получить config-nebula.yaml |
@@ -207,10 +238,12 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | GET | `/api/map/export` | Экспорт config → карта |
 | GET | `/api/config/export` | Скачать config-nebula.yaml |
 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
-| POST | `/api/backup/create` | Скачать бэкап (output/ + config) \| tar.gz |
+| POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
 | GET | `/api/env/get` | Получить переменные окружения |
 | POST | `/api/env/set` | Установить переменные окружения |
 | POST | `/api/shutdown` | Остановить сервер |
+
+</details>
 
 ## Структура проекта
 
