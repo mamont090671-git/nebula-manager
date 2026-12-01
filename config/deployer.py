@@ -385,8 +385,10 @@ systemctl enable nebula
             stop = subprocess.run(
                 [
                     "ssh",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
                     stop_cmd,
                 ],
