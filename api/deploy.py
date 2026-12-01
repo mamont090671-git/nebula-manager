@@ -109,7 +109,9 @@ async def deploy_remove(request: Request):
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
     remote_host, remote_base = parts
-    ok, msg = shared.dep.remove_nebula(remote_host, remote_base)
+    print(f"Remove: node={node_name} host={remote_host} base={remote_base}", flush=True)
+    ok, msg = shared.dep.remove_nebula(remote_host, remote_base, node_name)
+    print(f"Remove: node={node_name} result={ok} msg={msg[:100]}", flush=True)
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
     return {"ok": True, "message": msg}

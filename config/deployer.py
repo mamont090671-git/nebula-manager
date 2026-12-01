@@ -408,20 +408,22 @@ systemctl enable nebula
 
         return results
 
-    def remove_nebula(self, host: str, remote_base: str) -> tuple[bool, str]:
+    def remove_nebula(self, host: str, remote_base: str, node_name: str = "unknown") -> tuple[bool, str]:
         """Удаляет Nebula с удалённого сервера."""
+        print(f"Remove: node={node_name} host={host} base={remote_base}", flush=True)
         steps = [
-            "systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null",
-            f"rm -f {remote_base}/nebula {remote_base}/nebula-cert",
-            f"rm -f {remote_base}/config.yaml",
-            f"rm -f {remote_base}/*.crt",
-            f"rm -f {remote_base}/*.key",
-            f"rm -f {remote_base}/deploy.sh",
-            f"rm -f {remote_base}/config.yaml.bak",
-            "rm -f /etc/systemd/system/nebula.service",
-            "systemctl daemon-reload",
+            ("systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null", "stop"),
+            (f"rm -f {remote_base}/nebula {remote_base}/nebula-cert", "binaries"),
+            (f"rm -f {remote_base}/config.yaml", "config"),
+            (f"rm -f {remote_base}/*.crt", "certs"),
+            (f"rm -f {remote_base}/*.key", "keys"),
+            (f"rm -f {remote_base}/deploy.sh", "deploy_sh"),
+            (f"rm -f {remote_base}/config.yaml.bak", "backup"),
+            ("rm -f /etc/systemd/system/nebula.service", "service"),
+            ("systemctl daemon-reload", "daemon-reload"),
         ]
-        for step in steps:
+        for cmd, label in steps:
+            print(f"Remove: {node_name} -> {label}...", flush=True)
             proc = subprocess.run(
                 [
                     "ssh",
@@ -430,14 +432,17 @@ systemctl enable nebula
                     "-o",
                     "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     host,
-                    step,
+                    cmd,
                 ],
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             if proc.returncode != 0:
-                return False, f"Step failed: {proc.stderr.strip()[:300]}"
+                err = f"Step '{label}' failed: {proc.stderr.strip()[:300]}"
+                print(f"Remove: ERROR {node_name}: {err}", flush=True)
+                return False, err
+        print(f"Remove: OK {node_name}", flush=True)
         return True, "Nebula removed"
 
     def deploy_single_node(self, host: str, remote_base: str, node_name: str) -> tuple[bool, str]:
