@@ -232,7 +232,7 @@ class TestDeployDryRun:
         server_dir.mkdir(parents=True)
         (server_dir / "config.yaml").write_text("fake")
 
-        with patch("main.OUTPUT_DIR", output_dir):
+        with patch("api.shared.OUTPUT_DIR", output_dir):
             resp = client.post("/api/deploy/dry-run")
             assert resp.status_code == 200
             body = resp.json()
@@ -248,7 +248,7 @@ class TestDeployDryRun:
         lh_dir.mkdir(parents=True)
         (lh_dir / "config.yaml").write_text("fake")
 
-        with patch("main.OUTPUT_DIR", output_dir):
+        with patch("api.shared.OUTPUT_DIR", output_dir):
             resp = client.post("/api/deploy/dry-run")
             assert resp.status_code == 200
             body = resp.json()
