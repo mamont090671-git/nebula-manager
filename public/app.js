@@ -353,8 +353,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
-        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">🚀</button>
-        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">✕</button>
+        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">D</button>
+        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">R</button>
         <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Edit">✏</button>
         <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Delete">✕</button>
       </div>
