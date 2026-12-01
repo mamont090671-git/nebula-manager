@@ -157,9 +157,9 @@ class Deployer:
         proc = subprocess.Popen(
             ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
             stdin=subprocess.PIPE,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=120,
         )
         script = f"""set -e
 mkdir -p {remote_path}
@@ -202,9 +202,9 @@ systemctl enable nebula
         proc = subprocess.Popen(
             ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
             stdin=subprocess.PIPE,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=30,
         )
         stdout, stderr = proc.communicate(script, timeout=30)
         if proc.returncode != 0:
