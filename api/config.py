@@ -151,6 +151,8 @@ async def generate_configs(request: Request):
                 # Узел без IP небула — пометить как non-deployable, но не удалять
                 node_data["_deployable"] = False
                 continue
+            # Сбросить флаг для узлов с IP
+            node_data["_deployable"] = True
             node_type = node_data.get("_node_type", "host")
             if node_type in ("printer", "storage"):
                 continue
