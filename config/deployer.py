@@ -355,7 +355,14 @@ systemctl enable nebula
                     timeout=10,
                 )
                 err_msg = f"config test failed (rc={test_result.returncode}): "
-                err_msg += test_result.stderr.strip()[:300]
+                stderr_out = test_result.stderr.strip()
+                stdout_out = test_result.stdout.strip()
+                if stderr_out:
+                    err_msg += stderr_out[:150]
+                if stdout_out:
+                    err_msg += stdout_out[:150]
+                if not (stderr_out or stdout_out):
+                    err_msg += "(no output)"
                 sys.stderr.write(f"Deploy: ERROR {node_name}: {err_msg}\n")
                 sys.stderr.flush()
                 results["failed"].append(
