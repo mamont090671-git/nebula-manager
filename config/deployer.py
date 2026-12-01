@@ -411,8 +411,7 @@ systemctl enable nebula
     def remove_nebula(self, host: str, remote_base: str) -> tuple[bool, str]:
         """Удаляет Nebula с удалённого сервера."""
         steps = [
-            "systemctl stop nebula 2>/dev/null; "
-            "systemctl disable nebula 2>/dev/null",
+            "systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null",
             f"rm -f {remote_base}/nebula {remote_base}/nebula-cert",
             f"rm -f {remote_base}/config.yaml",
             f"rm -f {remote_base}/*.crt",
@@ -426,8 +425,10 @@ systemctl enable nebula
             proc = subprocess.run(
                 [
                     "ssh",
-                    "-o", "StrictHostKeyChecking=no",
-                    "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     host,
                     step,
                 ],
