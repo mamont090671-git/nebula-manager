@@ -241,31 +241,31 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 <details><summary>Показать все 23 эндпоинта REST API</summary>
 
-|| № | Метод | URL | Описание ||
-|---|-------|-----|----------||
-| 1 | POST | `/api/config/validate` | Валидация конфига ||
-| 2 | GET | `/api/config/template` | Получить шаблон конфига ||
-| 3 | POST | `/api/config/generate` | Сгенерировать конфиги ||
-| 4 | GET | `/api/config/export` | Скачать config-nebula.yaml ||
-| 5 | POST | `/api/config/import` | Загрузить config-nebula.yaml ||
-| 6 | POST | `/api/certs/generate-ca` | Сгенерировать CA ||
-| 7 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты ||
-| 8 | GET | `/api/certs/status` | Статус сертификатов ||
-| 9 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key ||
-| 10 | GET | `/api/certs/renew-expiring` | Реновация истекающих ||
-| 11 | GET | `/api/certs/download-ca` | Скачать CA ||
-| 12 | POST | `/api/deploy/dry-run` | Dry-run деплой ||
-| 13 | POST | `/api/deploy/push` | Деплой на все узлы ||
-| 14 | POST | `/api/deploy/deploy-single` | Деплой на один узел ||
-| 15 | POST | `/api/deploy/remove` | Удаление Nebula с узла ||
-| 16 | GET | `/api/ansible-inventory` | Ansible inventory JSON ||
-| 17 | GET | `/api/ansible-inventory/download` | Скачать inventory ||
-| 18 | POST | `/api/map/import` | Импорт карты → config ||
-| 19 | GET | `/api/map/export` | Экспорт config → карта ||
-| 20 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz ||
-| 21 | GET | `/api/env/get` | Получить переменные окружения ||
-| 22 | POST | `/api/env/set` | Установить переменные окружения ||
-| 23 | POST | `/api/shutdown` | Остановить сервер ||
+| № | Метод | URL | Описание |
+|---|-------|-----|----------|
+| 1 | POST | `/api/config/validate` | Валидация конфига |
+| 2 | GET | `/api/config/template` | Получить шаблон конфига |
+| 3 | POST | `/api/config/generate` | Сгенерировать конфиги |
+| 4 | GET | `/api/config/export` | Скачать config-nebula.yaml |
+| 5 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
+| 6 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
+| 7 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
+| 8 | GET | `/api/certs/status` | Статус сертификатов |
+| 9 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
+| 10 | GET | `/api/certs/renew-expiring` | Реновация истекающих |
+| 11 | GET | `/api/certs/download-ca` | Скачать CA |
+| 12 | POST | `/api/deploy/dry-run` | Dry-run деплой |
+| 13 | POST | `/api/deploy/push` | Деплой на все узлы |
+| 14 | POST | `/api/deploy/deploy-single` | Деплой на один узел |
+| 15 | POST | `/api/deploy/remove` | Удаление Nebula с узла |
+| 16 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
+| 17 | GET | `/api/ansible-inventory/download` | Скачать inventory |
+| 18 | POST | `/api/map/import` | Импорт карты → config |
+| 19 | GET | `/api/map/export` | Экспорт config → карта |
+| 20 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
+| 21 | GET | `/api/env/get` | Получить переменные окружения |
+| 22 | POST | `/api/env/set` | Установить переменные окружения |
+| 23 | POST | `/api/shutdown` | Остановить сервер |
 
 23 эндпоинта
 
