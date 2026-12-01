@@ -10,8 +10,36 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
-![Nebula Manager Dashboard](screenshots/screenshot-map.png)
-![Topology Editor](screenshots/screenshot-topology.png)
+<table>
+  <tr>
+    <td align="center"><b>Topology Map</b><br><img src="screenshots/screenshot-map.png" width="420"></td>
+    <td align="center"><b>Link Editor</b><br><img src="screenshots/screenshot-topology.png" width="420"></td>
+  </tr>
+</table>
+
+## Table of Contents
+
+- [Features](#features)
+- [Installation](#installation)
+- [Running](#running)
+- [Docker](#docker)
+- [Authentication](#authentication)
+- [Usage](#usage)
+- [REST API](#rest-api)
+- [Project Structure](#project-structure)
+- [Tests](#tests)
+- [License](#license)
+
+## Pipeline
+
+```mermaid
+flowchart LR
+    A[Web Topology Editor] -->|POST /api/map/import| B[config-nebula.yaml]
+    B --> C{Validator & Generator}
+    C -->|nebula-cert| D[CA + Node Certs]
+    C -->|Templates| E[Node Configs + systemd]
+    D & E -->|SSH / Dry-run| F[Remote Nebula Hosts]
+```
 
 ## Features
 
@@ -151,7 +179,8 @@ curl -X POST http://127.0.0.1:3000/api/config/generate
 
 ### 4. Generate CA with encryption
 ```bash
-# Passphrase ТОЛЬКО через ENV (не в YAML!)
+# Passphrase via ENV only (never in YAML!)
+export NEBULA_CA_PASSPHRASE="my-secret"
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 ```
 
@@ -173,6 +202,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
 
 ## REST API
+
+<details><summary>Show all 24 REST API endpoints</summary>
 
 | Method | URL | Description |
 |--------|-----|-------------|
@@ -197,6 +228,9 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
 | GET | `/api/env/get` | Get environment variables |
 | POST | `/api/env/set` | Set environment variables |
+| POST | `/api/shutdown` | Shutdown server |
+
+</details>
 
 ## Project Structure
 
