@@ -243,7 +243,7 @@ async function loadMap() {
       const uiRes = await apiFetch('/api/ui-state');
       if (uiRes.ok) {
         const ui = await uiRes.json();
-        if (ui.cloud_x !== undefined) {
+        if (ui.cloud_x !== undefined && ui.cloud_x !== null) {
           cloud.x = ui.cloud_x;
           cloud.y = ui.cloud_y;
           cloud.name = ui.cloud_name || 'Internet';
@@ -1341,6 +1341,14 @@ function deleteCloud(e) {
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
   links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
+  // Очищаем позицию облака из UI state
+  try {
+    apiFetch('/api/ui-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ cloud_x: null, cloud_y: null, cloud_name: null }),
+    }).catch(() => {});
+  } catch {}
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);
