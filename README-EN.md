@@ -60,6 +60,11 @@ flowchart LR
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
 - SSH config deployment to servers with `nebula -test` validation
+- Nebula binary deploy (auto arch detection, download from GitHub Releases)
+- systemd service creation (`nebula.service`)
+- Config auto-backup before writes
+- Deploy to all nodes (`POST /api/deploy/push`) or single node (`POST /api/deploy/deploy-single`)
+- Remove Nebula from node (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)

@@ -59,6 +59,11 @@ flowchart LR
 - Генерация CA-сертификата с шифрованием ключа (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
 - Деплой конфига на серверы (SSH) с валидацией `nebula -test`
+- Деплой бинарников Nebula (автоопределение архитектуры, скачивание с GitHub Releases)
+- Создание systemd сервиса (`nebula.service`)
+- Автобэкап конфига перед записью
+- Деплой на все узлы (`POST /api/deploy/push`) или на один узел (`POST /api/deploy/deploy-single`)
+- Удаление Nebula с узла (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Динамический инвентарь Ansible
 - Relay-серверы автоподтягиваются из узлов с `am_relay: true`
 - Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
