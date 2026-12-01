@@ -1281,9 +1281,10 @@ async function saveNetSettings() {
 //  CLOUD RENDERING
 // ═══════════════════════════════════════════
 function renderCloud() {
-  if (!cloud.visible) return;
+  // Сначала удаляем старую карточку
   const old = canvas.querySelector('.cloud-node');
   if (old) old.remove();
+  if (!cloud.visible) return;
 
   const el = document.createElement('div');
   el.className = 'cloud-node' + (selectedNodeId === '__cloud__' ? ' selected' : '');
