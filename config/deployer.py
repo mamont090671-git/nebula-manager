@@ -39,6 +39,8 @@ class Deployer:
         ]
         result = subprocess.run(args, capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
+            sys.stderr.write(f"Deploy detect_arch ERROR: {result.stderr.strip()}\n")
+            sys.stderr.flush()
             return None
         arch = result.stdout.strip()
         mapping = {
