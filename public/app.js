@@ -238,15 +238,15 @@ async function loadMap() {
       label: toASCII(n.label || n.name || 'node'),
     }));
     links = data.links || [];
-    // Загрузка позиции облака из конфига
+    // Загрузка позиции облака из UI state
     try {
-      const confRes = await apiFetch('/api/config');
-      if (confRes.ok) {
-        const conf = await confRes.json();
-        if (conf.cloud_x !== undefined) {
-          cloud.x = conf.cloud_x;
-          cloud.y = conf.cloud_y;
-          cloud.name = conf.cloud_name || 'Internet';
+      const uiRes = await apiFetch('/api/ui-state');
+      if (uiRes.ok) {
+        const ui = await uiRes.json();
+        if (ui.cloud_x !== undefined) {
+          cloud.x = ui.cloud_x;
+          cloud.y = ui.cloud_y;
+          cloud.name = ui.cloud_name || 'Internet';
           cloud.visible = true;
         }
       }
@@ -261,11 +261,6 @@ async function loadMap() {
       if (restored) {
         showStatus('Restored from local cache', true);
       }
-    }
-
-    // Если облако не видимо — удалить связи с ним
-    if (!cloud.visible) {
-      links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
     }
   } catch (e) {
     showStatus('Map load error: ' + e.message, false);
@@ -318,9 +313,9 @@ async function saveMap() {
       _saveFailures = 0;
       _lastSaveTime = Date.now();
       showStatus('Saved ✓', true);
-      // Сохраняем позицию облака в config
+      // Сохраняем позицию облака в ui-state (не в config-nebula.yaml!)
       try {
-        await apiFetch('/api/config', {
+        await apiFetch('/api/ui-state', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ cloud_x: cloud.x, cloud_y: cloud.y, cloud_name: cloud.name }),

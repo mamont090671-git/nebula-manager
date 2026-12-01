@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import certs, config, deploy, env, map, misc
+from api import certs, config, deploy, env, map, misc, ui_state
 
 # ── Security ──
 from config.security import require_auth  # noqa: E402
@@ -74,6 +74,7 @@ app.include_router(deploy.router)
 app.include_router(map.router)
 app.include_router(env.router)
 app.include_router(misc.router)
+app.include_router(ui_state.router)
 
 # ── Serve frontend ──
 PUBLIC_DIR = PROJECT_DIR / "public"

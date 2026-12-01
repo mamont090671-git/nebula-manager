@@ -258,6 +258,69 @@
       .conn-dot.left { left: -5px; top: calc(50% - 5px); }
       .conn-dot.right { right: -5px; top: calc(50% - 5px); }
 
+      /* ── Cloud ── */
+      .cloud-node {
+        position: absolute;
+        width: 160px;
+        height: 120px;
+        z-index: 10;
+        cursor: grab;
+        user-select: none;
+        filter: drop-shadow(0 2px 8px rgba(0,0,0,0.3));
+        transition: filter 0.15s;
+      }
+      .cloud-node:hover {
+        filter: drop-shadow(0 4px 16px rgba(0,0,0,0.5));
+      }
+      .cloud-node.dragging {
+        cursor: grabbing;
+        z-index: 50;
+        filter: drop-shadow(0 8px 24px rgba(0,0,0,0.6));
+      }
+      .cloud-node.selected svg {
+        stroke: var(--accent);
+        stroke-width: 2;
+      }
+      .cloud-node .cloud-actions {
+        position: absolute;
+        top: -6px;
+        right: -6px;
+        display: none;
+        gap: 2px;
+      }
+      .cloud-node:hover .cloud-actions { display: flex; }
+      .cloud-node .cloud-actions button {
+        width: 20px;
+        height: 20px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--surface);
+        color: var(--text-dim);
+        transition: all 0.15s;
+      }
+      .cloud-node .cloud-actions button.del:hover {
+        background: var(--surface-hover);
+        border-color: var(--border-light);
+        color: var(--red);
+      }
+      .cloud-label {
+        position: absolute;
+        bottom: -22px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 10px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+      }
+
       /* ── Modals ── */
       .modal-overlay {
         display: none;
@@ -590,6 +653,7 @@
               <option value="phone">Phone</option>
               <option value="ap">Access Point</option>
               <option value="other">Other</option>
+              <option value="internet">Internet</option>
             </select>
           </div>
           <div class="field"><label>Nebula IP</label><input id="nm-ip-nebula" placeholder="10.128.x.x" /></div>
