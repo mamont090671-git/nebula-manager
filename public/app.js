@@ -49,10 +49,35 @@ function submitToken() {
   showStatus(token ? 'Token saved ✓' : 'Session cleared', true);
   if (token) location.reload();
 }
-document.addEventListener('keydown', (e) => {
+// ── Confirm Modal ──
+let _confirmResolve = null;
+
+function showConfirm(title, message) {
+  document.getElementById('confirm-title').textContent = title;
+  document.getElementById('confirm-message').textContent = message;
+  document.getElementById('confirm-modal').classList.add('open');
+  return new Promise(r => { _confirmResolve = r; });
+}
+
+function hideConfirm() {
+  document.getElementById('confirm-modal').classList.remove('open');
+  if (_confirmResolve) { _confirmResolve(false); _confirmResolve = null; }
+}
+
+function confirmYes() {
+  if (_confirmResolve) { _confirmResolve(true); _confirmResolve = null; }
+  hideConfirm();
+}
+
+document.getElementById('confirm-confirm-btn')?.addEventListener('click', confirmYes);
+
+document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeTokenModal();
     closeLinkPopup();
+    if (document.getElementById('confirm-modal').classList.contains('open')) {
+      hideConfirm();
+    }
   }
 });
 function closeLinkPopup() {
@@ -864,10 +889,10 @@ function saveNodeModal() {
   closeNodeModal(); saveMap(); renderAll();
 }
 
-function deleteNode(id) {
+async function deleteNode(id) {
   const n = nodes.find(x => x.id === id);
   if (!n) return;
-  if (!confirm(`Delete node "${n.label}" and all related links?`)) return;
+  if (!await showConfirm('Delete node', `Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
   links = links.filter(l => l.source !== id && l.target !== id);
   selectedNodeId = null; saveMap(); renderAll();
@@ -892,7 +917,7 @@ async function removeNebulaFromNode(nodeId) {
     showStatus('No node selected', false);
     return;
   }
-  if (!confirm(`Удалить Nebula с узла "${n.label}"?`)) return;
+  if (!await showConfirm('Remove Nebula', `Remove Nebula from node "${n.label}"?`)) return;
   showStatus('Removing Nebula...', false);
   try {
     const res = await apiFetch('/api/deploy/remove', {
@@ -941,12 +966,12 @@ function saveLinkModal() {
   showStatus('Link updated', true);
 }
 
-function deleteLink() {
+async function deleteLink() {
   linkPopup.classList.remove('open');
   if (!editingLink) return;
   const n1 = nodes.find(n => n.id === editingLink.source);
   const n2 = nodes.find(n => n.id === editingLink.target);
-  if (!confirm(`Delete link ${n1?.label || '?'} → ${n2?.label || '?'}`)) return;
+  if (!await showConfirm('Delete link', `Delete link ${n1?.label || '?'} to ${n2?.label || '?'}`)) return;
   links = links.filter(l => l.id !== editingLink.id);
   editingLink = null; saveMap(); renderAll();
   showStatus('Link deleted', true);
@@ -996,7 +1021,8 @@ async function deployNebula() {
 
     const names = deployable.map(n => n.node).join(', ');
     const skipMsg = skipped.length ? '\nSkipped: ' + skipped.map(s => s.node).join(', ') : '';
-    if (!confirm(`Deploy to ${deployable.length} node(s):\n${names}\n${skipMsg}\n\nContinue?`)) {
+    const msg = `Deploy to ${deployable.length} node(s):\n${names}${skipMsg}\n\nContinue?`;
+    if (!await showConfirm('Deploy Nebula', msg)) {
       showStatus('Deploy cancelled', false);
       return;
     }
@@ -1025,7 +1051,7 @@ async function deployNebulaFromNode(nodeId) {
     showStatus('No node selected', false);
     return;
   }
-  if (!confirm(`Deploy Nebula to node "${n.label}"?`)) return;
+  if (!await showConfirm('Deploy Nebula', `Deploy Nebula to node "${n.label}"?`)) return;
   showStatus(`Deploying to ${n.label}...`, false);
   try {
     const res = await apiFetch('/api/deploy/deploy-single', {
@@ -1180,7 +1206,7 @@ window.addEventListener('resize', resizeCanvas);
 //  SHUTDOWN
 // ─────────────────────────────────────────────
 async function shutdownApp() {
-  if (!confirm('Shutdown server?')) return;
+  if (!await showConfirm('Shutdown', 'Shutdown server?')) return;
   try {
     await apiFetch('/api/shutdown', { method: 'POST' });
     document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Server stopped</h1>';
@@ -1316,9 +1342,9 @@ function renderCloud() {
   });
 }
 
-function deleteCloud(e) {
+async function deleteCloud(e) {
   if (e) { e.stopPropagation(); }
-  if (!confirm('Delete Internet cloud and all its connections?')) return;
+  if (!await showConfirm('Delete cloud', 'Delete Internet cloud and all its connections?')) return;
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
   links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');

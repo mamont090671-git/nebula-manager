@@ -756,7 +756,7 @@
     <!-- API Token Modal -->
     <div class="modal-overlay" id="token-modal">
       <div class="modal">
-        <h3>🔑 API Token</h3>
+        <h3>API Token</h3>
         <p style="font-size:12px;color:var(--text-dim);margin-bottom:12px">Server requires authentication. Enter the token provided by the administrator.</p>
         <div class="field">
           <label>Token</label>
@@ -765,6 +765,18 @@
         <div class="btns">
           <button onclick="closeTokenModal()">Cancel</button>
           <button class="primary" onclick="submitToken()">Login</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div class="modal-overlay" id="confirm-modal">
+      <div class="modal">
+        <h3 id="confirm-title">Confirm</h3>
+        <p id="confirm-message" style="font-size:13px;color:var(--text-dim);margin-bottom:4px;white-space:pre-wrap;word-break:break-word"></p>
+        <div class="btns">
+          <button onclick="hideConfirm()">Cancel</button>
+          <button id="confirm-confirm-btn" style="background:var(--red);border-color:var(--red);color:#fff;font-weight:600">Confirm</button>
         </div>
       </div>
     </div>
