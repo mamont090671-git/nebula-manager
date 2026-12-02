@@ -194,7 +194,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 1. **Name** → `mh`
 2. **Type** → `Server`
-3. **Nebula IP** → `10.64.0.1` (обязательно!)
+3. **Nebula IP** → `10.64.0.1/32` (CIDR! валидатор требует /32)
 4. **Nebula Port** → `1194`
 5. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
 6. **Public IP** → `85.140.x.x` (обязательно! для relay-валидации)
