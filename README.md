@@ -186,54 +186,54 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 ## Использование
 
-> **Важно:** авто-подстановка читает из `config-nebula.yaml`. Первый узел (lighthouse) — **все поля вручную**. Экспорт → config → остальные узлы — авто.
+> **Важно:** первый узел (lighthouse) создаётся вручную → экспорт → остальные — авто-подстановка из config-nebula.yaml.
 
-### Шаг 1: Первый узел (Lighthouse) — все поля вручную
+### Шаг 1: Первый узел (Lighthouse) — вручную
 
-Нажмите `+ Node` → заполните поля (порядок как в форме):
+Нажмите `+ Node` → заполните поля:
 
 1. **Name** → `mh`
 2. **Type** → `Server`
 3. **Nebula IP** → `10.64.0.1`
 4. **Nebula Port** → `1194`
-5. **IP Suffix** → `101`
-6. **Base IPv4** → `192.168.10.0`
-7. **Base IPv6** → `fd00:1234:5678:a::`
-8. **Groups** → `home,ssh,ssh_lan`
-9. **Public IP** → `85.140.x.x` (публичный IPv4)
-10. **Local IP** → `192.168.1.10`
-11. **Lighthouse** → ✓
-12. **Relay** → ✓
-13. **Use relays** → ✓
-14. **SSH target** → `root@85.140.x.x`
-15. **Description** → (необязательно)
+5. **IP Suffix** → `101` ← **обязательно!** без него экспорт сломается
+6. **Public IP** → `85.140.x.x` (публичный IPv4)
+7. **Groups** → `home,ssh,ssh_lan`
+8. **Lighthouse** → ✓
+9. **Relay** → ✓
+10. **Use relays** → ✓
+11. **SSH target** → `root@85.140.x.x`
+12. **Description** → (необязательно)
+
+Base IPv4/IPv6 и Local IP — **НЕ заполнять** (они для авто-подстановки следующих узлов).
 
 Нажать `Save`.
 
 ### Шаг 2: Экспорт
 
-Нажмите `Nebula` → `config-nebula.yaml` создан. **Без этого шага авто-подстановка не работает!**
+Нажать `Nebula` → config-nebula.yaml создан. **Без экспорта авто-подстановка не работает!**
 
 ### Шаг 3: Остальные узлы — авто
 
-Нажмите `+ Node` → заполните **ТОЛЬКО**:
+Нажать `+ Node` → заполнить **ТОЛЬКО**:
 
 1. **Name** → `fl-hysteria`
-2. **Type** → `Server`
-3. **Public IP** → `85.140.y.y`
-4. **SSH target** → `root@85.140.y.y`
-5. **Lighthouse** → ✓ (если тоже lighthouse)
-6. **Relay** → ✓ (если relay)
+2. **Public IP** → `85.140.y.y`
+3. **SSH target** → `root@85.140.y.y`
+4. **Lighthouse** → ✓ (если тоже lighthouse)
+5. **Relay** → ✓ (если relay)
 
-**Остальные заполнятся автоматически** из config-nebula.yaml:
+**Авто-подстановка** из config-nebula.yaml:
 
 | Авто | Откуда |
 |------|--------|
-| Nebula IP | Base IPv4 + Suffix (напр. `192.168.10.101`) |
-| IPv6 Nebula | Base IPv6 + Suffix (напр. `fd00:1234:5678:a::101`) |
-| IPv4 | то же |
-| Сеть | из Base IPv4/IPv6 |
+| Base IPv4 | из lighthouse |
+| Base IPv6 | из lighthouse |
 | IP Suffix | suffix_lh + 1 |
+| Nebula IP | Base IPv4 + Suffix |
+| IPv6 Nebula | Base IPv6 + Suffix |
+| IPv4 (читай) | то же |
+| Сеть (читай) | из Base |
 | Nebula Port | порт lighthouse, если Public IP заполнен |
 
 ### 2. Экспорт в config-nebula.yaml
