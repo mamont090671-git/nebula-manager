@@ -454,6 +454,10 @@ function renderNodes() {
       <div class="conn-dot bottom" data-side="bottom" data-node="${n.id}"></div>
       <div class="conn-dot left" data-side="left" data-node="${n.id}"></div>
       <div class="conn-dot right" data-side="right" data-node="${n.id}"></div>
+      <div class="conn-dot tl" data-side="top" data-node="${n.id}"></div>
+      <div class="conn-dot tr" data-side="top" data-node="${n.id}"></div>
+      <div class="conn-dot bl" data-side="bottom" data-node="${n.id}"></div>
+      <div class="conn-dot br" data-side="bottom" data-node="${n.id}"></div>
     `;
     el.addEventListener('mousedown', e => onNodeMouseDown(e, n));
     el.querySelectorAll('.conn-dot').forEach(dot => {
@@ -1436,6 +1440,10 @@ function renderCloud() {
     <div class="conn-dot bottom" data-side="bottom" data-node="__cloud__"></div>
     <div class="conn-dot left" data-side="left" data-node="__cloud__"></div>
     <div class="conn-dot right" data-side="right" data-node="__cloud__"></div>
+    <div class="conn-dot tl" data-side="top" data-node="__cloud__"></div>
+    <div class="conn-dot tr" data-side="top" data-node="__cloud__"></div>
+    <div class="conn-dot bl" data-side="bottom" data-node="__cloud__"></div>
+    <div class="conn-dot br" data-side="bottom" data-node="__cloud__"></div>
   `;
   el.style.cursor = 'grab';
 
