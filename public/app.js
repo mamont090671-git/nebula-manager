@@ -1359,6 +1359,7 @@ function renderCloud() {
     <div class="conn-dot left" data-side="left" data-node="__cloud__"></div>
     <div class="conn-dot right" data-side="right" data-node="__cloud__"></div>
   `;
+  el.style.cursor = 'grab';
 
   el.addEventListener('mousedown', e => {
     if (e.button !== 0) return;
