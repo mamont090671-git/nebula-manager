@@ -166,6 +166,7 @@ class ConfigGenerator:
             static_map = self.build_static_host_map_for_client(lighthouses)
             lh_hosts = self.build_lighthouse_hosts_for_client(lighthouses)
             am_relay_val = str(node_data.get("am_relay", False)).lower()
+            am_lighthouse_val = "false"
             am_aware_val = am_relay_val
             port_val = str(node_data.get("port", "4242"))
             # use_relays из данных узла, fallback на port==0
