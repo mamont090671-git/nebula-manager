@@ -29,6 +29,7 @@ class TestConfigGenerator:
                 "port": "4242",
                 "public_ip": "203.0.113.1",
                 "am_relay": True,
+                "am_lighthouse": True,
             }
         }
 
@@ -77,15 +78,14 @@ class TestConfigGenerator:
         assert "fd00:1234:5678:a::101" in result
 
     def test_build_lighthouse_hosts_for_lighthouse(self, generator, lighthouses):
-        """hosts для lighthouse должен содержать только другие lighthouse."""
+        """hosts для lighthouse — пустой (по доке Nebula hosts должен быть пустым)."""
         multi_lh = {
             "lh-1": {"nebula_ip": {"ipv4": "192.168.10.101/24"}},
             "lh-2": {"nebula_ip": {"ipv4": "192.168.10.102/24"}},
         }
         result = generator.build_lighthouse_hosts_for_lighthouse(multi_lh, "lh-1")
-        assert result is not None
-        assert "192.168.10.102" in result
-        assert "192.168.10.101" not in result
+        # По доке Nebula: hosts ДОЛЖЕН быть пустым для lighthouse
+        assert result is None
 
     def test_build_relays_servers(self, generator):
         result = generator.build_relays_servers(["192.168.10.101", "192.168.10.102"])
@@ -94,7 +94,8 @@ class TestConfigGenerator:
 
     def test_build_relays_empty(self, generator):
         result = generator.build_relays_servers([])
-        assert "relay" in result
+        # Возвращает None когда нет relay-серверов
+        assert result is None
 
     def test_inline_ca_block(self, generator):
         ca_pem = "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----"
@@ -229,6 +230,7 @@ class TestTemplatePlaceholders:
                 "port": "4242",
                 "public_ip": "203.0.113.1",
                 "am_relay": True,
+                "am_lighthouse": True,
             }
         }
 
