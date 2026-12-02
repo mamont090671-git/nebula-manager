@@ -19,6 +19,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 ## Table of Contents
 
+- [Pipeline](#pipeline)
 - [Features](#features)
 - [Installation](#installation)
 - [Running](#running)
