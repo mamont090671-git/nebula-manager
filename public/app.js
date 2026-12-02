@@ -1183,10 +1183,44 @@ async function loadBaseFromLighthouse() {
       document.getElementById('nm-network-info').value = info.join(' | ') + ' → suffix=' + autoSuffix;
     }
 
+    // Порт: если у маяка есть порт — копируем, иначе пусто
+    const lhPort = lhData?.port ?? '';
+    const portField = document.getElementById('nm-port');
+    if (portField) {
+      portField.value = lhPort || '';
+    }
+
     console.log('loadBaseFromLighthouse: base=' + lhBaseIpv4 + '/' + lhBaseIpv6 + ' suffix=' + autoSuffix + ' ipv4=' + document.getElementById('nm-auto-ipv4').value + ' ipv6=' + document.getElementById('nm-auto-ipv6').value);
   } catch (e) {
     console.error('loadBaseFromLighthouse error:', e);
   }
+// Авто-порт: публичный IP → порт маяка, пусто → 0
+(function setupPortFromPublicIP() {
+  const pubField = document.getElementById('nm-ip-public');
+  const portField = document.getElementById('nm-port');
+  if (!pubField || !portField) return;
+  let lastBasePort = '';
+  // Подпишемся на загрузку из маяка
+  const observer = new MutationObserver(() => {
+    const basePort = document.getElementById('nm-port')?.value || '';
+    if (basePort !== lastBasePort) {
+      lastBasePort = basePort;
+    }
+  });
+  observer.observe(pubField, { childList: true, attributes: true, attributeFilter: ['value'] });
+
+  pubField.addEventListener('input', () => {
+    const pubVal = pubField.value.trim();
+    const basePort = document.getElementById('nm-port')?.value || '';
+    if (pubVal && basePort) {
+      portField.value = basePort;
+    } else if (!pubVal) {
+      portField.value = '';
+    }
+  });
+})();
+
+
 }
 
 function openEditNode(id) {
@@ -1304,6 +1338,19 @@ function saveNodeModal() {
   const ssh_target = document.getElementById('nm-ssh-target').value.trim();
   const desc = document.getElementById('nm-desc').value.trim();
 
+  // Авто-порт: публичный IP → порт маяка, без публичного → 0
+  const getLhPort = () => {
+    try { const c = fetchConfigSync(); if (c?.lighthouse) for (const [,v] of Object.entries(c.lighthouse)) if (v.am_lighthouse && v.port) return v.port; } catch(e) {}
+    return '';
+  };
+  const lhPort = getLhPort();
+  let finalPort = '';
+  if (ip_public) {
+    finalPort = lhPort || '';
+  } else {
+    finalPort = '0';
+  }
+
   // Name validation: ONLY Latin, digits, -, _
   if (label && !/^[a-zA-Z0-9_-]+$/.test(label)) {
     showStatus('Error: node name — ONLY a-z, 0-9, -, _. Cyrillic is not allowed.', false);
@@ -1338,7 +1385,7 @@ function saveNodeModal() {
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
     editingNode.ip_suffix = netDevices.has(type) ? null : ip_suffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
-    editingNode.port_nebula = port_nebula; editingNode.is_lh = is_lh;
+    editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
@@ -1356,7 +1403,7 @@ function saveNodeModal() {
       ip_suffix: netDevices.has(type) ? null : ip_suffix,
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
-      port_nebula, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
+      port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
       _node_type: type,
       x: snap(cx), y: snap(cy),
       color: NODE_COLORS[type] || '#4a90d9',
