@@ -1326,6 +1326,10 @@ function saveNodeModal() {
     return;
   }
 
+  // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
+  const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
+  const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
+
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
@@ -1337,9 +1341,6 @@ function saveNodeModal() {
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
-    // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
-    const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
-    const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
     editingNode.has_nebula = netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
