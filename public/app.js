@@ -527,7 +527,7 @@ function renderLinks() {
     if (link.source_label || link.target_label) {
       const isLeft = sourceSide === 'left';
       const anchor = isLeft ? 'start' : 'end';
-      const lx = isLeft ? src.x - 16 : tgt.x + 16;
+      const lx = isLeft ? src.x - 300 : tgt.x + 300;
       const ly = isLeft ? src.y : tgt.y;
       const labelText = isLeft ? (link.source_label || '') : (link.target_label || '');
       if (labelText) {
