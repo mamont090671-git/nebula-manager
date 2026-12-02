@@ -1099,10 +1099,12 @@ async function loadBaseFromLighthouse() {
 
     if (!lhBaseIpv4 && !lhActualIpv4) return;
 
-    // Собираем все занятые suffix
+    // Собираем занятые suffix (ТОЛЬКО узлы с Nebula, НЕ сетевые устройства)
     const allNodes = { ...(config.lighthouse || {}), ...(config.hosts || {}) };
     const usedSuffixes = new Set();
     for (const [, nd] of Object.entries(allNodes)) {
+      const nt = nd._node_type || nd.type;
+      if (['router', 'switch', 'firewall', 'ap', 'other'].includes(nt)) continue;
       const s = nd.ip_suffix;
       if (s && typeof s === 'number') usedSuffixes.add(s);
     }
@@ -1334,7 +1336,7 @@ function saveNodeModal() {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
-    editingNode.ip_suffix = ip_suffix;
+    editingNode.ip_suffix = netDevices.has(type) ? null : ip_suffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.port_nebula = port_nebula; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
@@ -1351,7 +1353,7 @@ function saveNodeModal() {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
       base_ipv4, base_ipv6,
-      ip_suffix,
+      ip_suffix: netDevices.has(type) ? null : ip_suffix,
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
