@@ -71,7 +71,13 @@ function confirmYes() {
 
 document.getElementById('confirm-confirm-btn')?.addEventListener('click', confirmYes);
 
-// ── Custom Tooltip ──
+window.addEventListener('load', () => {
+  resizeCanvas();
+  loadMap();
+  loadCaExpiry();
+});
+
+// ── Tooltip via event delegation ──
 const tooltipEl = document.getElementById('nm-tooltip');
 let _tooltipTimer = null;
 
@@ -83,7 +89,6 @@ function showTooltip(text, el) {
   const w = tooltipEl.offsetWidth || 100;
   let left = rect.left + rect.width / 2 - w / 2;
   let top = rect.top - 8;
-  // Clamp to viewport
   if (left < 4) left = 4;
   if (left + w > window.innerWidth - 4) left = window.innerWidth - w - 4;
   if (top < 4) top = rect.bottom + 8;
@@ -95,6 +100,22 @@ function hideTooltip() {
   if (!tooltipEl) return;
   tooltipEl.classList.remove('visible');
 }
+
+document.addEventListener('mouseover', e => {
+  const btn = e.target.closest('[data-tooltip]');
+  if (!btn) return;
+  clearTimeout(_tooltipTimer);
+  _tooltipTimer = setTimeout(() => showTooltip(btn.dataset.tooltip, btn), 150);
+});
+
+document.addEventListener('mouseout', e => {
+  const btn = e.target.closest('[data-tooltip]');
+  if (!btn) return;
+  const related = e.relatedTarget;
+  if (btn.contains(related)) return;
+  clearTimeout(_tooltipTimer);
+  hideTooltip();
+});
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
@@ -1224,18 +1245,6 @@ window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
   loadCaExpiry();
-
-  // ── Tooltip event listeners ──
-  document.querySelectorAll('[data-tooltip]').forEach(el => {
-    el.addEventListener('mouseenter', () => {
-      clearTimeout(_tooltipTimer);
-      _tooltipTimer = setTimeout(() => showTooltip(el.dataset.tooltip, el), 150);
-    });
-    el.addEventListener('mouseleave', () => {
-      clearTimeout(_tooltipTimer);
-      hideTooltip();
-    });
-  });
 });
 window.addEventListener('resize', resizeCanvas);
 
