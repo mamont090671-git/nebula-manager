@@ -1365,8 +1365,9 @@ function saveNodeModal() {
   // Base IPv4/IPv6 сохраняем отдельно — это префикс, а не полный IP
   const base_ipv4 = document.getElementById('nm-base-ipv4').value.trim();
   const base_ipv6 = document.getElementById('nm-base-ipv6').value.trim();
-  const ip_nebula = document.getElementById('nm-auto-ipv4').value.trim() || document.getElementById('nm-ip-nebula').value.trim();
-  const ipv6_nebula = document.getElementById('nm-auto-ipv6').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim();
+  // nm-ip-nebula — основное поле ввода пользователя, nm-auto-ipv4 — авто-расчёт
+  const ip_nebula = document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-auto-ipv4').value.trim();
+  const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim() || document.getElementById('nm-auto-ipv6').value.trim();
   const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
   const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
   const groups_str = document.getElementById('nm-groups').value.trim();
