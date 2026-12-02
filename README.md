@@ -194,18 +194,19 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 1. **Name** → `mh`
 2. **Type** → `Server`
-3. **Nebula IP** → `10.64.0.1/32` (CIDR! валидатор требует /32)
-4. **Nebula Port** → `1194`
-5. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
-6. **Public IP** → `85.140.x.x` (обязательно! для relay-валидации)
-7. **Groups** → `home,ssh,ssh_lan`
-8. **Lighthouse** → ✓
-9. **Relay** → ✓
-10. **Use relays** → ✓
-11. **SSH target** → `root@85.140.x.x`
-12. **Description** → (необязательно)
+3. **Nebula Port** → `1194`
+4. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
+5. **Public IP** → `85.140.x.x` (обязательно! для relay-валидации)
+6. **Groups** → `home,ssh,ssh_lan`
+7. **Lighthouse** → ✓
+8. **Relay** → ✓
+9. **SSH target** → `root@85.140.x.x`
+10. **Description** → (необязательно)
 
-Остальные поля — НЕ заполнять. Нажать `Save`.
+**НЕ заполнять:** Nebula IP, IPv6 Nebula, Base IPv4, Base IPv6, Local IP, IP Suffix (авто), IPv4, IPv6, Сеть.
+**НЕ ставить:** Use relays (узлу-релю не нужно использовать ретрансляцию).
+
+Нажать `Save`.
 
 ### Шаг 2: Экспорт
 
