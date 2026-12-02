@@ -1352,6 +1352,7 @@ function renderCloud() {
       <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
     </svg>
     <div class="cloud-actions">
+      <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); editCloudName()" data-tooltip="Rename">✏</button>
       <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" data-tooltip="Delete cloud">✕</button>
     </div>
     <div class="cloud-label">${esc(cloud.name)}</div>
@@ -1398,6 +1399,16 @@ async function deleteCloud(e) {
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);
+}
+
+function editCloudName() {
+  const name = prompt('Cloud name:', cloud.name || 'Internet');
+  if (name !== null) {
+    cloud.name = name || 'Internet';
+    renderAll();
+    saveMap();
+    showStatus('Cloud name updated', true);
+  }
 }
 
 // Cloud drag events
