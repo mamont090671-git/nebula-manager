@@ -46,14 +46,16 @@ flowchart LR
 ### Topology Editor
 - 100000×100000px canvas, pannable and zoomable
 - Nodes draggable to negative coordinates
-- Connections with **auto-closest edge** selection
+- Connections with **auto-closest edge/corner** selection (9 connection points)
 - Dynamic card sizing (reads DOM `offsetWidth/Height`)
 - Node CRUD (servers, routers, PCs, phones, etc.)
-- Link CRUD (physical, WiFi, virtual)
+- Link CRUD (physical, WiFi, virtual, **cellular**)
+- **Link labels:** two separate fields — source label and target label
+- Edit button on link line on hover
 - Minimap for navigation
 - **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _)
 - **Physical devices** (printer/phone/storage): "IP only" badge, no deploy
-- **Internet Cloud** (type "Internet"): draggable cloud card with delete button and connection dots for manual links
+- **Internet Cloud** (type "Internet"): draggable cloud card with rename, delete, and 9 connection points
 
 ### Nebula Config & Deploy
 - Generate `config-nebula.yaml` from map
@@ -80,7 +82,11 @@ flowchart LR
 - CA certificate expiry display in toolbar (date, days remaining, color coding)
 - Separate Lighthouse and Relay checkboxes per node
 - Relay servers auto-computed from nodes with relay flag
-- Node popup (right-click): Edit, Deploy Nebula, Delete node, Remove Nebula
+- Edit/Delete buttons on node cards (hover)
+- Edit button on link line (hover)
+- Two link labels — one at each end of the line
+- Cellular link type — 4th type (yellow dashed line)
+- 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
 
 ## Installation
