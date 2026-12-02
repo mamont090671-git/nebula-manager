@@ -441,7 +441,7 @@ function renderNodes() {
         <span>${esc(n.label)}</span>
         ${n.is_lh ? '<span class="lh-badge">LH</span>' : ''}
         ${n.is_relay ? '<span class="relay-badge">RLY</span>' : ''}
-        ${n.use_relays ? '<span class="badge badge-blue" style="margin-left:4px;font-size:9px">RELAY</span>' : ''}
+        ${n.use_relays ? '<span class="badge badge-blue" style="margin-left:4px;font-size:9px">use relay</span>' : ''}
         ${has_nebula ? '' : '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">Net device</span>'}
       </div>
       ${nebula_rows}
