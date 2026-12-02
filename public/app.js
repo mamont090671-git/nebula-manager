@@ -185,7 +185,7 @@ const statusEl = document.getElementById('status-text');
 let linkPopup = document.getElementById('link-popup');
 let linkTypePicker = document.getElementById('link-type-picker');
 const minimapCanvas = document.getElementById('minimap-canvas');
-const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+const minimapCtx = minimapCanvas.getContext('2d');
 
 const ICONS = {
   server: 'Server', switch: 'Switch', router: 'Router', firewall: 'Firewall',
@@ -762,7 +762,6 @@ function clearLinkPreview() {
 //  MINIMAP
 // ═══════════════════════════════════════════
 function updateMinimap() {
-  if (!minimapCanvas || !minimapCtx) return;
   const mc = minimapCanvas, mw = 180, mh = 120;
   mc.width = mw; mc.height = mh;
   minimapCtx.clearRect(0, 0, mw, mh);
@@ -771,11 +770,6 @@ function updateMinimap() {
     minX = Math.min(minX, n.x); minY = Math.min(minY, n.y);
     maxX = Math.max(maxX, n.x + 300); maxY = Math.max(maxY, n.y + 90);
   });
-  // Облако тоже учитываем
-  if (cloud.visible) {
-    minX = Math.min(minX, cloud.x); minY = Math.min(minY, cloud.y);
-    maxX = Math.max(maxX, cloud.x + 160); maxY = Math.max(maxY, cloud.y + 120);
-  }
   if (minX === Infinity) { minX = -200; minY = -200; maxX = 200; maxY = 200; }
   const pad = 20, rangeX = maxX - minX + pad * 2 || 1, rangeY = maxY - minY + pad * 2 || 1;
   const scale = Math.min(mw / rangeX, mh / rangeY);
@@ -794,16 +788,6 @@ function updateMinimap() {
     minimapCtx.fillStyle = NODE_COLORS[n.type] || '#4a90d9';
     minimapCtx.fillRect(p.x, p.y, Math.max(4, 300 * scale), Math.max(2, 90 * scale));
   });
-  // Облако в миникарте
-  if (cloud.visible) {
-    const p = toMM(cloud.x, cloud.y);
-    minimapCtx.fillStyle = '#161b22';
-    minimapCtx.fillRect(p.x, p.y, Math.max(4, 160 * scale), Math.max(2, 120 * scale));
-    minimapCtx.fillStyle = '#8b949e';
-    minimapCtx.font = `${Math.max(8, 10 * scale)}px sans-serif`;
-    minimapCtx.textAlign = 'center';
-    minimapCtx.fillText('Internet', p.x + 80 * scale, p.y + 60 * scale);
-  }
   const wSize = wrap.getBoundingClientRect(), vw = wSize.width / zoom, vh = wSize.height / zoom;
   const vt = { x: -panX / zoom, y: -panY / zoom };
   const tl = toMM(vt.x, vt.y), br = toMM(vt.x + vw, vt.y + vh);
