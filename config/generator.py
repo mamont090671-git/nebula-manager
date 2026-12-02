@@ -157,7 +157,7 @@ class ConfigGenerator:
         network_subnet: str = "192.168.10.0/24",
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
-        is_lighthouse = node_type == "lighthouse"
+        is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
         is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
