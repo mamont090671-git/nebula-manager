@@ -186,18 +186,18 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 ## Использование
 
-> **Важно:** первый узел (lighthouse) создаётся вручную → экспорт → остальные — авто-подстановка из config-nebula.yaml.
+> **Порядок:** первый узел → экспорт → остальные узлы → авто.
 
-### Шаг 1: Первый узел (Lighthouse) — вручную
+### Шаг 1: Первый узел (Lighthouse)
 
-Нажмите `+ Node` → заполните поля:
+Нажать `+ Node` → заполнить:
 
 1. **Name** → `mh`
 2. **Type** → `Server`
-3. **Nebula IP** → `10.64.0.1`
+3. **Nebula IP** → `10.64.0.1` (обязательно!)
 4. **Nebula Port** → `1194`
-5. **IP Suffix** → `101` ← **обязательно!** без него экспорт сломается
-6. **Public IP** → `85.140.x.x` (публичный IPv4)
+5. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
+6. **Public IP** → `85.140.x.x` (обязательно! для relay-валидации)
 7. **Groups** → `home,ssh,ssh_lan`
 8. **Lighthouse** → ✓
 9. **Relay** → ✓
@@ -205,17 +205,15 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 11. **SSH target** → `root@85.140.x.x`
 12. **Description** → (необязательно)
 
-Base IPv4/IPv6 и Local IP — **НЕ заполнять** (они для авто-подстановки следующих узлов).
-
-Нажать `Save`.
+Остальные поля — НЕ заполнять. Нажать `Save`.
 
 ### Шаг 2: Экспорт
 
-Нажать `Nebula` → config-nebula.yaml создан. **Без экспорта авто-подстановка не работает!**
+Нажать `Nebula` → config-nebula.yaml создан.
 
 ### Шаг 3: Остальные узлы — авто
 
-Нажать `+ Node` → заполнить **ТОЛЬКО**:
+Нажать `+ Node` → заполнить:
 
 1. **Name** → `fl-hysteria`
 2. **Public IP** → `85.140.y.y`
@@ -223,7 +221,7 @@ Base IPv4/IPv6 и Local IP — **НЕ заполнять** (они для авт
 4. **Lighthouse** → ✓ (если тоже lighthouse)
 5. **Relay** → ✓ (если relay)
 
-**Авто-подстановка** из config-nebula.yaml:
+**Авто из config-nebula.yaml:**
 
 | Авто | Откуда |
 |------|--------|
@@ -232,9 +230,7 @@ Base IPv4/IPv6 и Local IP — **НЕ заполнять** (они для авт
 | IP Suffix | suffix_lh + 1 |
 | Nebula IP | Base IPv4 + Suffix |
 | IPv6 Nebula | Base IPv6 + Suffix |
-| IPv4 (читай) | то же |
-| Сеть (читай) | из Base |
-| Nebula Port | порт lighthouse, если Public IP заполнен |
+| Nebula Port | порт lighthouse |
 
 ### 2. Экспорт в config-nebula.yaml
 ```bash
