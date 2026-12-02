@@ -92,10 +92,12 @@ class ConfigGenerator:
         """Строит hosts для маяка (пусто — на Lighthouse hosts ДОЛЖЕН быть пустым по доке Nebula)."""
         return None
 
-    def build_relays_servers(self, relay_servers_list: list) -> str:
-        """Строит relay.relays: секцию из списка relay-серверов."""
+    def build_relays_servers(self, relay_servers_list: list) -> str | None:
+        """Строит relay.relays: секцию из списка relay-серверов.
+        Возвращает None если нет relay-серверов — значит закомментировать relays:.
+        """
         if not relay_servers_list:
-            return "    # Нет relay-серверов"
+            return None
         lines = []
         for ip in relay_servers_list:
             lines.append(f'    - "{ip}"')
@@ -175,7 +177,7 @@ class ConfigGenerator:
             else:
                 use_relays_val = "true" if port_val == "0" else "false"
 
-        relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
+        relays_val = self.build_relays_servers(relay_servers) if not is_relay else None
         listen_host = "::"
 
         # Порт: если у узла пустой порт и есть public_ip — берём порт маяка, иначе — свой или дефолт
@@ -206,7 +208,10 @@ class ConfigGenerator:
         result = result.replace("{{AM_LIGHTHOUSE}}", am_lighthouse_val)
         result = result.replace("{{AM_AWARE}}", am_aware_val)
         result = result.replace("{{USE_RELAYS}}", use_relays_val)
-        result = result.replace("    # RELAYS", relays_val)
+        if relays_val is None:
+            result = result.replace("  relays:\n    # RELAYS\n", "  #relays:\n")
+        else:
+            result = result.replace("    # RELAYS", relays_val)
         result = result.replace("{{LISTEN_HOST}}", listen_host)
         result = result.replace("{{LISTEN_PORT}}", listen_port)
         result = result.replace("  # FIREWALL", self.build_firewall_rules([]))
