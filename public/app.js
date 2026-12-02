@@ -185,7 +185,7 @@ const statusEl = document.getElementById('status-text');
 let linkPopup = document.getElementById('link-popup');
 let linkTypePicker = document.getElementById('link-type-picker');
 const minimapCanvas = document.getElementById('minimap-canvas');
-const minimapCtx = minimapCanvas.getContext('2d');
+const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
 const ICONS = {
   server: 'Server', switch: 'Switch', router: 'Router', firewall: 'Firewall',
@@ -762,6 +762,7 @@ function clearLinkPreview() {
 //  MINIMAP
 // ═══════════════════════════════════════════
 function updateMinimap() {
+  if (!minimapCanvas || !minimapCtx) return;
   const mc = minimapCanvas, mw = 180, mh = 120;
   mc.width = mw; mc.height = mh;
   minimapCtx.clearRect(0, 0, mw, mh);
