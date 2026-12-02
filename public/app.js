@@ -1223,6 +1223,7 @@ document.addEventListener('keydown', e => {
   }
   if (e.key === 'Escape') {
     closeLinkModal(); closeNodeModal(); clearLinkPreview();
+    closeCloudRename();
   }
 });
 
@@ -1402,14 +1403,25 @@ async function deleteCloud(e) {
 }
 
 function editCloudName() {
-  const name = prompt('Cloud name:', cloud.name || 'Internet');
-  if (name !== null) {
-    cloud.name = name || 'Internet';
-    renderAll();
-    saveMap();
-    showStatus('Cloud name updated', true);
-  }
+  document.getElementById('cloud-rename-input').value = cloud.name || 'Internet';
+  document.getElementById('cloud-rename-modal').classList.add('open');
+  setTimeout(() => document.getElementById('cloud-rename-input').focus(), 100);
 }
+function closeCloudRename() {
+  document.getElementById('cloud-rename-modal').classList.remove('open');
+}
+function saveCloudRename() {
+  const name = document.getElementById('cloud-rename-input').value.trim();
+  cloud.name = name || 'Internet';
+  closeCloudRename();
+  renderAll();
+  saveMap();
+  showStatus('Cloud name updated', true);
+}
+
+document.getElementById('cloud-rename-input')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { saveCloudRename(); }
+});
 
 // Cloud drag events
 document.addEventListener('mousemove', e => {
