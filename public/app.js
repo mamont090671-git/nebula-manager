@@ -446,6 +446,7 @@ function renderNodes() {
       </div>
       ${nebula_rows}
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
+      ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${n.groups.join(', ')}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
         <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>
