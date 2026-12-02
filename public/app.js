@@ -556,22 +556,36 @@ function renderLinks() {
     const delGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     delGroup.setAttribute('class', 'link-del-btn');
     delGroup.style.cursor = 'pointer';
-    delGroup.addEventListener('mousedown', e => e.stopPropagation());
+    delGroup.style.transform = `translate(${midX - 10}px, ${midY - 10}px)`;
 
-    const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-    delBtn.setAttribute('cx', midX); delBtn.setAttribute('cy', midY);
-    delBtn.setAttribute('r', '12'); delBtn.setAttribute('fill', '#e94560');
-    delBtn.setAttribute('stroke', '#fff'); delBtn.setAttribute('stroke-width', '2');
+    const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
+    delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
+    delBtn.setAttribute('rx', '4');
+    delBtn.setAttribute('fill', '#161b22');
+    delBtn.setAttribute('stroke', '#30363d');
+    delBtn.setAttribute('stroke-width', '1');
     delBtn.setAttribute('pointer-events', 'all');
 
     const delText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    delText.setAttribute('x', midX); delText.setAttribute('y', midY + 4);
+    delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
     delText.setAttribute('text-anchor', 'middle');
-    delText.setAttribute('fill', '#fff'); delText.setAttribute('font-size', '14');
-    delText.setAttribute('font-weight', 'bold');
+    delText.setAttribute('fill', '#8b949e');
+    delText.setAttribute('font-size', '12');
+    delText.setAttribute('font-weight', '600');
     delText.setAttribute('pointer-events', 'none');
     delText.textContent = '✕';
 
+    delGroup.addEventListener('mouseenter', () => {
+      delBtn.setAttribute('fill', '#1c2333');
+      delBtn.setAttribute('stroke', '#484f58');
+      delText.setAttribute('fill', '#f85149');
+    });
+    delGroup.addEventListener('mouseleave', () => {
+      delBtn.setAttribute('fill', '#161b22');
+      delBtn.setAttribute('stroke', '#30363d');
+      delText.setAttribute('fill', '#8b949e');
+    });
     delGroup.addEventListener('click', e => {
       e.stopPropagation();
       links = links.filter(l => l.id !== link.id);
