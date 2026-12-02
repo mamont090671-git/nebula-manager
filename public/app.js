@@ -525,11 +525,14 @@ function renderLinks() {
     group.appendChild(path);
 
     if (link.label) {
-      const midX = (src.x + tgt.x) / 2, midY = (src.y + tgt.y) / 2;
+      const isLeft = sourceSide === 'left';
+      const anchor = isLeft ? 'start' : 'end';
+      const lx = isLeft ? src.x - 8 : tgt.x + 8;
+      const ly = isLeft ? src.y : tgt.y;
       const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      labelEl.setAttribute('x', midX);
-      labelEl.setAttribute('y', midY - 6);
-      labelEl.setAttribute('text-anchor', 'middle');
+      labelEl.setAttribute('x', lx);
+      labelEl.setAttribute('y', ly + 4);
+      labelEl.setAttribute('text-anchor', anchor);
       labelEl.setAttribute('fill', color);
       labelEl.setAttribute('font-size', '11');
       labelEl.setAttribute('font-family', 'monospace');
