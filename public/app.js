@@ -1347,16 +1347,16 @@ function renderCloud() {
   el.style.left = cloud.x + 'px';
   el.style.top = cloud.y + 'px';
 
-  el.innerHTML = `
+  el.innerHTML = `\
     <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="pointer-events: none;">
       <path d="M40 80 Q40 55 65 55 Q70 30 100 30 Q130 30 135 55 Q160 55 160 80 Q160 105 135 105 L40 105 Q15 105 15 80 Q15 55 40 55Z" fill="#161b22" stroke="#30363d" stroke-width="2"/>
-      <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
+      <text x="80" y="68" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
+      <text x="80" y="100" text-anchor="middle" fill="#6e7681" font-size="10" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="500">${esc(cloud.name)}</text>
     </svg>
     <div class="cloud-actions">
       <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); editCloudName()" data-tooltip="Rename">✏</button>
       <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" data-tooltip="Delete cloud">✕</button>
     </div>
-    <div class="cloud-label">${esc(cloud.name)}</div>
     <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
     <div class="conn-dot bottom" data-side="bottom" data-node="__cloud__"></div>
     <div class="conn-dot left" data-side="left" data-node="__cloud__"></div>
