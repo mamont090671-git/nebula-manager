@@ -186,7 +186,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 ## Использование
 
-> **Важно:** авто-подстановка работает ПОСЛЕ экспорта в config-nebula.yaml. Первый узел — заполнять вручную.
+> **Важно:** авто-подстановка работает из `config-nebula.yaml`. Первый узел (lighthouse) — заполнять вручную, потом экспорт, потом остальные — авто.
 
 ### Шаг 1: Первый узел (Lighthouse) — вручную
 
@@ -199,16 +199,16 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 | **Nebula IP** | `10.64.0.1` (любой свободный адрес) |
 | **Nebula Port** | `1194` |
 | **Public IP** | `85.140.x.x` (публичный IPv4 сервера) |
+| **Groups** | `home,ssh,ssh_lan` |
 | **Lighthouse** | ✓ галочка |
 | **Relay** | ✓ галочка (если будет relay) |
 | **SSH target** | `root@85.140.x.x` |
-| **Groups** | `home,ssh,ssh_lan` (или свои) |
 
 Нажать `Save`.
 
 ### Шаг 2: Экспорт в config-nebula.yaml
 
-Нажмите `Nebula` → топология сохранится в `config-nebula.yaml`.
+Нажмите `Nebula` → топология сохранится в `config-nebula.yaml`. **Без этого шага авто-подстановка не работает!**
 
 ### Шаг 3: Остальные узлы — авто-подстановка
 
@@ -223,7 +223,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 | **Lighthouse** | ✓ если тоже lighthouse |
 | **Relay** | ✓ если relay |
 
-Остальные поля заполнятся **автоматически**:
+Остальные поля заполнятся **автоматически** из config-nebula.yaml:
 
 | Авто-поле | Откуда берётся |
 |-----------|----------------|
