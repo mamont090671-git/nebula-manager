@@ -1014,6 +1014,20 @@ function onBaseChange() { computeFromBase(); }
 // ═══════════════════════════════════════════
 //  NODE CRUD
 // ═══════════════════════════════════════════
+function onTypeChange() {
+  const type = document.getElementById('nm-type').value;
+  const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
+  if (netDevices.has(type)) {
+    // Сетевые устройства — очищаем auto-IП
+    document.getElementById('nm-auto-ipv4').value = '';
+    document.getElementById('nm-auto-ipv6').value = '';
+    document.getElementById('nm-auto-ipv4').style.borderColor = '';
+    document.getElementById('nm-auto-ipv6').style.borderColor = '';
+    document.getElementById('nm-network-info').value = '';
+    document.getElementById('nm-network-info').style.borderColor = '';
+  }
+}
+
 function openAddNode() {
   editingNode = null;
   document.getElementById('node-modal-title').textContent = 'New Node';
@@ -1323,7 +1337,10 @@ function saveNodeModal() {
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
-    editingNode.has_nebula = !!(ip_nebula || ipv6_nebula);
+    // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
+    const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
+    const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
+    editingNode.has_nebula = netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
     const wSize = wrap.getBoundingClientRect();
@@ -1334,7 +1351,7 @@ function saveNodeModal() {
       ip_nebula, ipv6_nebula,
       base_ipv4, base_ipv6,
       ip_suffix,
-      has_nebula: !!(ip_nebula || ipv6_nebula),
+      has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
       _node_type: type,

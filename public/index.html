@@ -669,7 +669,7 @@
         <div class="field"><label>Name</label><input id="nm-label" pattern="[a-zA-Z0-9_-]+" placeholder="Node name (a-z, 0-9, -, _)" /></div>
         <div class="row">
           <div class="field"><label>Type</label>
-            <select id="nm-type">
+            <select id="nm-type" onchange="onTypeChange()">
               <option value="server">Server</option>
               <option value="switch">Switch</option>
               <option value="router">Router</option>
