@@ -560,7 +560,7 @@ function renderLinks() {
     const delGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     delGroup.setAttribute('class', 'link-del-btn');
     delGroup.style.cursor = 'pointer';
-    delGroup.style.transform = `translate(${midX - 10}px, ${midY - 10}px)`;
+    delGroup.style.transform = `translate(${midX + 14}px, ${midY - 10}px)`;
     delGroup.setAttribute('data-tooltip', 'Delete link');
 
     const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -605,7 +605,7 @@ function renderLinks() {
     const editGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     editGroup.setAttribute('class', 'link-edit-btn');
     editGroup.style.cursor = 'pointer';
-    editGroup.style.transform = `translate(${midX - 10}px, ${midY - 10}px)`;
+    editGroup.style.transform = `translate(${midX - 24}px, ${midY - 10}px)`;
     editGroup.setAttribute('data-tooltip', 'Edit link');
 
     const editBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
