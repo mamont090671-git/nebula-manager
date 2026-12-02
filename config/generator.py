@@ -100,7 +100,7 @@ class ConfigGenerator:
             return None
         lines = []
         for ip in relay_servers_list:
-            lines.append(f'    - "{ip}"')
+            lines.append(f'    - {ip}')
         return "\n".join(lines)
 
     def build_inline_ca_block(self, ca_pem: str) -> str | None:
