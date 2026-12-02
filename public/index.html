@@ -85,6 +85,24 @@
       }
       #toolbar .status.saved { color: var(--green); }
 
+      /* ── GitHub link ── */
+      .gh-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 4px;
+        border-radius: 4px;
+        transition: background 0.15s;
+        line-height: 0;
+      }
+      .gh-link:hover { background: var(--bg); }
+      .gh-link img {
+        width: 18px;
+        height: 18px;
+        display: block;
+        filter: brightness(0.85) saturate(0.9);
+      }
+      .gh-link:hover img { filter: brightness(1) saturate(1); }
+
       /* ── Canvas ── */
       #canvas-wrap {
         flex: 1;
@@ -640,6 +658,8 @@
         <button onclick="openNetSettings()">Settings</button>
         <button onclick="exportNebulaConfig()">Nebula</button>
         <button onclick="deployNebula()">Deploy</button>
+        <div class="sep"></div>
+        <a href="https://github.com/mamont090671-git/nebula-manager" target="_blank" rel="noopener" class="gh-link" title="GitHub"><img src="63111671.png" alt="GitHub"></a>
         <div class="sep"></div>
         <button onclick="shutdownApp()">Exit</button>
         <div class="sep"></div>
