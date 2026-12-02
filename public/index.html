@@ -449,34 +449,6 @@
       }
       .link-popup button:hover { background: var(--surface-hover); }
       .link-popup button.del { color: var(--red); }
-      .node-popup {
-        position: absolute;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 6px;
-        z-index: 300;
-        display: none;
-        min-width: 160px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-      }
-      .node-popup.open { display: block; }
-      .node-popup button {
-        display: block;
-        width: 100%;
-        padding: 6px 10px;
-        border: none;
-        background: transparent;
-        color: var(--text);
-        cursor: pointer;
-        text-align: left;
-        font-size: 13px;
-        border-radius: 4px;
-        font-weight: 500;
-      }
-      .node-popup button:hover { background: var(--surface-hover); }
-      .node-popup button.del:hover { color: var(--red); }
-      .node-popup .separator { height: 1px; background: var(--border); margin: 4px 0; }
 
       /* ── Minimap ── */
       #minimap {
@@ -778,16 +750,6 @@
     <div class="link-popup" id="link-popup">
       <button onclick="editLink()">Edit</button>
       <button class="del" onclick="deleteLink()">Delete</button>
-    </div>
-
-    <!-- Node Popup -->
-    <div class="node-popup" id="node-popup">
-      <button onclick="editNodeFromPopup()">Edit</button>
-      <button onclick="deployNebulaFromNode()">Deploy Nebula</button>
-      <div class="separator"></div>
-      <button class="del" onclick="deleteNodeFromPopup()">Delete node</button>
-      <div class="separator"></div>
-      <button class="del" onclick="removeNebulaFromNode()">Remove Nebula</button>
     </div>
 
     <!-- Link Type Picker -->

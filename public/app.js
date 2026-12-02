@@ -175,15 +175,13 @@ let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
 let currentLinkType = 'physical';
 let selectedNodeId = null;
-let editingNode = null, editingLink = null, editingNodeFromPopup = null;
-let nodePopupNode = null;
+let editingNode = null, editingLink = null;
 
 const canvas = document.getElementById('canvas');
 const svgLayer = document.getElementById('svg-layer');
 const wrap = document.getElementById('canvas-wrap');
 const statusEl = document.getElementById('status-text');
 let linkPopup = document.getElementById('link-popup');
-let nodePopup = document.getElementById('node-popup');
 let linkTypePicker = document.getElementById('link-type-picker');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
@@ -780,20 +778,16 @@ wrap.addEventListener('wheel', e => {
 
 wrap.addEventListener('contextmenu', e => {
   e.preventDefault();
-  linkPopup.classList.remove('open'); nodePopup.classList.remove('open');
+  linkPopup.classList.remove('open');
   const nodeEl = e.target.closest('.node-card');
   if (nodeEl) {
     selectedNodeId = nodeEl.dataset.id;
-    nodePopupNode = nodes.find(n => n.id === selectedNodeId);
-    nodePopup.style.left = Math.min(e.clientX, window.innerWidth - 200) + 'px';
-    nodePopup.style.top = Math.min(e.clientY, window.innerHeight - 150) + 'px';
-    nodePopup.classList.add('open');
     renderAll();
   }
 });
 document.addEventListener('click', e => {
-  if (e.target.closest('.link-popup') || e.target.closest('.node-popup') || e.target.closest('.link-type-picker')) return;
-  linkPopup.classList.remove('open'); nodePopup.classList.remove('open');
+  if (e.target.closest('.link-popup') || e.target.closest('.link-type-picker')) return;
+  linkPopup.classList.remove('open');
 });
 
 // ═══════════════════════════════════════════
@@ -959,18 +953,6 @@ async function deleteNode(id) {
   links = links.filter(l => l.source !== id && l.target !== id);
   selectedNodeId = null; saveMap(); renderAll();
   showStatus('Node deleted', true);
-}
-
-function editNodeFromPopup() {
-  nodePopup.classList.remove('open');
-  if (!nodePopupNode) return;
-  openEditNode(nodePopupNode.id);
-}
-
-function deleteNodeFromPopup() {
-  nodePopup.classList.remove('open');
-  if (!nodePopupNode) return;
-  deleteNode(nodePopupNode.id);
 }
 
 async function removeNebulaFromNode(nodeId) {
