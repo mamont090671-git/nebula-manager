@@ -529,14 +529,19 @@ function renderLinks() {
       const isTop = sourceSide === 'top';
       const anchor = isLeft ? 'start' : 'end';
       let lx, ly;
+      // Label position: outside the card, ON the line
       if (isLeft) {
+        // Source on left → label left of source card
         lx = src.x - 20; ly = src.y;
       } else if (sourceSide === 'right') {
-        lx = tgt.x + 20; ly = tgt.y;
+        // Source on right → label right of source card
+        lx = src.x + 20; ly = src.y;
       } else if (isTop) {
+        // Source on top → label above source card
         lx = src.x; ly = src.y - 20;
       } else {
-        lx = tgt.x; ly = tgt.y + 20;
+        // Source on bottom → label below source card
+        lx = src.x; ly = src.y + 20;
       }
       const labelText = isLeft ? (link.source_label || '') : (link.target_label || '');
       if (labelText) {
