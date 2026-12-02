@@ -1119,23 +1119,34 @@ async function loadBaseFromLighthouse() {
     baseIpv6El.title = 'Нет IPv6 у маяка — введите вручную';
   }
   // Авто-suffix: следующий свободный после всех существующих
+  // Берём октету из nebula_ip.ipv4 маяка (фактический IP, а не сеть)
   let autoSuffix = '';
-  if (lhIpv4) {
-    const octets = lhIpv4.split('.');
-    const lhSuffix = parseInt(octets[3]) || 0;
-    // Собираем все занятые suffix из config
-    const usedSuffixes = new Set();
-    try {
-      const configData = JSON.parse(JSON.stringify(config));
-      const allNodes = { ...(configData.lighthouse || {}), ...(configData.hosts || {}) };
-      for (const [, nd] of Object.entries(allNodes)) {
-        const s = nd.ip_suffix;
-        if (s && typeof s === 'number') usedSuffixes.add(s);
+  let lhActualIpv4 = '';
+  try {
+    const configData = JSON.parse(JSON.stringify(config));
+    const allNodes = { ...(configData.lighthouse || {}), ...(configData.hosts || {}) };
+    // Находим первый lighthouse с фактическим nebula_ip
+    for (const [name, nd] of Object.entries(allNodes)) {
+      if (nd.am_lighthouse && nd.nebula_ip && nd.nebula_ip.ipv4) {
+        lhActualIpv4 = nd.nebula_ip.ipv4.split('/')[0];
+        break;
       }
-    } catch {}
+    }
+    // Собираем все занятые suffix
+    usedSuffixes = new Set();
+    for (const [name, nd] of Object.entries(allNodes)) {
+      const s = nd.ip_suffix;
+      if (s && typeof s === 'number') usedSuffixes.add(s);
+    }
+  } catch (e) {
+    console.error('loadBaseFromLighthouse auto-suffix error:', e);
+  }
+  if (lhActualIpv4) {
+    const octets = lhActualIpv4.split('.');
+    const lhSuffix = parseInt(octets[3]) || 0;
     // Берём следующий свободный, начиная с lhSuffix+1
     let candidate = lhSuffix + 1;
-    while (usedSuffixes.has(candidate) && candidate < 254) candidate++;
+    while (usedSuffixes && usedSuffixes.has(candidate) && candidate < 254) candidate++;
     if (candidate <= 254) autoSuffix = String(candidate);
     else autoSuffix = String(lhSuffix);
   }
