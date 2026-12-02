@@ -100,7 +100,7 @@ class ConfigGenerator:
             return None
         lines = []
         for ip in relay_servers_list:
-            lines.append(f'    - {ip}')
+            lines.append(f"    - {ip}")
         return "\n".join(lines)
 
     def build_inline_ca_block(self, ca_pem: str) -> str | None:
@@ -189,10 +189,7 @@ class ConfigGenerator:
 
         node_port = node_data.get("port")
         public_ip = node_data.get("public_ip", "")
-        if not node_port and public_ip and lighthouse_port:
-            listen_port = lighthouse_port
-        else:
-            listen_port = str(node_port or "4242")
+        listen_port = lighthouse_port if not node_port and public_ip and lighthouse_port else str(node_port or "4242")
 
         # Inline CA
         if isinstance(node_data, dict):
