@@ -834,15 +834,18 @@ wrap.addEventListener('mousedown', e => {
   isPanning = true;
   selectedNodeId = null;
   renderAll();
+  e.preventDefault();
 });
 
 document.addEventListener('mousemove', e => {
   if (linkMode) { renderLinkPreview(e.clientX, e.clientY); return; }
   if (isPanning && panStart) {
+    e.preventDefault();
     panX = e.clientX - panStart.x; panY = e.clientY - panStart.y;
     updateViewport(); updateMinimap(); return;
   }
   if (dragNode) {
+    e.preventDefault();
     const wp = screenToWorld(e.clientX, e.clientY);
     const nx = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - dragOffX))),
       ny = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - dragOffY)));
@@ -889,6 +892,7 @@ document.addEventListener('mouseup', e => {
     clearLinkPreview(); return;
   }
   isPanning = false; panStart = null;
+  e.preventDefault();
   if (dragNode) {
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) el.classList.remove('dragging');
@@ -1937,6 +1941,7 @@ document.getElementById('cloud-rename-input')?.addEventListener('keydown', e => 
 // Cloud drag events
 document.addEventListener('mousemove', e => {
   if (!dragCloud) return;
+  e.preventDefault();
   const wp = screenToWorld(e.clientX, e.clientY);
   cloud.x = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - cloudDragOffX)));
   cloud.y = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - cloudDragOffY)));
