@@ -602,6 +602,33 @@
       .badge-yellow { background: rgba(210, 153, 34, 0.15); color: var(--yellow); }
       .badge-red { background: rgba(248, 81, 73, 0.15); color: var(--red); }
       .badge-blue { background: rgba(88, 166, 255, 0.15); color: var(--accent); }
+
+      /* ── Tooltip ── */
+      .nm-tooltip {
+        position: absolute;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font-size: 11px;
+        color: var(--text-dim);
+        white-space: nowrap;
+        pointer-events: none;
+        z-index: 500;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        opacity: 0;
+        transition: opacity 0.12s;
+      }
+      .nm-tooltip.visible { opacity: 1; }
+      .nm-tooltip::after {
+        content: '';
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        transform: translateX(-50%);
+        border: 4px solid transparent;
+        border-top-color: var(--border);
+      }
     </style>
   </head>
   <body>
@@ -747,9 +774,9 @@
     <div id="link-type-picker" class="link-type-picker">
       <div class="ltl">Link type:</div>
       <div class="ltb">
-        <button data-type="physical" class="lt-btn" title="Physical">P</button>
-        <button data-type="wifi" class="lt-btn" title="WiFi">W</button>
-        <button data-type="virtual" class="lt-btn" title="Virtual">V</button>
+        <button data-type="physical" class="lt-btn" data-tooltip="Physical">P</button>
+        <button data-type="wifi" class="lt-btn" data-tooltip="WiFi">W</button>
+        <button data-type="virtual" class="lt-btn" data-tooltip="Virtual">V</button>
       </div>
     </div>
 
@@ -780,6 +807,9 @@
         </div>
       </div>
     </div>
+
+    <!-- Tooltip -->
+    <div class="nm-tooltip" id="nm-tooltip"></div>
 
     <script src="app.js?v=3"></script>
   </body>

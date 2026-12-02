@@ -71,6 +71,31 @@ function confirmYes() {
 
 document.getElementById('confirm-confirm-btn')?.addEventListener('click', confirmYes);
 
+// ── Custom Tooltip ──
+const tooltipEl = document.getElementById('nm-tooltip');
+let _tooltipTimer = null;
+
+function showTooltip(text, el) {
+  if (!tooltipEl) return;
+  tooltipEl.textContent = text;
+  tooltipEl.classList.add('visible');
+  const rect = el.getBoundingClientRect();
+  const w = tooltipEl.offsetWidth || 100;
+  let left = rect.left + rect.width / 2 - w / 2;
+  let top = rect.top - 8;
+  // Clamp to viewport
+  if (left < 4) left = 4;
+  if (left + w > window.innerWidth - 4) left = window.innerWidth - w - 4;
+  if (top < 4) top = rect.bottom + 8;
+  tooltipEl.style.left = left + 'px';
+  tooltipEl.style.top = top + 'px';
+}
+
+function hideTooltip() {
+  if (!tooltipEl) return;
+  tooltipEl.classList.remove('visible');
+}
+
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     closeTokenModal();
@@ -387,8 +412,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span>${n.ip_local || '—'}</span></span></div>`;
     const deploy_buttons = has_nebula ? `
-        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" title="Deploy Nebula">D</button>
-        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" title="Remove Nebula">R</button>` : '';
+        <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
+        <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
     el.innerHTML = `
       <div class='node-header'>
         <span class='icon'>${icon}</span>
@@ -402,8 +427,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
       <div class="node-actions">
         ${deploy_buttons}
-        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" title="Edit">✏</button>
-        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" title="Delete">✕</button>
+        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>
+        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" data-tooltip="Delete">✕</button>
       </div>
       <div class="conn-dot top" data-side="top" data-node="${n.id}"></div>
       <div class="conn-dot bottom" data-side="bottom" data-node="${n.id}"></div>
@@ -1199,6 +1224,18 @@ window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
   loadCaExpiry();
+
+  // ── Tooltip event listeners ──
+  document.querySelectorAll('[data-tooltip]').forEach(el => {
+    el.addEventListener('mouseenter', () => {
+      clearTimeout(_tooltipTimer);
+      _tooltipTimer = setTimeout(() => showTooltip(el.dataset.tooltip, el), 150);
+    });
+    el.addEventListener('mouseleave', () => {
+      clearTimeout(_tooltipTimer);
+      hideTooltip();
+    });
+  });
 });
 window.addEventListener('resize', resizeCanvas);
 
@@ -1305,7 +1342,7 @@ function renderCloud() {
       <text x="80" y="72" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
     </svg>
     <div class="cloud-actions">
-      <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" title="Delete cloud">✕</button>
+      <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" data-tooltip="Delete cloud">✕</button>
     </div>
     <div class="cloud-label">${esc(cloud.name)}</div>
     <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
