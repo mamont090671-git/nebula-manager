@@ -178,18 +178,19 @@ class ConfigGenerator:
         relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
         listen_host = "::"
 
-        # Порт: если у узла есть public_ip — берём порт маяка, иначе — свой или дефолт 4232
+        # Порт: если у узла пустой порт и есть public_ip — берём порт маяка, иначе — свой или дефолт
         lighthouse_port = ""
         for lh_data in lighthouses.values():
             lighthouse_port = lh_data.get("port", "")
             if lighthouse_port:
                 break
 
+        node_port = node_data.get("port")
         public_ip = node_data.get("public_ip", "")
-        if public_ip and lighthouse_port:
+        if not node_port and public_ip and lighthouse_port:
             listen_port = lighthouse_port
         else:
-            listen_port = str(node_data.get("port") or "4242")
+            listen_port = str(node_port or "4242")
 
         # Inline CA
         if isinstance(node_data, dict):
