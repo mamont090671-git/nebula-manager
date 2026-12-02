@@ -1387,6 +1387,13 @@ function saveNodeModal() {
 
   // Авто-порт: только для НЕ-лайтхаусов
   // Лайтхаус: порт берётся из поля формы (пользователь вводит сам)
+  // Обновляем _LH_PORT из текущих нод (может измениться при редактировании маяка)
+  for (const n of nodes) {
+    if (n.is_lh && n.port_nebula) {
+      _LH_PORT = n.port_nebula;
+      break;
+    }
+  }
   let finalPort = port_nebula;
   if (!is_lh) {
     if (port_nebula) {
