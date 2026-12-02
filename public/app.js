@@ -212,7 +212,7 @@ function showStatus(msg, saved) {
   statusEl.className = 'status' + (saved ? ' saved' : '');
 }
 function getConnPoint(nodeId, side) {
-  if (nodeId === '__cloud__') return getCloudPoint(side);
+  if (nodeId === '__cloud__') return getCloudPoint('center');
   const n = nodes.find(x => x.id === nodeId);
   if (!n) return { x: 0, y: 0 };
   const el = canvas.querySelector(`.node-card[data-id="${nodeId}"]`);
@@ -233,6 +233,8 @@ function getConnPoint(nodeId, side) {
 
 function getCloudPoint(side) {
   const cw = 160, ch = 120;
+  // Центр облака
+  if (side === 'center') return { x: cloud.x + cw / 2, y: cloud.y + ch / 2 };
   switch (side) {
     case 'top': return { x: cloud.x + cw / 2, y: cloud.y };
     case 'bottom': return { x: cloud.x + cw / 2, y: cloud.y + ch };
@@ -247,7 +249,7 @@ function getCloudPoint(side) {
 }
 
 function getClosestSides(srcId, tgtId) {
-  const sides = ['top', 'bottom', 'left', 'right', 'tl', 'tr', 'bl', 'br'];
+  const sides = ['top', 'bottom', 'left', 'right', 'tl', 'tr', 'bl', 'br', 'center'];
   let best = { sourceSide: 'right', targetSide: 'left', dist: Infinity };
   for (const s of sides) {
     const p1 = getConnPoint(srcId, s);
@@ -1852,14 +1854,7 @@ function renderCloud() {
       <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); editCloudName()" data-tooltip="Rename">✏</button>
       <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteCloud()" data-tooltip="Delete cloud">✕</button>
     </div>
-    <div class="conn-dot top" data-side="top" data-node="__cloud__"></div>
-    <div class="conn-dot bottom" data-side="bottom" data-node="__cloud__"></div>
-    <div class="conn-dot left" data-side="left" data-node="__cloud__"></div>
-    <div class="conn-dot right" data-side="right" data-node="__cloud__"></div>
-    <div class="conn-dot tl" data-side="top" data-node="__cloud__"></div>
-    <div class="conn-dot tr" data-side="top" data-node="__cloud__"></div>
-    <div class="conn-dot bl" data-side="bottom" data-node="__cloud__"></div>
-    <div class="conn-dot br" data-side="bottom" data-node="__cloud__"></div>
+    <div class="conn-dot center" data-side="center" data-node="__cloud__" style="position:absolute;left:calc(50% - 6px);top:calc(50% - 6px);"></div>
   `;
   el.style.cursor = 'grab';
 
