@@ -545,6 +545,7 @@ function renderLinks() {
     }
 
     hitPath.addEventListener('click', e => {
+      if (e.target.closest('.link-del-btn') || e.target.closest('.link-edit-btn')) return;
       e.stopPropagation();
       let px = e.clientX, py = e.clientY;
       if (px + 220 > window.innerWidth) px = window.innerWidth - 220;
