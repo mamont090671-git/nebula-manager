@@ -14,7 +14,9 @@ import ipaddress
 
 
 def _extract_prefix_ipv4(cidr: str) -> tuple[ipaddress.IPv4Network, int]:
-    """Разбирает CIDR в (сеть, префикс-длина)."""
+    """Разбирает CIDR в (сеть, префикс-длина). Если CIDR нет — по умолчанию /24."""
+    if '/' not in cidr:
+        cidr = f"{cidr}/24"
     net = ipaddress.IPv4Network(cidr, strict=False)
     return net, net.prefixlen
 
@@ -22,7 +24,8 @@ def _extract_prefix_ipv4(cidr: str) -> tuple[ipaddress.IPv4Network, int]:
 def _replace_last_octet_ipv4(network: ipaddress.IPv4Network, suffix: int) -> str:
     """Заменяет последний октет IPv4 на suffix, возвращает CIDR-строку."""
     base = network.network_address
-    new_addr = ipaddress.IPv4Address(int(base) + suffix)
+    parts = str(base).split('.')
+    new_addr = ipaddress.IPv4Address(f"{parts[0]}.{parts[1]}.{parts[2]}.{suffix}")
     return f"{new_addr}/{network.prefixlen}"
 
 

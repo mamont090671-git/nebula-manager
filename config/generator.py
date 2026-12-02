@@ -177,7 +177,7 @@ class ConfigGenerator:
 
         relays_val = self.build_relays_servers(relay_servers) if not is_relay else "    # Нет relay-серверов"
         listen_host = "::"
-        listen_port = str(node_data.get("port", "4242"))
+        listen_port = str(node_data.get("port") or "4242")
 
         # Inline CA
         if isinstance(node_data, dict):

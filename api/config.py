@@ -69,7 +69,10 @@ async def generate_configs(request: Request):
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
-    body = await request.json()
+    body_text = await request.body()
+    body = {}
+    if body_text:
+        body = __import__("json").loads(body_text)
 
     config = shared.val.load_config()
     if config is None:
