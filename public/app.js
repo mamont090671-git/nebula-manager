@@ -1208,8 +1208,58 @@ function openEditNode(id) {
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
 
-  // Автозаполнение Base IPv4/IPv6 из первого lighthouse
-  loadBaseFromLighthouse();
+  // Авто-IП из существующих base+suffix узла
+  const baseIpv4 = n.base_ipv4 || '';
+  const baseIpv6 = n.base_ipv6 || '';
+  const suffix = n.ip_suffix || '';
+  if (baseIpv4 && suffix) {
+    const parts = baseIpv4.split('.');
+    if (parts.length === 4) {
+      parts[3] = suffix;
+      document.getElementById('nm-auto-ipv4').value = parts.join('.');
+      document.getElementById('nm-auto-ipv4').style.borderColor = 'var(--green)';
+    }
+  }
+  if (baseIpv6 && suffix) {
+    let hasDC = baseIpv6.includes('::');
+    let beforeDC = '', afterDC = '';
+    if (hasDC) {
+      const idx = baseIpv6.indexOf('::');
+      beforeDC = baseIpv6.substring(0, idx);
+      afterDC = baseIpv6.substring(idx + 2);
+    }
+    let pBefore = beforeDC ? beforeDC.split(':').filter(Boolean) : [];
+    let pAfter = afterDC ? afterDC.split(':').filter(Boolean) : [];
+    pAfter.push(String(suffix));
+    let zeroCount = 8 - pBefore.length - pAfter.length;
+    let allParts = pBefore;
+    for (let i = 0; i < zeroCount; i++) allParts.push('0');
+    allParts = allParts.concat(pAfter);
+    let bestStart = -1, bestLen = 0, curStart = -1, curLen = 0;
+    for (let i = 0; i < allParts.length; i++) {
+      if (allParts[i] === '0') {
+        if (curStart < 0) curStart = i;
+        curLen++;
+      } else {
+        if (curLen > bestLen) { bestLen = curLen; bestStart = curStart; }
+        curStart = -1; curLen = 0;
+      }
+    }
+    if (curLen > bestLen) { bestLen = curLen; bestStart = curStart; }
+    let result;
+    if (bestLen >= 2) {
+      result = allParts.slice(0, bestStart).join(':') + '::' + allParts.slice(bestStart + bestLen).join(':');
+      if (result.startsWith(':::')) result = ':' + result.slice(3);
+      if (result.endsWith(':::')) result = result.slice(0, -3) + ':';
+    } else {
+      result = allParts.join(':');
+    }
+    document.getElementById('nm-auto-ipv6').value = result;
+    document.getElementById('nm-auto-ipv6').style.borderColor = 'var(--green)';
+  }
+  if (baseIpv4) {
+    document.getElementById('nm-network-info').value = 'IPv4: ' + baseIpv4 + '/24 | IPv6: ' + (baseIpv6 || '?') + '/64 → suffix=' + suffix;
+  }
 }
 
 function closeNodeModal() {
