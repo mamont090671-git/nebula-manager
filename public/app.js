@@ -557,6 +557,7 @@ function renderLinks() {
     delGroup.setAttribute('class', 'link-del-btn');
     delGroup.style.cursor = 'pointer';
     delGroup.style.transform = `translate(${midX - 10}px, ${midY - 10}px)`;
+    delGroup.setAttribute('data-tooltip', 'Delete link');
 
     const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
