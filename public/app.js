@@ -1166,8 +1166,9 @@ function closeNodeModal() {
 function saveNodeModal() {
   const label = document.getElementById('nm-label').value.trim() || 'Unnamed';
   const type = document.getElementById('nm-type').value;
-  const ip_nebula = document.getElementById('nm-ip-nebula').value.trim();
-  const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim();
+  // Читаем вычисленные IP из auto-полей (они заполняются из Base + suffix)
+  const ip_nebula = document.getElementById('nm-auto-ipv4').value.trim() || document.getElementById('nm-ip-nebula').value.trim();
+  const ipv6_nebula = document.getElementById('nm-auto-ipv6').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim();
   const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
   const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
   const groups_str = document.getElementById('nm-groups').value.trim();
