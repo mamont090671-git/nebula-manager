@@ -1361,12 +1361,11 @@ function saveNodeModal() {
   // Лайтхаус: порт берётся из поля формы (пользователь вводит сам)
   let finalPort = port_nebula;
   if (!is_lh) {
-    // Нестандартный порт — пользователь ввёл явно, не перезаписываем
     if (port_nebula) {
       finalPort = port_nebula;
     } else if (ip_public) {
-      // Публичный IP → порт маяка из _LH_PORT
-      finalPort = _LH_PORT || '';
+      // Публичный IP → порт маяка, если нет → дефолт Nebula 1194
+      finalPort = _LH_PORT || '1194';
     } else {
       // Без публичного IP → 0
       finalPort = '0';
