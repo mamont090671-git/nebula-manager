@@ -39,6 +39,7 @@ class TestHostConfigValidation:
         host = HostConfig(
             groups="home,ssh",
             nebula_ip=NebulaIP(ipv4="192.168.10.100/24"),
+            ip_suffix=100,
             port="4242",
             public_ip="203.0.113.2",
         )
@@ -48,6 +49,7 @@ class TestHostConfigValidation:
         host = HostConfig(
             groups="home",
             nebula_ip=NebulaIP(ipv4="192.168.10.102/24"),
+            ip_suffix=102,
             port="0",
         )
         assert host.port == "0"
@@ -56,6 +58,7 @@ class TestHostConfigValidation:
         host = HostConfig(
             groups="home",
             nebula_ip=NebulaIP(ipv4="192.168.10.100/24"),
+            ip_suffix=100,
             port="0",
         )
         assert int(host.port) == 0
@@ -65,6 +68,7 @@ class TestHostConfigValidation:
             HostConfig(
                 groups="home",
                 nebula_ip=NebulaIP(ipv4="192.168.10.100/24"),
+                ip_suffix=100,
                 port="70000",
             )
 
@@ -73,6 +77,7 @@ class TestHostConfigValidation:
             HostConfig(
                 groups="home",
                 nebula_ip=NebulaIP(ipv4="192.168.10.100/24"),
+                ip_suffix=100,
                 public_ip="not-an-ip",
             )
 
@@ -80,6 +85,7 @@ class TestHostConfigValidation:
         host = HostConfig(
             groups="home",
             nebula_ip=NebulaIP(ipv4="192.168.10.103/24", ipv6="fd00:1234:5678:a::103/64"),
+            ip_suffix=103,
             port="4242",
         )
         assert host.nebula_ip.ipv6
@@ -88,6 +94,7 @@ class TestHostConfigValidation:
         host = HostConfig(
             groups="home",
             nebula_ip=NebulaIP(ipv4="192.168.10.100/24"),
+            ip_suffix=100,
         )
         assert host.name is None
 
@@ -99,6 +106,7 @@ class TestLighthouseConfigValidation:
         lh = LighthouseConfig(
             groups="home,admin",
             nebula_ip=NebulaIP(ipv4="192.168.10.101/24"),
+            ip_suffix=101,
             port="4242",
             public_ip="203.0.113.1",
             am_relay=True,
@@ -110,6 +118,7 @@ class TestLighthouseConfigValidation:
             LighthouseConfig(
                 groups="home",
                 nebula_ip=NebulaIP(ipv4="192.168.10.101/24"),
+                ip_suffix=101,
                 port="4242",
                 am_relay=True,
             )
@@ -126,6 +135,7 @@ class TestNebulaConfigValidation:
                 "lh-1": {
                     "groups": "home",
                     "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                    "ip_suffix": 101,
                     "port": "4242",
                     "public_ip": "203.0.113.1",
                     "am_relay": True,
@@ -135,6 +145,7 @@ class TestNebulaConfigValidation:
                 "server-1": {
                     "groups": "home,ssh",
                     "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                    "ip_suffix": 100,
                     "port": "4242",
                     "public_ip": "203.0.113.2",
                 }
@@ -176,6 +187,7 @@ class TestNebulaConfigValidation:
                     "host-1": {
                         "groups": "home",
                         "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                        "ip_suffix": 100,
                         "ssh_target": "invalid-format",
                     }
                 },
@@ -207,6 +219,7 @@ class TestValidateConfigSafe:
                     "lh-1": {
                         "groups": "home",
                         "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                        "ip_suffix": 101,
                         "port": "4242",
                         "public_ip": "203.0.113.1",
                         "am_relay": True,
@@ -216,6 +229,7 @@ class TestValidateConfigSafe:
                     "server-1": {
                         "groups": "home,ssh",
                         "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                        "ip_suffix": 100,
                         "port": "4242",
                         "public_ip": "203.0.113.2",
                     }
@@ -255,6 +269,7 @@ class TestRealConfigValidation:
                 "lh-1": {
                     "groups": "home,admin,ssh",
                     "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00::1/64"},
+                    "ip_suffix": 101,
                     "port": "4242",
                     "public_ip": "203.0.113.1",
                     "am_lighthouse": True,
@@ -265,6 +280,7 @@ class TestRealConfigValidation:
                 "server-1": {
                     "groups": "home,ssh",
                     "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                    "ip_suffix": 100,
                     "port": "4242",
                     "public_ip": "203.0.113.2",
                     "ssh_target": "root@203.0.113.2:/etc/nebula",
@@ -286,6 +302,7 @@ class TestRealConfigValidation:
                     "nat-client": {
                         "groups": "home",
                         "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                        "ip_suffix": 102,
                         "port": "0",
                     }
                 },

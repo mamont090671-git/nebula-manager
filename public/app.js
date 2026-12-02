@@ -920,6 +920,98 @@ function updateLinkTypePicker() {
 function pickLinkType(type) { currentLinkType = type; updateLinkTypePicker(); }
 
 // ═══════════════════════════════════════════
+//  IP SUFFIX — auto IPv4/IPv6
+// ═══════════════════════════════════════════
+function computeFromBase() {
+  const suffix = parseInt(document.getElementById('nm-ip-suffix').value);
+  const baseIpv4 = document.getElementById('nm-base-ipv4').value.trim();
+  const baseIpv6 = document.getElementById('nm-base-ipv6').value.trim();
+  const autoIpv4 = document.getElementById('nm-auto-ipv4');
+  const autoIpv6 = document.getElementById('nm-auto-ipv6');
+  const networkInfo = document.getElementById('nm-network-info');
+
+  // Сброс
+  autoIpv4.value = '';
+  autoIpv6.value = '';
+  networkInfo.value = '';
+  autoIpv4.style.borderColor = '';
+  autoIpv6.style.borderColor = '';
+  networkInfo.style.borderColor = '';
+
+  if (!suffix || suffix < 1 || suffix > 254) return;
+
+  // IPv4: base (например 192.168.10.0) + suffix → 192.168.10.suffix
+  if (baseIpv4) {
+    const parts = baseIpv4.split('.');
+    if (parts.length === 4) {
+      parts[3] = String(suffix);
+      autoIpv4.value = parts.join('.');
+      autoIpv4.style.borderColor = '';
+    } else {
+      autoIpv4.value = 'неверный формат';
+      autoIpv4.style.borderColor = 'var(--red)';
+    }
+  }
+
+  // IPv6: base (fd00:1234:5678:a::) + suffix → fd00:1234:5678:a::suffix
+  if (baseIpv6) {
+    let hasDoubleColon = baseIpv6.includes('::');
+    let beforeDouble = '', afterDouble = '';
+    if (hasDoubleColon) {
+      const idx = baseIpv6.indexOf('::');
+      beforeDouble = baseIpv6.substring(0, idx);
+      afterDouble = baseIpv6.substring(idx + 2);
+    }
+    // Парсим segments до и после ::
+    let partsBefore = beforeDouble ? beforeDouble.split(':').filter(Boolean) : [];
+    let partsAfter = afterDouble ? afterDouble.split(':').filter(Boolean) : [];
+    // Добавляем suffix как последний сегмент host части
+    partsAfter.push(String(suffix));
+    // Вычисляем сколько нулей в ::
+    let zeroCount = 8 - partsBefore.length - partsAfter.length;
+    // Собираем обратно
+    let allParts = partsBefore;
+    for (let i = 0; i < zeroCount; i++) allParts.push('0');
+    allParts = allParts.concat(partsAfter);
+    // Сжимаем обратно в ::
+    let result = allParts.join(':');
+    // Находим最长的 последовательность нулей и сжимаем
+    let bestStart = -1, bestLen = 0, curStart = -1, curLen = 0;
+    for (let i = 0; i < allParts.length; i++) {
+      if (allParts[i] === '0') {
+        if (curStart < 0) curStart = i;
+        curLen++;
+      } else {
+        if (curLen > bestLen) { bestLen = curLen; bestStart = curStart; }
+        curStart = -1; curLen = 0;
+      }
+    }
+    if (curLen > bestLen) { bestLen = curLen; bestStart = curStart; }
+    if (bestLen >= 2) {
+      result = allParts.slice(0, bestStart).join(':') + '::' + allParts.slice(bestStart + bestLen).join(':');
+      // Убираем лишние :: в начале/конце
+      result = result.replace(/^:+/, ':').replace(/:+$/, ':');
+      if (result.startsWith(':::')) result = ':' + result.slice(3);
+      if (result.endsWith(':::')) result = result.slice(0, -3) + ':';
+    }
+    autoIpv6.value = result;
+    autoIpv6.style.borderColor = '';
+  }
+
+  // Сетевая информация
+  let info = [];
+  if (baseIpv4) info.push('IPv4: ' + baseIpv4 + '/24');
+  if (baseIpv6) info.push('IPv6: ' + baseIpv6 + '/64');
+  if (info.length) {
+    networkInfo.value = info.join(' | ') + ' → suffix=' + suffix;
+    networkInfo.style.borderColor = '';
+  }
+}
+
+function onSuffixChange() { computeFromBase(); }
+function onBaseChange() { computeFromBase(); }
+
+// ═══════════════════════════════════════════
 //  NODE CRUD
 // ═══════════════════════════════════════════
 function openAddNode() {
@@ -929,6 +1021,19 @@ function openAddNode() {
   document.getElementById('nm-type').value = 'server';
   document.getElementById('nm-ip-nebula').value = '';
   document.getElementById('nm-ipv6-nebula').value = '';
+  document.getElementById('nm-ip-suffix').value = '';
+  document.getElementById('nm-base-ipv4').value = '';
+  document.getElementById('nm-base-ipv6').value = '';
+  document.getElementById('nm-auto-ipv4').value = '';
+  document.getElementById('nm-auto-ipv6').value = '';
+  document.getElementById('nm-network-info').value = '';
+  document.getElementById('nm-auto-ipv4').style.borderColor = '';
+  document.getElementById('nm-auto-ipv6').style.borderColor = '';
+  document.getElementById('nm-network-info').style.borderColor = '';
+  document.getElementById('nm-base-ipv4').style.borderColor = '';
+  document.getElementById('nm-base-ipv6').style.borderColor = '';
+  document.getElementById('nm-base-ipv4').title = '';
+  document.getElementById('nm-base-ipv6').title = '';
   document.getElementById('nm-groups').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
@@ -940,6 +1045,85 @@ function openAddNode() {
   document.getElementById('nm-desc').value = '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
+  loadBaseFromLighthouse();
+}
+
+async function loadBaseFromLighthouse() {
+  let lhIpv4 = '', lhIpv6 = '';
+  try {
+    const res = await apiFetch('/api/config');
+    if (!res.ok) {
+      console.warn('loadBaseFromLighthouse: config fetch failed', res.status);
+      document.getElementById('nm-base-ipv4').style.borderColor = 'var(--red)';
+      document.getElementById('nm-base-ipv4').title = `Ошибка загрузки: ${res.status}`;
+      document.getElementById('nm-base-ipv6').style.borderColor = 'var(--red)';
+      document.getElementById('nm-base-ipv6').title = `Ошибка загрузки: ${res.status}`;
+      return;
+    }
+    const config = await res.json();
+    const lighthouses = config['lighthouse'] || {};
+    const keys = Object.keys(lighthouses);
+    console.log('loadBaseFromLighthouse: lighthouses =', keys);
+    if (keys.length === 0) {
+      console.warn('loadBaseFromLighthouse: NO lighthouses found in config');
+      document.getElementById('nm-base-ipv4').style.borderColor = 'var(--yellow)';
+      document.getElementById('nm-base-ipv4').title = 'Нет маяков — введите Base IPv4 вручную';
+      document.getElementById('nm-base-ipv6').style.borderColor = 'var(--yellow)';
+      document.getElementById('nm-base-ipv6').title = 'Нет маяков — введите Base IPv6 вручную';
+      return;
+    }
+    for (const [name, lhData] of Object.entries(lighthouses)) {
+      console.log(`  lighthouse '${name}':`, JSON.stringify(lhData));
+      const nebula = lhData['nebula_ip'] || {};
+      if (!lhIpv4 && nebula['ipv4']) {
+        lhIpv4 = nebula['ipv4'].split('/')[0];
+        console.log('  → base IPv4:', lhIpv4);
+      }
+      if (!lhIpv6 && nebula['ipv6']) {
+        lhIpv6 = nebula['ipv6'].split('/')[0];
+        console.log('  → base IPv6:', lhIpv6);
+      }
+      if (lhIpv4 && lhIpv6) break;
+    }
+  } catch (e) {
+    console.error('loadBaseFromLighthouse error:', e);
+    document.getElementById('nm-base-ipv4').style.borderColor = 'var(--red)';
+    document.getElementById('nm-base-ipv4').title = 'Ошибка: ' + e.message;
+    document.getElementById('nm-base-ipv6').style.borderColor = 'var(--red)';
+    document.getElementById('nm-base-ipv6').title = 'Ошибка: ' + e.message;
+    return;
+  }
+  const baseIpv4El = document.getElementById('nm-base-ipv4');
+  const baseIpv6El = document.getElementById('nm-base-ipv6');
+  if (lhIpv4) {
+    baseIpv4El.value = lhIpv4;
+    baseIpv4El.style.borderColor = 'var(--green)';
+    baseIpv4El.title = 'Авто из lighthouse';
+  } else {
+    baseIpv4El.style.borderColor = 'var(--yellow)';
+    baseIpv4El.title = 'Нет IPv4 у маяка — введите вручную';
+  }
+  if (lhIpv6) {
+    baseIpv6El.value = lhIpv6;
+    baseIpv6El.style.borderColor = 'var(--green)';
+    baseIpv6El.title = 'Авто из lighthouse';
+  } else {
+    baseIpv6El.style.borderColor = 'var(--yellow)';
+    baseIpv6El.title = 'Нет IPv6 у маяка — введите вручную';
+  }
+  // Авто-suffix из первого lighthouse (берём последнюю часть IPv4)
+  let autoSuffix = '';
+  if (lhIpv4) {
+    const octets = lhIpv4.split('.');
+    autoSuffix = octets[3] || '';
+  }
+  const suffixEl = document.getElementById('nm-ip-suffix');
+  if (autoSuffix && !suffixEl.value) {
+    suffixEl.value = autoSuffix;
+  }
+  // Пересчитать IPv4/IPv6 если есть suffix
+  const suffix = document.getElementById('nm-ip-suffix').value;
+  if (suffix) computeFromBase();
 }
 
 function openEditNode(id) {
@@ -951,6 +1135,13 @@ function openEditNode(id) {
   document.getElementById('nm-type').value = n.type;
   document.getElementById('nm-ip-nebula').value = n.ip_nebula || '';
   document.getElementById('nm-ipv6-nebula').value = n.ipv6_nebula || '';
+  document.getElementById('nm-ip-suffix').value = n.ip_suffix || '';
+  document.getElementById('nm-auto-ipv4').value = n.ip_nebula || '';
+  document.getElementById('nm-auto-ipv6').value = n.ipv6_nebula || '';
+  document.getElementById('nm-network-info').value = '';
+  document.getElementById('nm-auto-ipv4').style.borderColor = '';
+  document.getElementById('nm-auto-ipv6').style.borderColor = '';
+  document.getElementById('nm-network-info').style.borderColor = '';
   document.getElementById('nm-groups').value = (n.groups || []).join(',');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
@@ -959,9 +1150,12 @@ function openEditNode(id) {
   document.getElementById('nm-ip-public').value = n.ip_public || '';
   document.getElementById('nm-ip-local').value = n.ip_local || '';
   document.getElementById('nm-ssh-target').value = n.ssh_target || '';
-  document.getElementById('nm-desc').value = n.desc || '';
+  document.getElementById('nm-desc').value = n.description || '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
+
+  // Автозаполнение Base IPv4/IPv6 из первого lighthouse
+  loadBaseFromLighthouse();
 }
 
 function closeNodeModal() {
@@ -974,6 +1168,8 @@ function saveNodeModal() {
   const type = document.getElementById('nm-type').value;
   const ip_nebula = document.getElementById('nm-ip-nebula').value.trim();
   const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim();
+  const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
+  const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
   const groups_str = document.getElementById('nm-groups').value.trim();
   const is_lh = document.getElementById('nm-is-lh').checked;
   const is_relay = document.getElementById('nm-is-relay').checked;
@@ -1011,6 +1207,7 @@ function saveNodeModal() {
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
+    editingNode.ip_suffix = ip_suffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.port_nebula = port_nebula; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
@@ -1026,6 +1223,7 @@ function saveNodeModal() {
     const newNode = {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
+      ip_suffix,
       has_nebula: !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
@@ -1038,7 +1236,11 @@ function saveNodeModal() {
     editingNode = newNode;
     showStatus('Node created', true);
   }
-  closeNodeModal(); saveMap(); renderAll();
+  closeNodeModal();
+  saveMap();
+  renderAll();
+  // Ждём save и перечитываем lighthouse для авто-IП следующего узла
+  // auto-IП подтянется при следующем открытии
 }
 
 async function deleteNode(id) {

@@ -24,6 +24,7 @@ class TestInventoryManager:
                 "lh-1": {
                     "groups": "home,admin",
                     "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00:1234:5678:a::101/64"},
+                    "ip_suffix": 101,
                     "port": "4242",
                     "public_ip": "203.0.113.1",
                 }
@@ -32,12 +33,14 @@ class TestInventoryManager:
                 "server-1": {
                     "groups": "home,ssh",
                     "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                    "ip_suffix": 100,
                     "port": "4242",
                     "public_ip": "203.0.113.2",
                 },
                 "nat-client": {
                     "groups": "home",
                     "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                    "ip_suffix": 102,
                     "port": "0",
                 },
             },
@@ -103,6 +106,7 @@ class TestLoadConfig:
                 "lh-1": {
                     "groups": "home,admin",
                     "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                    "ip_suffix": 101,
                     "port": "4242",
                     "public_ip": "203.0.113.1",
                     "am_lighthouse": True,

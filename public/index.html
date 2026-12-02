@@ -687,6 +687,16 @@
           <div class="field"><label>IPv6 Nebula</label><input id="nm-ipv6-nebula" placeholder="fd00:1234::x" /></div>
           <div class="field"><label>Nebula Port</label><input id="nm-port-nebula" type="number" placeholder="1194" /></div>
         </div>
+        <div class="row" style="background:var(--muted);padding:8px 12px;border-radius:6px;margin-bottom:8px">
+          <div class="field" style="flex:1"><label>IP Suffix <small style="color:var(--text-muted)">(1–254)</small></label><input id="nm-ip-suffix" type="number" min="1" max="254" placeholder="101" oninput="onSuffixChange()" /></div>
+          <div class="field" style="flex:1"><label>Base IPv4</label><input id="nm-base-ipv4" placeholder="192.168.10.0" oninput="onBaseChange()" /></div>
+          <div class="field" style="flex:1"><label>Base IPv6</label><input id="nm-base-ipv6" placeholder="fd00:1234:5678:a::" oninput="onBaseChange()" /></div>
+        </div>
+        <div class="row" style="background:var(--muted);padding:6px 12px;border-radius:6px;margin-bottom:8px">
+          <div class="field" style="flex:1"><label>IPv4</label><input id="nm-auto-ipv4" readonly style="color:var(--text-muted)" placeholder="—" /></div>
+          <div class="field" style="flex:1"><label>IPv6</label><input id="nm-auto-ipv6" readonly style="color:var(--text-muted)" placeholder="—" /></div>
+          <div class="field" style="flex:1"><label>Сеть</label><input id="nm-network-info" readonly style="color:var(--text-muted)" placeholder="—" /></div>
+        </div>
         <div class="row">
           <div class="field"><label>Groups</label><input id="nm-groups" placeholder="home,ssh" /></div>
           <div class="field"><label>Public IP</label><input id="nm-ip-public" placeholder="85.140.x.x" /></div>

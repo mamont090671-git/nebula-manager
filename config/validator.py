@@ -41,6 +41,7 @@ class NebulaIP:
 class HostConfig:
     groups: str
     nebula_ip: NebulaIP
+    ip_suffix: int
     port: str = "4242"
     public_ip: str | None = None
     name: str | None = None
@@ -57,12 +58,15 @@ class HostConfig:
                 ipaddress.ip_address(self.public_ip)
             except ValueError:
                 raise ValueError(f"Невалидный публичный IP: {self.public_ip}")
+        if not (1 <= self.ip_suffix <= 254):
+            raise ValueError(f"ip_suffix должен быть 1-254, получено: {self.ip_suffix}")
 
 
 @dataclass
 class LighthouseConfig:
     groups: str
     nebula_ip: NebulaIP
+    ip_suffix: int
     port: str
     public_ip: str | None = None
     am_relay: bool = False
@@ -81,6 +85,8 @@ class LighthouseConfig:
                 raise ValueError(f"Невалидный публичный IP: {self.public_ip}")
         if self.am_relay and not self.public_ip:
             raise ValueError("am_relay: true требует public_ip")
+        if not (1 <= self.ip_suffix <= 254):
+            raise ValueError(f"ip_suffix должен быть 1-254, получено: {self.ip_suffix}")
 
 
 @dataclass
@@ -133,6 +139,18 @@ class NebulaConfig:
                     st = data.get("ssh_target", "")
                     if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+:/[a-zA-Z0-9/_-]+$", st):
                         raise ValueError(f"{label} '{name}': неверный формат ssh_target: {st}")
+                    # Валидация ip_suffix
+                    has_nebula = bool(data.get("nebula_ip") or data.get("ipv6_nebula"))
+                    suffix = data.get("ip_suffix")
+                    if has_nebula and suffix is None:
+                        raise ValueError(f"{label} '{name}': имеет IP, но без ip_suffix")
+                    if suffix is not None:
+                        try:
+                            s = int(suffix)
+                            if not (1 <= s <= 254):
+                                raise ValueError
+                        except (ValueError, TypeError):
+                            raise ValueError(f"{label} '{name}': ip_suffix={suffix} должен быть 1-254")
 
         # валидация blocklist
         for fp in self.blocklist:

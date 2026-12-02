@@ -1,5 +1,7 @@
 """Map import/export endpoints (network-map ↔ config-nebula.yaml)."""
 
+import contextlib
+
 import yaml
 from fastapi import APIRouter, HTTPException
 
@@ -67,6 +69,9 @@ async def import_map(data: dict):
             entry["name"] = node["name"]
         if node.get("type") and node.get("type") != "host":
             entry["_node_type"] = node["type"]
+        if node.get("ip_suffix"):
+            with contextlib.suppress(ValueError, TypeError):
+                entry["ip_suffix"] = int(node["ip_suffix"])
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             entry["am_lighthouse"] = True
@@ -174,6 +179,7 @@ async def export_map():
                 "has_nebula": has_nebula,
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
+                "ip_suffix": data.get("ip_suffix"),
             }
         )
 
@@ -203,6 +209,7 @@ async def export_map():
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "deployable": data.get("_deployable", True),
+                "ip_suffix": data.get("ip_suffix"),
             }
         )
 

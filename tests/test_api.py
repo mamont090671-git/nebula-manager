@@ -32,6 +32,7 @@ def test_config(tmp_path):
             "lh-1": {
                 "groups": "home,admin",
                 "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00:1234:5678:a::101/64"},
+                "ip_suffix": 101,
                 "port": "4242",
                 "public_ip": "203.0.113.1",
                 "am_lighthouse": True,
@@ -42,6 +43,7 @@ def test_config(tmp_path):
             "server-1": {
                 "groups": "home,ssh",
                 "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                "ip_suffix": 100,
                 "port": "1194",
                 "public_ip": "203.0.113.2",
                 "ssh_target": "root@192.168.1.10:/etc/nebula",
@@ -79,6 +81,7 @@ class TestConfigAPI:
                 "h1": {
                     "groups": "home",
                     "nebula_ip": {"ipv4": "10.0.0.1/24"},
+                    "ip_suffix": 1,
                     "port": "1194",
                 }
             },
@@ -131,6 +134,7 @@ class TestMapAPI:
                     "label": "Test",
                     "type": "server",
                     "ip_nebula": "10.0.0.1/24",
+                    "ip_suffix": 10,
                     "port_nebula": "1194",
                     "x": 100,
                     "y": 200,

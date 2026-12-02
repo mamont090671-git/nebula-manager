@@ -79,6 +79,32 @@ async def generate_configs(request: Request):
     hosts = config.get("hosts", {})
     in_pub = config.get("in_pub", "") or None
 
+    # ── IP allocation from ip_suffix ──
+    from config.ip_allocator import IPAllocator
+
+    warnings_list = []
+    all_nodes = {**lighthouses, **hosts}
+
+    for node_name, node_data in all_nodes.items():
+        suffix = node_data.get("ip_suffix")
+        if suffix is None:
+            # Есть IP но нет suffix — warning
+            if node_data.get("nebula_ip") or node_data.get("ipv6_nebula"):
+                warnings_list.append(f"Узел '{node_name}' имеет IP, но без ip_suffix")
+            continue
+
+        alloc_result = IPAllocator.allocate(node_data, lighthouses, hosts, exclude_node=node_name)
+        if alloc_result["warning"]:
+            warnings_list.append(alloc_result["warning"])
+
+        if alloc_result["ipv4"] and not node_data.get("nebula_ip"):
+            node_data["nebula_ip"] = {"ipv4": alloc_result["ipv4"]}
+        elif alloc_result["ipv4"] and isinstance(node_data.get("nebula_ip"), dict):
+            node_data["nebula_ip"]["ipv4"] = alloc_result["ipv4"]
+
+        if alloc_result["ipv6"] and not node_data.get("ipv6_nebula"):
+            node_data["ipv6_nebula"] = alloc_result["ipv6"]
+
     # ── Step 1: Ensure nebula-cert is available ──
     nebula_cert = shared.find_nebula_cert()
     if not nebula_cert:
@@ -390,6 +416,10 @@ echo "Deployed to $REMOTE"
             shutil.copy2(ca_crt, node_dir / "ca.crt")
 
     generated["errors"].extend(cert_errors)
+
+    # ── Warnings from IP allocation ──
+    if warnings_list:
+        generated["warnings"] = warnings_list
 
     # ── Step 6: Secure all output files ──
     shared.secure_output_dir(shared.OUTPUT_DIR)
