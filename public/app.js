@@ -1370,6 +1370,9 @@ function saveNodeModal() {
   const ipv6_nebula = document.getElementById('nm-ipv6-nebula').value.trim() || document.getElementById('nm-auto-ipv6').value.trim();
   const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
   const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
+  // Если есть Nebula IP но нет suffix — дефолт 1 (валидатор требует)
+  const hasNebula = !!(ip_nebula || ipv6_nebula);
+  const finalSuffix = hasNebula ? (ip_suffix || 1) : ip_suffix;
   const groups_str = document.getElementById('nm-groups').value.trim();
   const is_lh = document.getElementById('nm-is-lh').checked;
   const is_relay = document.getElementById('nm-is-relay').checked;
@@ -1427,7 +1430,7 @@ function saveNodeModal() {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
-    editingNode.ip_suffix = netDevices.has(type) ? null : ip_suffix;
+    editingNode.ip_suffix = netDevices.has(type) ? null : finalSuffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
@@ -1444,7 +1447,7 @@ function saveNodeModal() {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
       base_ipv4, base_ipv6,
-      ip_suffix: netDevices.has(type) ? null : ip_suffix,
+      ip_suffix: netDevices.has(type) ? null : finalSuffix,
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
