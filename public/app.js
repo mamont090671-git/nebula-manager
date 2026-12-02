@@ -1185,7 +1185,7 @@ async function loadBaseFromLighthouse() {
 
     // Порт: если у маяка есть порт — копируем, иначе пусто
     const lhPort = lhData?.port ?? '';
-    const portField = document.getElementById('nm-port');
+    const portField = document.getElementById('nm-port-nebula');
     if (portField) {
       portField.value = lhPort || '';
     }
@@ -1338,17 +1338,20 @@ function saveNodeModal() {
   const ssh_target = document.getElementById('nm-ssh-target').value.trim();
   const desc = document.getElementById('nm-desc').value.trim();
 
-  // Авто-порт: публичный IP → порт маяка, без публичного → 0
-  const getLhPort = () => {
-    try { const c = fetchConfigSync(); if (c?.lighthouse) for (const [,v] of Object.entries(c.lighthouse)) if (v.am_lighthouse && v.port) return v.port; } catch(e) {}
-    return '';
-  };
-  const lhPort = getLhPort();
-  let finalPort = '';
-  if (ip_public) {
-    finalPort = lhPort || '';
-  } else {
-    finalPort = '0';
+  // Авто-порт: только для НЕ-лайтхаусов
+  // Лайтхаус: порт берётся из поля формы (пользователь вводит сам)
+  let finalPort = port_nebula;
+  if (!is_lh) {
+    // Нестандартный порт — пользователь ввёл явно, не перезаписываем
+    if (port_nebula) {
+      finalPort = port_nebula;
+    } else if (ip_public) {
+      // Без ввода пользователя: публичный IP → порт маяка
+      try { const c = fetchConfigSync(); if (c?.lighthouse) for (const [,v] of Object.entries(c.lighthouse)) if (v.am_lighthouse && v.port) finalPort = v.port; } catch(e) {}
+    } else {
+      // Без публичного IP → 0
+      finalPort = '0';
+    }
   }
 
   // Name validation: ONLY Latin, digits, -, _
