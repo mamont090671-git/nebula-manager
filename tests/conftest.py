@@ -38,19 +38,8 @@ def _ensure_config_nebula():
             yaml.dump(minimal, f)
 
 
-# Create ORIG_CONFIG if it doesn't exist
-if not ORIG_CONFIG.exists() and CONFIG_PATH.exists():
-    shutil.copy2(CONFIG_PATH, ORIG_CONFIG)
-
-
-@pytest.fixture(autouse=True)
-def _restore_config():
-    """Restore config-nebula.yaml before each test."""
-    _ensure_config_nebula()
-    yield
-    # Restore after tests
-    if ORIG_CONFIG.exists():
-        shutil.copy2(ORIG_CONFIG, CONFIG_PATH)
+# Никогда не создаём ORIG_CONFIG — он только стирает конфиг при первом запуске тестов
+# CONFIG_PATH НЕ трогаем — пользовательские данные неприкосновенны
 
 
 @pytest.fixture
