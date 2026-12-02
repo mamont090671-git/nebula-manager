@@ -222,6 +222,10 @@ function getConnPoint(nodeId, side) {
     case 'bottom': return { x: n.x + w / 2, y: n.y + h };
     case 'left': return { x: n.x, y: n.y + h / 2 };
     case 'right': return { x: n.x + w, y: n.y + h / 2 };
+    case 'tl': return { x: n.x, y: n.y };
+    case 'tr': return { x: n.x + w, y: n.y };
+    case 'bl': return { x: n.x, y: n.y + h };
+    case 'br': return { x: n.x + w, y: n.y + h };
   }
   return { x: n.x + w / 2, y: n.y + h / 2 };
 }
@@ -233,12 +237,16 @@ function getCloudPoint(side) {
     case 'bottom': return { x: cloud.x + cw / 2, y: cloud.y + ch };
     case 'left': return { x: cloud.x, y: cloud.y + ch / 2 };
     case 'right': return { x: cloud.x + cw, y: cloud.y + ch / 2 };
+    case 'tl': return { x: cloud.x, y: cloud.y };
+    case 'tr': return { x: cloud.x + cw, y: cloud.y };
+    case 'bl': return { x: cloud.x, y: cloud.y + ch };
+    case 'br': return { x: cloud.x + cw, y: cloud.y + ch };
   }
   return { x: cloud.x + cw / 2, y: cloud.y + ch / 2 };
 }
 
 function getClosestSides(srcId, tgtId) {
-  const sides = ['top', 'bottom', 'left', 'right'];
+  const sides = ['top', 'bottom', 'left', 'right', 'tl', 'tr', 'bl', 'br'];
   let best = { sourceSide: 'right', targetSide: 'left', dist: Infinity };
   for (const s of sides) {
     const p1 = getConnPoint(srcId, s);
@@ -490,14 +498,22 @@ function renderLinks() {
     if (absDx > absDy) {
       const offset = Math.max(40, absDy * 0.3);
       cp1x = src.x + dx * 0.4;
-      cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
+      // Source corner: add vertical offset
+      if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
+      else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
       cp2x = tgt.x - dx * 0.4;
-      cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
+      // Target corner: add vertical offset
+      if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
+      else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
     } else {
       const offset = Math.max(40, absDx * 0.3);
-      cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
+      // Source corner: add horizontal offset
+      if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
+      else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
       cp1y = src.y + dy * 0.4;
       cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
+      // Target corner: add horizontal offset
+      if (targetSide === 'tl' || targetSide === 'tr') cp2x = tgt.x + (targetSide === 'tr' ? offset : -offset);
       cp2y = tgt.y - dy * 0.4;
     }
     const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
