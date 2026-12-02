@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "config-nebula.yaml"
+from api.shared import CONFIG_PATH
 
 
 def load_config() -> dict | None:

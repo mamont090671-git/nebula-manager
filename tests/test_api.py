@@ -62,14 +62,10 @@ def test_config(tmp_path):
 class TestConfigAPI:
     """Тесты API конфигурации."""
 
-    def test_get_config_no_file(self, client):
+    def test_get_config_no_file(self, client, tmp_path, monkeypatch):
         """GET /api/config без файла возвращает 404."""
-        # Убедимся что файла нет
-        import pathlib
-
-        cfg = pathlib.Path(__file__).resolve().parent.parent / "config-nebula.yaml"
-        if cfg.exists():
-            cfg.unlink()
+        empty_cfg = tmp_path / "nonexistent.yaml"
+        monkeypatch.setattr('api.shared.CONFIG_PATH', empty_cfg)
         resp = client.get("/api/config")
         assert resp.status_code == 404
 
@@ -243,22 +239,19 @@ class TestInventoryAPI:
 class TestConfigExportImport:
     """Тесты экспорта/импорта конфигов."""
 
-    def test_export_config(self, client, test_config):
+    def test_export_config(self, client, test_config, monkeypatch):
         """GET /api/config/export возвращает файл."""
-        # Копируем тестовый конфиг в PROJECT_DIR
-        proj_dir = pathlib.Path(__file__).resolve().parent.parent
-        shutil.copy(test_config, proj_dir / "config-nebula.yaml")
+        monkeypatch.setattr('api.shared.CONFIG_PATH', test_config)
         resp = client.get("/api/config/export")
         assert resp.status_code == 200
         assert "text/yaml" in resp.headers.get("content-type", "")
 
-    def test_import_config(self, client, test_config):
+    def test_import_config(self, client, test_config, monkeypatch):
         """POST /api/config/import принимает YAML."""
         with open(test_config, "rb") as f:
-            content = f.read()
-        proj_dir = pathlib.Path(__file__).resolve().parent.parent
-        shutil.copy(test_config, proj_dir / "config-nebula.yaml")
-        resp = client.post("/api/config/import", files={"file": ("config.yaml", content, "text/yaml")})
+            file_content = f.read()
+        monkeypatch.setattr('api.shared.CONFIG_PATH', test_config)
+        resp = client.post("/api/config/import", files={"file": ("config.yaml", file_content, "text/yaml")})
         if resp.status_code == 200:
             assert resp.json()["ok"] is True
         # 422 — если endpoint не принимает файлы, это особенность API

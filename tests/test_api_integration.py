@@ -53,14 +53,18 @@ def valid_config(tmp_path):
 
 
 @pytest.fixture
-def client(test_config_for_integration):
-    """Копируем тестовый конфиг для интеграционных тестов."""
-    shutil.copy(test_config_for_integration, PROJECT_DIR / "config-nebula.yaml")
+def client(test_config_for_integration, monkeypatch):
+    """Интеграционные тесты — конфиг в tmp_path, НЕ трогает PROJECT_DIR."""
+    monkeypatch.setenv("NEBULA_CONFIG_PATH", str(test_config_for_integration))
+    # Перезагрузим модули чтобы подхватили NEBULA_CONFIG_PATH
+    import importlib
+    import api.shared
+    importlib.reload(api.shared)
+    import config.validator
+    importlib.reload(config.validator)
+    import config.inventory
+    importlib.reload(config.inventory)
     yield TestClient(app)
-    # ORIG_CONFIG удалён из репозитория — пропускаем восстановление
-    orig = pathlib.Path(os.environ.get("ORIG_CONFIG_PATH", "/dev/null"))
-    if orig.exists():
-        shutil.copy2(orig, PROJECT_DIR / "config-nebula.yaml")
 
 
 # ── CA generation tests ──────────────────────────────────────────────────

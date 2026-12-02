@@ -47,7 +47,7 @@ def test_config_for_integration(tmp_path):
     """Create a minimal valid config for integration tests."""
     config_yaml = """net-name: test-net
 dev: nebula1
-in_pub: 203.0.113.1
+in_pub: ./in_pub.pem
 lighthouse:
   lh-1:
     groups: home,admin

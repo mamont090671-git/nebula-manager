@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "config-nebula.yaml"
+from api.shared import CONFIG_PATH
 
 
 def _validate_fingerprint(fp: str) -> bool:

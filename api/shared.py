@@ -12,7 +12,8 @@ from config.security import (
 
 # ── Project paths ──
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-CONFIG_PATH = PROJECT_DIR / "config-nebula.yaml"
+NEBULA_CONFIG_PATH = os.environ.get("NEBULA_CONFIG_PATH")
+CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else PROJECT_DIR / "config-nebula.yaml"
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
 OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
