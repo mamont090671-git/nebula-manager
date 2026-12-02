@@ -4,7 +4,6 @@ Based on nebula_inventory.py from nebula-config.
 """
 
 import json
-from pathlib import Path
 from typing import Any
 
 from api.shared import CONFIG_PATH

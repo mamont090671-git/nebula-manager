@@ -2,7 +2,6 @@
 
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 from unittest.mock import MagicMock, patch
@@ -14,7 +13,6 @@ import yaml
 from fastapi.testclient import TestClient
 
 from main import app
-from tests.conftest import PROJECT_DIR
 
 TEST_DIR = pathlib.Path(__file__).resolve().parent
 
@@ -58,11 +56,15 @@ def client(test_config_for_integration, monkeypatch):
     monkeypatch.setenv("NEBULA_CONFIG_PATH", str(test_config_for_integration))
     # Перезагрузим модули чтобы подхватили NEBULA_CONFIG_PATH
     import importlib
+
     import api.shared
+
     importlib.reload(api.shared)
     import config.validator
+
     importlib.reload(config.validator)
     import config.inventory
+
     importlib.reload(config.inventory)
     yield TestClient(app)
 

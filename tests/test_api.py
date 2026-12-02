@@ -5,7 +5,6 @@ Uses httpx.AsyncClient against a running server.
 
 import os
 import pathlib
-import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
@@ -47,10 +46,11 @@ def client(tmp_path, monkeypatch):
     }
     test_cfg = tmp_path / "config-nebula.yaml"
     import yaml
+
     with open(test_cfg, "w") as f:
         yaml.dump(config, f)
     # monkeypatch.setenv не сработает — модули уже импортированы
-    monkeypatch.setattr('api.shared.CONFIG_PATH', test_cfg)
+    monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
     return TestClient(app)
 
 
@@ -97,7 +97,7 @@ class TestConfigAPI:
     def test_get_config_no_file(self, client, tmp_path, monkeypatch):
         """GET /api/config без файла возвращает 404."""
         empty_cfg = tmp_path / "nonexistent.yaml"
-        monkeypatch.setattr('api.shared.CONFIG_PATH', empty_cfg)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", empty_cfg)
         resp = client.get("/api/config")
         assert resp.status_code == 404
 
@@ -181,7 +181,6 @@ class TestCertsAPI:
 
     @pytest.fixture(autouse=True)
     def _skip_if_nebula_cert_exists(self):
-        import pathlib
 
         # Check for-all first (API checks it before which)
         for_all = pathlib.Path(__file__).resolve().parent.parent / "for-all" / "nebula-cert"
@@ -215,19 +214,19 @@ class TestDeployAPI:
 
     def test_deploy_dry_run_no_config(self, client, tmp_path, monkeypatch):
         """POST /api/deploy/dry-run без config-nebula.yaml."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', tmp_path / "nonexistent.yaml")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.post("/api/deploy/dry-run")
         assert resp.status_code == 404
 
     def test_deploy_push_no_config(self, client, tmp_path, monkeypatch):
         """POST /api/deploy/push без config-nebula.yaml."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', tmp_path / "nonexistent.yaml")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.post("/api/deploy/push")
         assert resp.status_code == 404
 
     def test_deploy_remove_no_config(self, client, tmp_path, monkeypatch):
         """POST /api/deploy/remove без config-nebula.yaml."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', tmp_path / "nonexistent.yaml")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.post("/api/deploy/remove", json={"node": "test"})
         assert resp.status_code in (404, 422)
 
@@ -247,7 +246,7 @@ class TestInventoryAPI:
 
     def test_ansible_inventory_no_config(self, client, tmp_path, monkeypatch):
         """GET /api/ansible-inventory без config."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', tmp_path / "nonexistent.yaml")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.get("/api/ansible-inventory")
         assert resp.status_code == 404
 
@@ -257,7 +256,7 @@ class TestConfigExportImport:
 
     def test_export_config(self, client, test_config, monkeypatch):
         """GET /api/config/export возвращает файл."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', test_config)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", test_config)
         resp = client.get("/api/config/export")
         assert resp.status_code == 200
         assert "text/yaml" in resp.headers.get("content-type", "")
@@ -266,7 +265,7 @@ class TestConfigExportImport:
         """POST /api/config/import принимает YAML."""
         with open(test_config, "rb") as f:
             file_content = f.read()
-        monkeypatch.setattr('api.shared.CONFIG_PATH', test_config)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", test_config)
         resp = client.post("/api/config/import", files={"file": ("config.yaml", file_content, "text/yaml")})
         if resp.status_code == 200:
             assert resp.json()["ok"] is True
@@ -286,6 +285,6 @@ class TestGenerateConfigs:
 
     def test_generate_configs_no_config(self, client, tmp_path, monkeypatch):
         """POST /api/config/generate без config-nebula.yaml."""
-        monkeypatch.setattr('api.shared.CONFIG_PATH', tmp_path / "nonexistent.yaml")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.post("/api/config/generate")
         assert resp.status_code == 404
