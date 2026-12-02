@@ -1351,6 +1351,8 @@ function openEditNode(id) {
   if (baseIpv4) {
     document.getElementById('nm-network-info').value = 'IPv4: ' + baseIpv4 + '/24 | IPv6: ' + (baseIpv6 || '?') + '/64 → suffix=' + suffix;
   }
+  // Пересчитаю auto-IП из заполненных base+suffix
+  if (typeof computeFromBase === 'function') computeFromBase();
 }
 
 function closeNodeModal() {
