@@ -527,33 +527,43 @@ function renderLinks() {
     if (link.source_label || link.target_label) {
       const isLeft = sourceSide === 'left';
       const isTop = sourceSide === 'top';
-      const anchor = isLeft ? 'start' : 'end';
-      let lx, ly;
-      // Label position: outside the card, ON the line
-      if (isLeft) {
-        // Source on left → label left of source card
-        lx = src.x - 20; ly = src.y;
-      } else if (sourceSide === 'right') {
-        // Source on right → label right of source card
-        lx = src.x + 20; ly = src.y;
-      } else if (isTop) {
-        // Source on top → label above source card
-        lx = src.x; ly = src.y - 20;
-      } else {
-        // Source on bottom → label below source card
-        lx = src.x; ly = src.y + 20;
-      }
-      const labelText = isLeft ? (link.source_label || '') : (link.target_label || '');
-      if (labelText) {
+
+      // Source label — positioned relative to source card
+      if (link.source_label) {
+        let sx, sy, anchor;
+        if (isLeft) { sx = src.x - 20; sy = src.y; anchor = 'end'; }
+        else if (sourceSide === 'right') { sx = src.x + 20; sy = src.y; anchor = 'start'; }
+        else if (isTop) { sx = src.x; sy = src.y - 20; anchor = 'middle'; }
+        else { sx = src.x; sy = src.y + 20; anchor = 'middle'; }
         const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        labelEl.setAttribute('x', lx);
-        labelEl.setAttribute('y', ly + 4);
+        labelEl.setAttribute('x', sx);
+        labelEl.setAttribute('y', sy + 4);
         labelEl.setAttribute('text-anchor', anchor);
         labelEl.setAttribute('fill', color);
         labelEl.setAttribute('font-size', '11');
         labelEl.setAttribute('font-family', 'monospace');
         labelEl.setAttribute('pointer-events', 'none');
-        labelEl.textContent = labelText;
+        labelEl.textContent = link.source_label;
+        group.appendChild(labelEl);
+      }
+
+      // Target label — positioned relative to target card
+      if (link.target_label) {
+        const tgtSides = ['top', 'bottom', 'left', 'right'];
+        let tx, ty, anchor;
+        if (isLeft) { tx = tgt.x + 20; ty = tgt.y; anchor = 'start'; }
+        else if (sourceSide === 'right') { tx = tgt.x - 20; ty = tgt.y; anchor = 'end'; }
+        else if (isTop) { tx = tgt.x; ty = tgt.y + 20; anchor = 'middle'; }
+        else { tx = tgt.x; ty = tgt.y - 20; anchor = 'middle'; }
+        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        labelEl.setAttribute('x', tx);
+        labelEl.setAttribute('y', ty + 4);
+        labelEl.setAttribute('text-anchor', anchor);
+        labelEl.setAttribute('fill', color);
+        labelEl.setAttribute('font-size', '11');
+        labelEl.setAttribute('font-family', 'monospace');
+        labelEl.setAttribute('pointer-events', 'none');
+        labelEl.textContent = link.target_label;
         group.appendChild(labelEl);
       }
     }
