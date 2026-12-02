@@ -526,9 +526,18 @@ function renderLinks() {
 
     if (link.source_label || link.target_label) {
       const isLeft = sourceSide === 'left';
+      const isTop = sourceSide === 'top';
       const anchor = isLeft ? 'start' : 'end';
-      const lx = isLeft ? src.x - 300 : tgt.x + 300;
-      const ly = isLeft ? src.y : tgt.y;
+      let lx, ly;
+      if (isLeft) {
+        lx = src.x - 20; ly = src.y;
+      } else if (sourceSide === 'right') {
+        lx = tgt.x + 20; ly = tgt.y;
+      } else if (isTop) {
+        lx = src.x; ly = src.y - 20;
+      } else {
+        lx = tgt.x; ly = tgt.y + 20;
+      }
       const labelText = isLeft ? (link.source_label || '') : (link.target_label || '');
       if (labelText) {
         const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
