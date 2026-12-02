@@ -197,7 +197,7 @@ const NODE_COLORS = {
   pc: '#8e44ad', printer: '#16a085', storage: '#2c3e50', phone: '#f39c12',
   ap: '#3498db', other: '#95a5a6',
 };
-const LINK_COLORS = { physical: '#27ae60', wifi: '#2980b9', virtual: '#8e44ad' };
+const LINK_COLORS = { physical: '#27ae60', wifi: '#2980b9', virtual: '#8e44ad', cellular: '#d29922' };
 
 // ═══════════════════════════════════════════
 //  UTILS
@@ -479,7 +479,7 @@ function renderLinks() {
     const { sourceSide, targetSide } = getClosestSides(link.source, link.target);
     const src = getConnPoint(link.source, sourceSide);
     const tgt = getConnPoint(link.target, targetSide);
-    const isDashed = link.type === 'wifi' || link.type === 'virtual';
+    const isDashed = link.type === 'wifi' || link.type === 'virtual' || link.type === 'cellular';
     const color = LINK_COLORS[link.type] || '#27ae60';
     const dx = tgt.x - src.x, dy = tgt.y - src.y;
     const absDx = Math.abs(dx), absDy = Math.abs(dy);
