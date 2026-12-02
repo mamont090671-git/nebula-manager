@@ -72,6 +72,11 @@ async def import_map(data: dict):
         if node.get("ip_suffix"):
             with contextlib.suppress(ValueError, TypeError):
                 entry["ip_suffix"] = int(node["ip_suffix"])
+        # Base IPv4/IPv6 — префикс для авто-IП
+        if node.get("base_ipv4"):
+            entry["base_ipv4"] = node["base_ipv4"]
+        if node.get("base_ipv6"):
+            entry["base_ipv6"] = node["base_ipv6"]
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             entry["am_lighthouse"] = True
@@ -180,6 +185,8 @@ async def export_map():
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "ip_suffix": data.get("ip_suffix"),
+                "base_ipv4": data.get("base_ipv4", ""),
+                "base_ipv6": data.get("base_ipv6", ""),
             }
         )
 
@@ -210,6 +217,8 @@ async def export_map():
                 "y": data.get("_map_y", 0),
                 "deployable": data.get("_deployable", True),
                 "ip_suffix": data.get("ip_suffix"),
+                "base_ipv4": data.get("base_ipv4", ""),
+                "base_ipv6": data.get("base_ipv6", ""),
             }
         )
 
