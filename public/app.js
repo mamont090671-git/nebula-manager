@@ -1,4 +1,5 @@
-/* global localStorage */
+// Глобальный порт маяка для авто-подстановки
+let _LH_PORT = "";/* global localStorage */
 
 // ═══════════════════════════════════════════
 //  STATE
@@ -319,6 +320,22 @@ async function loadMap() {
     loadViewport();
     renderAll();
     showStatus('Map loaded', true);
+
+    // Загрузим порт маяка для авто-подстановки
+    try {
+      const cfgRes = await apiFetch('/api/config');
+      if (cfgRes.ok) {
+        const cfg = await cfgRes.json();
+        if (cfg?.lighthouse) {
+          for (const [, v] of Object.entries(cfg.lighthouse)) {
+            if (v.am_lighthouse && v.port) {
+              _LH_PORT = v.port;
+              break;
+            }
+          }
+        }
+      }
+    } catch(e) {}
 
     // Если сервер вернул пустую карту — проверить localStorage
     if (nodes.length === 0) {
@@ -1189,6 +1206,8 @@ async function loadBaseFromLighthouse() {
     if (portField) {
       portField.value = lhPort || '';
     }
+    // Сохраняем для saveNodeModal
+    _LH_PORT = lhPort || '';
 
     console.log('loadBaseFromLighthouse: base=' + lhBaseIpv4 + '/' + lhBaseIpv6 + ' suffix=' + autoSuffix + ' ipv4=' + document.getElementById('nm-auto-ipv4').value + ' ipv6=' + document.getElementById('nm-auto-ipv6').value);
   } catch (e) {
@@ -1346,8 +1365,8 @@ function saveNodeModal() {
     if (port_nebula) {
       finalPort = port_nebula;
     } else if (ip_public) {
-      // Без ввода пользователя: публичный IP → порт маяка
-      try { const c = fetchConfigSync(); if (c?.lighthouse) for (const [,v] of Object.entries(c.lighthouse)) if (v.am_lighthouse && v.port) finalPort = v.port; } catch(e) {}
+      // Публичный IP → порт маяка из _LH_PORT
+      finalPort = _LH_PORT || '';
     } else {
       // Без публичного IP → 0
       finalPort = '0';
