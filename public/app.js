@@ -639,6 +639,7 @@ function renderLinks() {
     });
     editGroup.addEventListener('click', e => {
       e.stopPropagation();
+      editingLink = link;
       editLink();
     });
 
