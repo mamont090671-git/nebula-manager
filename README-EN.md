@@ -12,8 +12,8 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 <table>
   <tr>
-    <td align="center"><b>Topology Map</b><br><img src="screenshots/screenshot-map.png" width="420"></td>
-    <td align="center"><b>Link Editor</b><br><img src="screenshots/screenshot-topology.png" width="420"></td>
+    <td align="center"><b>Topology Map</b><br><img src="screenshots/XXX-0.png" width="420"></td>
+    <td align="center"><b>Link Editor</b><br><img src="screenshots/XXX-1.png" width="420"></td>
   </tr>
 </table>
 
