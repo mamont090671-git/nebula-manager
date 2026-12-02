@@ -557,6 +557,8 @@
       .link-group:hover .link-path { stroke-width: 4; opacity: 1; }
       .link-group .link-del-btn { opacity: 0; transition: opacity 0.15s ease; }
       .link-group:hover .link-del-btn { opacity: 1; }
+      .link-group .link-edit-btn { opacity: 0; transition: opacity 0.15s ease; }
+      .link-group:hover .link-edit-btn { opacity: 1; }
 
       /* ── Nebula output panel ── */
       #nebula-panel {
@@ -723,7 +725,10 @@
             <option value="cellular">Cellular</option>
           </select>
         </div>
-        <div class="field"><label>Label</label><input id="lm-label" placeholder="Label" /></div>
+        <div class="row">
+          <div class="field"><label>Source label</label><input id="lm-source-label" placeholder="Left" /></div>
+          <div class="field"><label>Target label</label><input id="lm-target-label" placeholder="Right" /></div>
+        </div>
         <div class="field"><label>Details</label><textarea id="lm-details" rows="2" placeholder="VLAN ID, etc."></textarea></div>
         <div class="btns">
           <button onclick="closeLinkModal()">Cancel</button>

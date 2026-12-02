@@ -524,21 +524,24 @@ function renderLinks() {
     group.appendChild(hitPath);
     group.appendChild(path);
 
-    if (link.label) {
+    if (link.source_label || link.target_label) {
       const isLeft = sourceSide === 'left';
       const anchor = isLeft ? 'start' : 'end';
-      const lx = isLeft ? src.x - 8 : tgt.x + 8;
+      const lx = isLeft ? src.x - 16 : tgt.x + 16;
       const ly = isLeft ? src.y : tgt.y;
-      const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-      labelEl.setAttribute('x', lx);
-      labelEl.setAttribute('y', ly + 4);
-      labelEl.setAttribute('text-anchor', anchor);
-      labelEl.setAttribute('fill', color);
-      labelEl.setAttribute('font-size', '11');
-      labelEl.setAttribute('font-family', 'monospace');
-      labelEl.setAttribute('pointer-events', 'none');
-      labelEl.textContent = link.label;
-      group.appendChild(labelEl);
+      const labelText = isLeft ? (link.source_label || '') : (link.target_label || '');
+      if (labelText) {
+        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        labelEl.setAttribute('x', lx);
+        labelEl.setAttribute('y', ly + 4);
+        labelEl.setAttribute('text-anchor', anchor);
+        labelEl.setAttribute('fill', color);
+        labelEl.setAttribute('font-size', '11');
+        labelEl.setAttribute('font-family', 'monospace');
+        labelEl.setAttribute('pointer-events', 'none');
+        labelEl.textContent = labelText;
+        group.appendChild(labelEl);
+      }
     }
 
     hitPath.addEventListener('click', e => {
@@ -597,6 +600,50 @@ function renderLinks() {
     delGroup.appendChild(delBtn);
     delGroup.appendChild(delText);
     group.appendChild(delGroup);
+
+    /* ── Edit button on hover ── */
+    const editGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    editGroup.setAttribute('class', 'link-edit-btn');
+    editGroup.style.cursor = 'pointer';
+    editGroup.style.transform = `translate(${midX - 10}px, ${midY - 10}px)`;
+    editGroup.setAttribute('data-tooltip', 'Edit link');
+
+    const editBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    editBtn.setAttribute('x', '0'); editBtn.setAttribute('y', '0');
+    editBtn.setAttribute('width', '20'); editBtn.setAttribute('height', '20');
+    editBtn.setAttribute('rx', '4');
+    editBtn.setAttribute('fill', '#161b22');
+    editBtn.setAttribute('stroke', '#30363d');
+    editBtn.setAttribute('stroke-width', '1');
+    editBtn.setAttribute('pointer-events', 'all');
+
+    const editText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    editText.setAttribute('x', '10'); editText.setAttribute('y', '14');
+    editText.setAttribute('text-anchor', 'middle');
+    editText.setAttribute('fill', '#8b949e');
+    editText.setAttribute('font-size', '11');
+    editText.setAttribute('font-weight', '600');
+    editText.setAttribute('pointer-events', 'none');
+    editText.textContent = '✎';
+
+    editGroup.addEventListener('mouseenter', () => {
+      editBtn.setAttribute('fill', '#1c2333');
+      editBtn.setAttribute('stroke', '#484f58');
+      editText.setAttribute('fill', '#58a6ff');
+    });
+    editGroup.addEventListener('mouseleave', () => {
+      editBtn.setAttribute('fill', '#161b22');
+      editBtn.setAttribute('stroke', '#30363d');
+      editText.setAttribute('fill', '#8b949e');
+    });
+    editGroup.addEventListener('click', e => {
+      e.stopPropagation();
+      editLink();
+    });
+
+    editGroup.appendChild(editBtn);
+    editGroup.appendChild(editText);
+    group.appendChild(editGroup);
     svgLayer.appendChild(group);
   });
 
@@ -994,7 +1041,8 @@ function editLink() {
   const n2 = nodes.find(n => n.id === editingLink.target);
   document.getElementById('link-modal-title').textContent = `Link: ${n1?.label || '?'} ↔ ${n2?.label || '?'}`;
   document.getElementById('lm-type').value = editingLink.type;
-  document.getElementById('lm-label').value = editingLink.label || '';
+  document.getElementById('lm-source-label').value = editingLink.source_label || '';
+  document.getElementById('lm-target-label').value = editingLink.target_label || '';
   document.getElementById('lm-details').value = editingLink.details || '';
   document.getElementById('link-modal').classList.add('open');
 }
@@ -1007,7 +1055,8 @@ function closeLinkModal() {
 function saveLinkModal() {
   if (!editingLink) return;
   editingLink.type = document.getElementById('lm-type').value;
-  editingLink.label = document.getElementById('lm-label').value.trim();
+  editingLink.source_label = document.getElementById('lm-source-label').value.trim();
+  editingLink.target_label = document.getElementById('lm-target-label').value.trim();
   editingLink.details = document.getElementById('lm-details').value.trim();
   closeLinkModal(); saveMap(); renderAll();
   showStatus('Link updated', true);
