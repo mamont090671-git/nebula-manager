@@ -89,17 +89,8 @@ class ConfigGenerator:
         return "\n".join(lines)
 
     def build_lighthouse_hosts_for_lighthouse(self, lighthouses: dict, current_name: str) -> str | None:
-        """Строит hosts для маяка (только другие маяки)."""
-        lines = []
-        for lh_name, lh_data in lighthouses.items():
-            if lh_name != current_name:
-                ipv6 = lh_data.get("nebula_ip", {}).get("ipv6", "").split("/")[0]
-                ipv4 = lh_data.get("nebula_ip", {}).get("ipv4", "").split("/")[0]
-                if ipv6:
-                    lines.append(f'    - "{ipv6}"')
-                if ipv4:
-                    lines.append(f'    - "{ipv4}"')
-        return "\n".join(lines) if lines else None
+        """Строит hosts для маяка (пусто — на Lighthouse hosts ДОЛЖЕН быть пустым по доке Nebula)."""
+        return None
 
     def build_relays_servers(self, relay_servers_list: list) -> str:
         """Строит relay.relays: секцию из списка relay-серверов."""
@@ -163,6 +154,7 @@ class ConfigGenerator:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
             lh_hosts = self.build_lighthouse_hosts_for_lighthouse(lighthouses, node_name)
             am_relay_val = str(node_data.get("am_relay", False)).lower()
+            am_lighthouse_val = str(node_data.get("am_lighthouse", False)).lower()
             am_aware_val = "true"
             # use_relays: только если node_data явно содержит use_relays=true И есть relay-серверы
             use_relays_val = str(node_data["use_relays"]).lower() if "use_relays" in node_data else "false"
@@ -197,6 +189,7 @@ class ConfigGenerator:
         result = result.replace("# STATIC_HOST_MAP", static_map or "# Нет static_host_map")
         result = result.replace("      # LHM", lh_hosts or "      # Нет других маяков")
         result = result.replace("{{AM_RELAY}}", am_relay_val)
+        result = result.replace("{{AM_LIGHTHOUSE}}", am_lighthouse_val)
         result = result.replace("{{AM_AWARE}}", am_aware_val)
         result = result.replace("{{USE_RELAYS}}", use_relays_val)
         result = result.replace("    # RELAYS", relays_val)

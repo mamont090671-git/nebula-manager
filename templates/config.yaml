@@ -19,7 +19,7 @@ pki:
 
 # Lighthouse settings
 lighthouse:
-  am_lighthouse: {{AM_AWARE}}
+  am_lighthouse: {{AM_LIGHTHOUSE}}
   interval: 60
   hosts:
       # LHM
