@@ -6,16 +6,11 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
-<table>
-  <tr>
-    <td align="center"><b>Topology Map</b><br><img src="screenshots/XXX-0.png" width="420"></td>
-    <td align="center"><b>Link Editor</b><br><img src="screenshots/XXX-1.png" width="420"></td>
-  </tr>
-</table>
+> **Topology Editor** — visual editor for Nebula network with 100000×100000px canvas, draggable nodes and connections.
+> **Deploy** — config/cert generation and automatic deployment to remote hosts.
 
 ## Table of Contents
 
@@ -67,7 +62,7 @@ flowchart LR
 - Nebula binary deploy (auto arch detection, download from GitHub Releases)
 - systemd service creation (`nebula.service`)
 - Config auto-backup before writes
-- Deploy to all nodes (`POST /api/deploy/push`) or single node (`POST /api/deploy/deploy-single`)
+- Deploy to all nodes (`POST /api/deploy`) or single node
 - Remove Nebula from node (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
@@ -139,18 +134,18 @@ docker compose build
 
 ```bash
 docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
-docker run -p 3000:3000 \\
+docker run -p 3000:3000 \
   -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \
-  -v $(pwd)/output:/app/output \\
-  -v $(pwd)/for-all:/app/for-all \\
-  -v $(pwd)/.env:/app/.env:ro \\
-  -e NEBULA_MANAGER_API_TOKEN=\\$NEBULA_MANAGER_API_TOKEN \\
+  -v $(pwd)/output:/app/output \
+  -v $(pwd)/for-all:/app/for-all \
+  -v $(pwd)/.env:/app/.env:ro \
+  -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
   nebula-manager
 ```
 
 ### SSH Keys for Deploy
 
-For `POST /api/deploy/push` the container needs SSH keys. OpenSSH looks for keys in `$HOME/.ssh/` — HOME is set to `/app` (user `nebula`), so:
+For `POST /api/deploy` the container needs SSH keys. OpenSSH looks for keys in `$HOME/.ssh/` — HOME is set to `/app` (user `nebula`), so:
 
 ```yaml
 # In docker-compose.yml:
@@ -167,24 +162,71 @@ Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read
 
 ## Authentication
 
+**Default — DISABLED.** If `NEBULA_MANAGER_API_TOKEN` is not set, the server works as before.
+
+To enable — on the server:
 ```bash
-# Set token (when exposing to untrusted network)
-export NEBULA_MANAGER_API_TOKEN="your-secret-token"
+# Via script (auto-restarts the server):
+./enable-auth.sh --enable "my-secret-token"
+
+# Or manually (token written to .env):
+export NEBULA_MANAGER_API_TOKEN="my-secret-token"
 ```
 
-API token supported via two methods:
-- Header `Authorization: Bearer <token>`
-- Header `X-API-Token: <token>`
+Check status: `./enable-auth.sh --status`
 
-**Default (token not set):** authentication disabled.
+After that, a token modal will appear in the browser on login — enter the same token.
+
+If not needed — **do nothing**, it works without authentication.
 
 ## Usage
 
-### 1. Create network map
-- Add nodes via `＋ Node`
-- Connect links via `🔗 Link`
-- Configure IP, groups, SSH target
-- **Node name:** only a-z, A-Z, 0-9, -, _
+> **Order:** first node → export → other nodes → auto.
+
+### Step 1: First Node (Lighthouse)
+
+Click `+ Node` → fill:
+
+1. **Name** → `mh`
+2. **Type** → `Server`
+3. **Nebula Port** → `1194`
+4. **IP Suffix** → `101` (required! validator requires 1-254)
+5. **Public IP** → `85.140.x.x` (required! for relay validation)
+6. **Groups** → `home,ssh,ssh_lan`
+7. **Lighthouse** → ✓
+8. **Relay** → ✓
+9. **SSH target** → `root@85.140.x.x`
+10. **Description** → (optional)
+
+**DO NOT fill:** Nebula IP, IPv6 Nebula, Base IPv4, Base IPv6, Local IP, IP Suffix (auto), IPv4, IPv6, Network.
+**DO NOT check:** Use relays (a relay node doesn't need relay itself).
+
+Click `Save`.
+
+### Step 2: Export
+
+Click `Nebula` → config-nebula.yaml created.
+
+### Step 3: Other nodes — auto
+
+Click `+ Node` → fill:
+
+1. **Name** → `fl-hysteria`
+2. **Public IP** → `85.140.y.y`
+3. **SSH target** → `root@85.140.y.y`
+4. **Lighthouse** → ✓ (if also lighthouse)
+5. **Relay** → ✓ (if relay)
+
+**Auto from config-nebula.yaml:**
+
+| Auto | From |
+|------|------|
+| Base IPv4 | from lighthouse |
+| Base IPv6 | from lighthouse |
+| IP Suffix | suffix_lh + 1 |
+| Nebula IP | Base IPv4 + Suffix |
+| IPv6 Nebula | Base IPv6 + Suffix |
+| Nebula Port | lighthouse port |
 
 ### 2. Export to config-nebula.yaml
 ```bash
@@ -211,18 +253,7 @@ Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
 #### Deploy to all nodes
 ```bash
-# Dry-run
-curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
-
-# Push
-curl -X POST http://127.0.0.1:3000/api/deploy/push
-```
-
-#### Deploy to a single node
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
-  -H 'Content-Type: application/json' \
-  -d '{"node": "FL-hysteria"}'
+curl -X POST http://127.0.0.1:3000/api/deploy
 ```
 
 #### Remove Nebula from a node
@@ -234,13 +265,14 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 ### 6. Ansible inventory
 ```bash
-curl http://127.0.0.1:3000/api/ansible-inventory
-curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
+curl http://127.0.0.1:3000/api/inventory
 ```
 
 ## REST API
 
-Full documentation: [docs/api/](api/README.md)
+Full documentation: [docs/api/README.md](docs/api/README.md)
+
+### Summary table
 
 | # | Method | Endpoint | Description |
 |---|--------|----------|-------------|
@@ -255,22 +287,20 @@ Full documentation: [docs/api/](api/README.md)
 | 9 | POST | `/api/certs/generate-host-certs` | Generate host certs |
 | 10 | GET | `/api/certs/status` | Certificate status |
 | 11 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
-| 12 | GET | `/api/certs/renew-expiring` | Renew expiring certs |
+| 12 | GET | `/api/certs/renew-expiring` | Expiring certificates |
 | 13 | GET | `/api/certs/download-ca` | Download CA |
-| 14 | POST | `/api/deploy/dry-run` | Dry-run deploy |
-| 15 | POST | `/api/deploy/push` | Deploy to all nodes |
-| 16 | POST | `/api/deploy/deploy-single` | Deploy to a single node |
-| 17 | POST | `/api/deploy/remove` | Remove Nebula from a node |
-| 18 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
-| 19 | GET | `/api/ansible-inventory/download` | Download inventory |
-| 20 | POST | `/api/map/import` | Import map → config |
-| 21 | GET | `/api/map/export` | Export config → map |
-| 22 | POST | `/api/backup/create` | Download backup as tar.gz |
-| 23 | GET | `/api/env/get` | Get environment variables |
-| 24 | POST | `/api/env/set` | Set environment variables |
+| 14 | GET | `/api/deploy` | Deploy results |
+| 15 | POST | `/api/deploy` | Generate + deploy |
+| 16 | GET | `/api/deploy/ssh` | Check SSH connections |
+| 17 | POST | `/api/deploy/ssh` | Check SSH (config) |
+| 18 | GET | `/api/map` | Topology map (JSON) |
+| 19 | POST | `/api/map` | Import map → config |
+| 20 | GET | `/api/env` | Server environment |
+| 21 | POST | `/api/backup/create` | Create backup |
+| 22 | GET | `/api/backup/list` | List backups |
+| 23 | POST | `/api/backup/restore` | Restore backup |
+| 24 | GET | `/api/inventory` | Node inventory |
 | 25 | POST | `/api/shutdown` | Shutdown server |
-
-25 endpoints
 
 ## Project Structure
 
@@ -299,15 +329,14 @@ nebula-manager/
 ├── public/                    # Web interface
 ├── tests/
 │   ├── __init__.py
-│   ├── test_validator.py      # Validation tests
-│   ├── test_generator.py      # Generation tests
-│   ├── test_deployer.py       # Deploy tests
-│   ├── test_inventory.py      # Inventory tests
-│   ├── test_api.py            # API tests
-│   ├── test_api_integration.py # Integration tests
-│   └── test_config_mapping.py # Data mapping tests
+│   ├── test_validator.py
+│   ├── test_generator.py
+│   ├── test_deployer.py
+│   ├── test_inventory.py
+│   ├── test_api.py
+│   ├── test_api_integration.py
+│   └── test_config_mapping.py
 ├── docs/                      # Plans and reports
-├── screenshots/               # UI screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config (not committed)

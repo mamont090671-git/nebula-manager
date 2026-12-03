@@ -9,12 +9,8 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
-<table>
-  <tr>
-    <td align="center"><b>Редактор топологии</b><br><img src="screenshots/XXX-0.png" width="420"></td>
-    <td align="center"><b>Редактор связей</b><br><img src="screenshots/XXX-1.png" width="420"></td>
-  </tr>
-</table>
+> **Редактор топологии** — визуальный редактор сети Nebula с холстом 100000×100000px, перетаскиваемыми узлами и связями.
+> **Деплой** — генерация конфигов, сертификатов и автоматический деплой на удалённые хосты.
 
 ## Оглавление
 
@@ -66,7 +62,7 @@ flowchart LR
 - Деплой бинарников Nebula (автоопределение архитектуры, скачивание с GitHub Releases)
 - Создание systemd сервиса (`nebula.service`)
 - Автобэкап конфига перед записью
-- Деплой на все узлы (`POST /api/deploy/push`) или на один узел (`POST /api/deploy/deploy-single`)
+- Деплой на все узлы (`POST /api/deploy`) или на один узел
 - Удаление Nebula с узла (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Динамический инвентарь Ansible
 - Relay-серверы автоподтягиваются из узлов с `am_relay: true`
@@ -149,7 +145,7 @@ docker run -p 3000:3000 \
 
 ### SSH-ключи для деплоя
 
-Для `POST /api/deploy/push` контейнеру нужны SSH-ключи. По умолчанию OpenSSH ищет ключи в `$HOME/.ssh/` — у нас HOME=/app (пользователь `nebula`), поэтому:
+Для `POST /api/deploy` контейнеру нужны SSH-ключи. По умолчанию OpenSSH ищет ключи в `$HOME/.ssh/` — у нас HOME=/app (пользователь `nebula`), поэтому:
 
 ```yaml
 # В docker-compose.yml:
@@ -259,17 +255,10 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 #### Деплой на все узлы
 ```bash
 # Dry-run
-curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+curl -X POST http://127.0.0.1:3000/api/deploy
 
-# Push
-curl -X POST http://127.0.0.1:3000/api/deploy/push
-```
-
-#### Деплой на один узел
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
-  -H 'Content-Type: application/json' \
-  -d '{"node": "FL-hysteria"}'
+# Push (то же)
+curl -X POST http://127.0.0.1:3000/api/deploy
 ```
 
 #### Удаление Nebula с узла
@@ -281,16 +270,17 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 ### 6. Инвентарь Ansible
 ```bash
-curl http://127.0.0.1:3000/api/ansible-inventory
-curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
+curl http://127.0.0.1:3000/api/inventory
 ```
 
 ## REST API
 
-Подробная документация: [docs/api/](api/README.md)
+Подробная документация: [docs/api/README.md](docs/api/README.md)
 
-| # | Method | Endpoint | Описание |
-|---|--------|----------|----------|
+### Сводная таблица
+
+| # | Метод | Эндпоинт | Описание |
+|---|-------|----------|----------|
 | 1 | GET | `/api/config` | Получить master-конфиг |
 | 2 | POST | `/api/config` | Сохранить master-конфиг |
 | 3 | POST | `/api/config/validate` | Валидация конфига |
@@ -302,22 +292,20 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | 9 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | 10 | GET | `/api/certs/status` | Статус сертификатов |
 | 11 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
-| 12 | GET | `/api/certs/renew-expiring` | Реновация истекающих |
+| 12 | GET | `/api/certs/renew-expiring` | Истекающие сертификаты |
 | 13 | GET | `/api/certs/download-ca` | Скачать CA |
-| 14 | POST | `/api/deploy/dry-run` | Dry-run деплой |
-| 15 | POST | `/api/deploy/push` | Деплой на все узлы |
-| 16 | POST | `/api/deploy/deploy-single` | Деплой на один узел |
-| 17 | POST | `/api/deploy/remove` | Удаление Nebula с узла |
-| 18 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
-| 19 | GET | `/api/ansible-inventory/download` | Скачать inventory |
-| 20 | POST | `/api/map/import` | Импорт карты → config |
-| 21 | GET | `/api/map/export` | Экспорт config → карта |
-| 22 | POST | `/api/backup/create` | Скачать бэкап как tar.gz |
-| 23 | GET | `/api/env/get` | Получить переменные окружения |
-| 24 | POST | `/api/env/set` | Установить переменные окружения |
+| 14 | GET | `/api/deploy` | Результаты деплоя |
+| 15 | POST | `/api/deploy` | Сгенерировать + деплой |
+| 16 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
+| 17 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
+| 18 | GET | `/api/map` | Карта топологии (JSON) |
+| 19 | POST | `/api/map` | Импорт карты → config |
+| 20 | GET | `/api/env` | Окружение сервера |
+| 21 | POST | `/api/backup/create` | Создать бэкап |
+| 22 | GET | `/api/backup/list` | Список бэкапов |
+| 23 | POST | `/api/backup/restore` | Восстановить бэкап |
+| 24 | GET | `/api/inventory` | Инвентарь узлов |
 | 25 | POST | `/api/shutdown` | Остановить сервер |
-
-25 эндпоинтов
 
 ## Структура проекта
 
@@ -354,7 +342,6 @@ nebula-manager/
 │   ├── test_api_integration.py
 │   └── test_config_mapping.py
 ├── docs/                      # Планы и отчёты
-├── screenshots/               # Скриншоты UI
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг (не в репо)
