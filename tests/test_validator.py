@@ -153,11 +153,13 @@ class TestCheckCertsParsing:
     def test_fingerprint_format(self):
         """Проверить формат SHA-256 отпечатка."""
         valid_fp = "sha256:abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890"
-        assert ConfigValidator.validate({
-            "net-name": "test",
-            "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 1}},
-            "blocklist": [valid_fp],
-        }) == (True, "")
+        assert ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 1}},
+                "blocklist": [valid_fp],
+            }
+        ) == (True, "")
 
     def test_invalid_fingerprint_format(self):
         """Проверить что невалидный формат отпечатка отклоняется."""

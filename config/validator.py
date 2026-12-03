@@ -62,7 +62,10 @@ class ConfigValidator:
 
             # node_name, ssh_target, ip_suffix validation
             NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
-            for label, nodes in [("lighthouse", config_dict.get("lighthouse", {})), ("host", config_dict.get("hosts", {}))]:
+            for label, nodes in [
+                ("lighthouse", config_dict.get("lighthouse", {})),
+                ("host", config_dict.get("hosts", {})),
+            ]:
                 for name, data in nodes.items():
                     if not NODE_NAME_RE.match(name):
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"

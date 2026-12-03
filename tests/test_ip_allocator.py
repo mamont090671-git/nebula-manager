@@ -1,7 +1,5 @@
 """Tests for config.ip_allocator.IPAllocator."""
 
-import pytest
-
 from config.ip_allocator import IPAllocator
 
 
