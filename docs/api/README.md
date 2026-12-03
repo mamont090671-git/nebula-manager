@@ -4,74 +4,54 @@
 
 ## Содержание
 
+- [Конфигурация](#конфигурация)
+  - [GET /api/config](#get-apiconfig)
+  - [POST /api/config](#post-apiconfig)
+  - [POST /api/config/validate](#post-apiconfigvalidate)
+  - [GET /api/config/template](#get-apiconfigtemplate)
+  - [POST /api/config/generate](#post-apiconfiggenerate)
+  - [GET /api/config/export](#get-apiconfigexport)
+  - [POST /api/config/import](#post-apiconfigimport)
+- [Сертификаты](#сертификаты)
+  - [POST /api/certs/generate-ca](#post-apicertsgenerate-ca)
+  - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
+  - [GET /api/certs/status](#get-apicertsstatus)
+  - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
+  - [GET /api/certs/renew-expiring](#get-apicerts-renew-expiring)
+  - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
+- [Деплой](#деплой)
+  - [GET /api/deploy](#get-apideploy)
+  - [POST /api/deploy](#post-apideploy)
+  - [GET /api/deploy/ssh](#get-apideployssh)
+  - [POST /api/deploy/ssh](#post-apideployssh)
+- [Карта топологии](#карта-топологии)
+  - [GET /api/map](#get-apimap)
+  - [POST /api/map](#post-apimap)
+- [Окружение](#окружение)
+  - [GET /api/env](#get-apienv)
+  - [POST /api/env](#post-apienv)
+- [Бэкап, инвентарь и прочее](#бэкап-инвентарь-и-прочее)
+  - [POST /api/backup/create](#post-apibackupcreate)
+  - [GET /api/backup/list](#get-apibackuplist)
+  - [POST /api/backup/restore](#post-apibackuprestore)
+  - [GET /api/inventory](#get-apiinventory)
+  - [POST /api/shutdown](#post-apishutdown)
+
+## Авторизация
+
+Все эндпоинты требуют API-токен (если включён через `NEBULA_MANAGER_API_TOKEN`):
+
+```bash
+curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
+```
+
+---
+
 <details>
 <summary>Конфигурация</summary>
 
-- [GET /api/config](#api-config)
-- [POST /api/config](#api-config)
-- [POST /api/config/validate](#api-config-validate)
-- [GET /api/config/template](#api-config-template)
-- [POST /api/config/generate](#api-config-generate)
-- [GET /api/config/export](#api-config-export)
-- [POST /api/config/import](#api-config-import)
-
-</details>
-
-<details>
-<summary>Сертификаты</summary>
-
-- [POST /api/certs/generate-ca](#api-certs-generate-ca)
-- [POST /api/certs/generate-host-certs](#api-certs-generate-host-certs)
-- [GET /api/certs/status](#api-certs-status)
-- [GET /api/certs/ca-key-status](#api-certs-ca-key-status)
-- [GET /api/certs/renew-expiring](#api-certs-renew-expiring)
-- [GET /api/certs/download-ca](#api-certs-download-ca)
-
-</details>
-
-<details>
-<summary>Деплой</summary>
-
-- [GET /api/deploy](#api-deploy)
-- [POST /api/deploy](#api-deploy)
-- [GET /api/deploy/ssh](#api-deploy-ssh)
-- [POST /api/deploy/ssh](#api-deploy-ssh)
-
-</details>
-
-<details>
-<summary>Карта топологии</summary>
-
-- [GET /api/map](#api-map)
-- [POST /api/map](#api-map)
-
-</details>
-
-<details>
-<summary>Окружение</summary>
-
-- [GET /api/env](#api-env)
-- [POST /api/env](#api-env)
-
-</details>
-
-<details>
-<summary>Бэкап, инвентарь и прочее</summary>
-
-- [POST /api/backup/create](#api-backup-create)
-- [GET /api/backup/list](#api-backup-list)
-- [POST /api/backup/restore](#api-backup-restore)
-- [GET /api/inventory](#api-inventory)
-- [POST /api/shutdown](#api-shutdown)
-
-</details>
-
-
 <a id="get-apiconfig"></a>
-
-
-<a id="api-config"></a>
-### GET get`/api/config`
+### GET `/api/config`
 
 Получить мастер-конфиг `config-nebula.yaml`.
 
@@ -113,9 +93,8 @@ curl http://127.0.0.1:3000/api/config
 
 ---
 
-
-<a id="api-config"></a>
-### POST post`/api/config`
+<a id="post-apiconfig"></a>
+### POST `/api/config`
 
 Сохранить мастер-конфиг. Автоматическая валидация + бэкап.
 
@@ -130,9 +109,8 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 ---
 
-
-<a id="api-config-validate"></a>
-### POST post`/api/config/validate`
+<a id="post-apiconfigvalidate"></a>
+### POST `/api/config/validate`
 
 Валидация конфига. Если тело не передано — читает `config-nebula.yaml`.
 
@@ -144,9 +122,8 @@ curl -X POST http://127.0.0.1:3000/api/config/validate
 
 ---
 
-
-<a id="api-config-template"></a>
-### GET get`/api/config/template`
+<a id="get-apiconfigtemplate"></a>
+### GET `/api/config/template`
 
 Получить шаблон конфига (`templates/config.yaml`).
 
@@ -159,9 +136,8 @@ curl http://127.0.0.1:3000/api/config/template
 
 ---
 
-
-<a id="api-config-generate"></a>
-### POST post`/api/config/generate`
+<a id="post-apiconfiggenerate"></a>
+### POST `/api/config/generate`
 
 Сгенерировать конфиги + сертификаты для всех узлов.
 
@@ -192,9 +168,8 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 ---
 
-
-<a id="api-config-export"></a>
-### GET get`/api/config/export`
+<a id="get-apiconfigexport"></a>
+### GET `/api/config/export`
 
 Скачать `config-nebula.yaml` как файл.
 
@@ -206,9 +181,8 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 
 ---
 
-
-<a id="api-config-import"></a>
-### POST post`/api/config/import`
+<a id="post-apiconfigimport"></a>
+### POST `/api/config/import`
 
 Загрузить `config-nebula.yaml` (multipart/form-data).
 
@@ -219,13 +193,15 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 **Ответ `200 OK`:** `{"ok": true, "message": "Config imported"}`
 **Ответ `400`:** `{"detail": "Invalid YAML: ..."}` или `{"detail": "Validation error: ..."}`
 
+</details>
+
 ---
 
-## Сертификаты
+<details>
+<summary>Сертификаты</summary>
 
-
-<a id="api-certs-generate-ca"></a>
-### POST post`/api/certs/generate-ca`
+<a id="post-apicertsgenerate-ca"></a>
+### POST `/api/certs/generate-ca`
 
 Сгенерировать CA-сертификат.
 
@@ -247,9 +223,8 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 ---
 
-
-<a id="api-certs-generate-host-certs"></a>
-### POST post`/api/certs/generate-host-certs`
+<a id="post-apicertsgenerate-host-certs"></a>
+### POST `/api/certs/generate-host-certs`
 
 Подписать сертификаты для всех узлов (lighthouse + hosts).
 
@@ -271,9 +246,8 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 
 ---
 
-
-<a id="api-certs-status"></a>
-### GET get`/api/certs/status`
+<a id="get-apicertsstatus"></a>
+### GET `/api/certs/status`
 
 Статус всех сертификатов (CA + host).
 
@@ -297,9 +271,8 @@ curl http://127.0.0.1:3000/api/certs/status
 
 ---
 
-
-<a id="api-certs-ca-key-status"></a>
-### GET get`/api/certs/ca-key-status`
+<a id="get-apicertsca-key-status"></a>
+### GET `/api/certs/ca-key-status`
 
 Проверить, зашифрован ли ключ CA.
 
@@ -311,9 +284,8 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 ---
 
-
-<a id="api-certs-renew-expiring"></a>
-### GET get`/api/certs/renew-expiring`
+<a id="get-apicertsrenew-expiring"></a>
+### GET `/api/certs/renew-expiring`
 
 Сертификаты, истекающие в течение N дней (по умолчанию 30).
 
@@ -333,9 +305,8 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 ---
 
-
-<a id="api-certs-download-ca"></a>
-### GET get`/api/certs/download-ca`
+<a id="get-apicertsdownload-ca"></a>
+### GET `/api/certs/download-ca`
 
 Скачать только CA-сертификат (ca.key остаётся на сервере).
 
@@ -345,13 +316,15 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 
 **Ответ:** архив `ca-certs.tar.gz` содержащий `ca.crt`
 
+</details>
+
 ---
 
-## Деплой
+<details>
+<summary>Деплой</summary>
 
-
-<a id="api-deploy"></a>
-### GET get`/api/deploy`
+<a id="get-apideploy"></a>
+### GET `/api/deploy`
 
 Получить результаты деплоя (от последней генерации).
 
@@ -372,9 +345,8 @@ curl http://127.0.0.1:3000/api/deploy
 
 ---
 
-
-<a id="api-deploy"></a>
-### POST post`/api/deploy`
+<a id="post-apideploy"></a>
+### POST `/api/deploy`
 
 Сгенерировать deploy.sh и задеплоить на все достижимые узлы.
 
@@ -401,9 +373,8 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 
 ---
 
-
-<a id="api-deploy-ssh"></a>
-### GET get`/api/deploy/ssh`
+<a id="get-apideployssh"></a>
+### GET `/api/deploy/ssh`
 
 Проверить SSH-соединение со всеми узлами.
 
@@ -423,9 +394,8 @@ curl http://127.0.0.1:3000/api/deploy/ssh
 
 ---
 
-
-<a id="api-deploy-ssh"></a>
-### POST post`/api/deploy/ssh`
+<a id="post-apideployssh"></a>
+### POST `/api/deploy/ssh`
 
 Проверить SSH-соединение.
 
@@ -437,13 +407,15 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 
 **Ответ:** то же, что GET `/api/deploy/ssh`.
 
+</details>
+
 ---
 
-## Карта топологии
+<details>
+<summary>Карта топологии</summary>
 
-
-<a id="api-map"></a>
-### GET get`/api/map`
+<a id="get-apimap"></a>
+### GET `/api/map`
 
 Получить карту топологии в формате JSON.
 
@@ -462,9 +434,8 @@ curl http://127.0.0.1:3000/api/map
 }
 ```
 
-
-<a id="api-map"></a>
-### POST post`/api/map`
+<a id="post-apimap"></a>
+### POST `/api/map`
 
 Сгенерировать карту топологии из конфига.
 
@@ -474,13 +445,15 @@ curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
 
 **Ответ:** то же, что GET `/api/map`.
 
+</details>
+
 ---
 
-## Окружение
+<details>
+<summary>Окружение</summary>
 
-
-<a id="api-env"></a>
-### GET get`/api/env`
+<a id="get-apienv"></a>
+### GET `/api/env`
 
 Получить окружение сервера (пути, расположение конфига и т.д.).
 
@@ -502,9 +475,8 @@ curl http://127.0.0.1:3000/api/env
 }
 ```
 
-
-<a id="api-env"></a>
-### POST post`/api/env`
+<a id="post-apienv"></a>
+### POST `/api/env`
 
 То же, что GET.
 
@@ -512,13 +484,15 @@ curl http://127.0.0.1:3000/api/env
 curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 ```
 
+</details>
+
 ---
 
-## Бэкап, инвентарь и прочее
+<details>
+<summary>Бэкап, инвентарь и прочее</summary>
 
-
-<a id="api-backup-create"></a>
-### POST post`/api/backup/create`
+<a id="post-apibackupcreate"></a>
+### POST `/api/backup/create`
 
 Создать бэкап `config-nebula.yaml`.
 
@@ -533,9 +507,8 @@ curl -X POST http://127.0.0.1:3000/api/backup/create
 
 ---
 
-
-<a id="api-backup-list"></a>
-### GET get`/api/backup/list`
+<a id="get-apibackuplist"></a>
+### GET `/api/backup/list`
 
 Список бэкапов.
 
@@ -547,9 +520,8 @@ curl http://127.0.0.1:3000/api/backup/list
 
 ---
 
-
-<a id="api-backup-restore"></a>
-### POST post`/api/backup/restore`
+<a id="post-apibackuprestore"></a>
+### POST `/api/backup/restore`
 
 Восстановить из бэкапа.
 
@@ -566,9 +538,8 @@ curl -X POST http://127.0.0.1:3000/api/backup/restore \
 
 ---
 
-
-<a id="api-inventory"></a>
-### GET get`/api/inventory`
+<a id="get-apiinventory"></a>
+### GET `/api/inventory`
 
 Инвентарь всех узлов (hosts + lighthouses).
 
@@ -586,9 +557,8 @@ curl http://127.0.0.1:3000/api/inventory
 
 ---
 
-
-<a id="api-shutdown"></a>
-### POST post`/api/shutdown`
+<a id="post-apishutdown"></a>
+### POST `/api/shutdown`
 
 Остановить сервер.
 
@@ -598,3 +568,5 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 **Ответ:** `{"message": "Server shutting down..."}`
 **Ответ `401` (если включена авторизация):** `{"error": "unauthorized"}`
+
+</details>

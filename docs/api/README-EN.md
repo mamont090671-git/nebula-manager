@@ -52,6 +52,7 @@ curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 <details>
 <summary>Configuration</summary>
 
+<a id="get-apiconfig"></a>
 ### GET `/api/config`
 
 Get master config `config-nebula.yaml`.
@@ -94,6 +95,7 @@ curl http://127.0.0.1:3000/api/config
 
 ---
 
+<a id="post-apiconfig"></a>
 ### POST `/api/config`
 
 Save master config. Auto-validates and creates backup.
@@ -109,6 +111,7 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 ---
 
+<a id="post-apiconfigvalidate"></a>
 ### POST `/api/config/validate`
 
 Validate config. If body omitted, reads `config-nebula.yaml`.
@@ -121,6 +124,7 @@ curl -X POST http://127.0.0.1:3000/api/config/validate
 
 ---
 
+<a id="get-apiconfigtemplate"></a>
 ### GET `/api/config/template`
 
 Get config template (`templates/config.yaml`).
@@ -134,6 +138,7 @@ curl http://127.0.0.1:3000/api/config/template
 
 ---
 
+<a id="post-apiconfiggenerate"></a>
 ### POST `/api/config/generate`
 
 Generate configs + certificates for all nodes.
@@ -165,6 +170,7 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 ---
 
+<a id="get-apiconfigexport"></a>
 ### GET `/api/config/export`
 
 Download `config-nebula.yaml` as file.
@@ -177,6 +183,7 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 
 ---
 
+<a id="post-apiconfigimport"></a>
 ### POST `/api/config/import`
 
 Upload `config-nebula.yaml` (multipart/form-data).
@@ -195,6 +202,7 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 <details>
 <summary>Certificates</summary>
 
+<a id="post-apicertsgenerate-ca"></a>
 ### POST `/api/certs/generate-ca`
 
 Generate CA certificate.
@@ -217,6 +225,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 ---
 
+<a id="post-apicertsgenerate-host-certs"></a>
 ### POST `/api/certs/generate-host-certs`
 
 Sign certificates for all nodes (lighthouse + hosts).
@@ -239,6 +248,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 
 ---
 
+<a id="get-apicertsstatus"></a>
 ### GET `/api/certs/status`
 
 Status of all certificates (CA + host).
@@ -263,6 +273,7 @@ curl http://127.0.0.1:3000/api/certs/status
 
 ---
 
+<a id="get-apicertsca-key-status"></a>
 ### GET `/api/certs/ca-key-status`
 
 Check if CA key is encrypted.
@@ -275,6 +286,7 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 ---
 
+<a id="get-apicertsrenew-expiring"></a>
 ### GET `/api/certs/renew-expiring`
 
 Certificates expiring within N days (default 30).
@@ -295,6 +307,7 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 ---
 
+<a id="get-apicertsdownload-ca"></a>
 ### GET `/api/certs/download-ca`
 
 Download CA certificate only (ca.key stays on server).
@@ -312,6 +325,7 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 <details>
 <summary>Deploy</summary>
 
+<a id="get-apideploy"></a>
 ### GET `/api/deploy`
 
 Get deploy results (from last generate).
@@ -333,6 +347,7 @@ curl http://127.0.0.1:3000/api/deploy
 
 ---
 
+<a id="post-apideploy"></a>
 ### POST `/api/deploy`
 
 Generate deploy.sh and deploy to all reachable nodes.
@@ -360,6 +375,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 
 ---
 
+<a id="get-apideployssh"></a>
 ### GET `/api/deploy/ssh`
 
 Test SSH connectivity to all nodes.
@@ -380,6 +396,7 @@ curl http://127.0.0.1:3000/api/deploy/ssh
 
 ---
 
+<a id="post-apideployssh"></a>
 ### POST `/api/deploy/ssh`
 
 Test SSH connectivity.
@@ -399,6 +416,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 <details>
 <summary>Topology Map</summary>
 
+<a id="get-apimap"></a>
 ### GET `/api/map`
 
 Get topology map as JSON.
@@ -418,6 +436,7 @@ curl http://127.0.0.1:3000/api/map
 }
 ```
 
+<a id="post-apimap"></a>
 ### POST `/api/map`
 
 Generate topology map from config.
@@ -435,6 +454,7 @@ curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
 <details>
 <summary>Environment</summary>
 
+<a id="get-apienv"></a>
 ### GET `/api/env`
 
 Get server environment (paths, config file location, etc.).
@@ -457,6 +477,7 @@ curl http://127.0.0.1:3000/api/env
 }
 ```
 
+<a id="post-apienv"></a>
 ### POST `/api/env`
 
 Same as GET.
@@ -472,6 +493,7 @@ curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 <details>
 <summary>Backup, Inventory & Misc</summary>
 
+<a id="post-apibackupcreate"></a>
 ### POST `/api/backup/create`
 
 Create backup of `config-nebula.yaml`.
@@ -487,6 +509,7 @@ curl -X POST http://127.0.0.1:3000/api/backup/create
 
 ---
 
+<a id="get-apibackuplist"></a>
 ### GET `/api/backup/list`
 
 List backups.
@@ -499,6 +522,7 @@ curl http://127.0.0.1:3000/api/backup/list
 
 ---
 
+<a id="post-apibackuprestore"></a>
 ### POST `/api/backup/restore`
 
 Restore from backup.
@@ -516,6 +540,7 @@ curl -X POST http://127.0.0.1:3000/api/backup/restore \
 
 ---
 
+<a id="get-apiinventory"></a>
 ### GET `/api/inventory`
 
 Get inventory of all nodes (hosts + lighthouses).
@@ -534,6 +559,7 @@ curl http://127.0.0.1:3000/api/inventory
 
 ---
 
+<a id="post-apishutdown"></a>
 ### POST `/api/shutdown`
 
 Stop the server.
