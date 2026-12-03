@@ -984,30 +984,14 @@ function onPortToggle() {
 }
 
 function toggleBaseFields() {
-  const isLh = document.getElementById('nm-is-lh').checked;
+  // Base поля всегда активны — пользователь вводит/меняет вручную
   const baseFields = ['nm-ip-suffix', 'nm-base-ipv4', 'nm-base-ipv6'];
-  // Определяем, первый ли это lighthouse
-  let lighthouseCount = 0;
-  for (const n of nodes) {
-    if (n.is_lh) lighthouseCount++;
-  }
-  const isFirstLh = isLh && lighthouseCount === 0;
-
-  if (isFirstLh) {
-    baseFields.forEach(id => {
-      const el = document.getElementById(id);
-      el.disabled = false;
-      el.style.pointerEvents = 'auto';
-      el.style.opacity = '1';
-    });
-  } else {
-    baseFields.forEach(id => {
-      const el = document.getElementById(id);
-      el.disabled = true;
-      el.style.pointerEvents = 'none';
-      el.style.opacity = '0.4';
-    });
-  }
+  baseFields.forEach(id => {
+    const el = document.getElementById(id);
+    el.disabled = false;
+    el.style.pointerEvents = 'auto';
+    el.style.opacity = '1';
+  });
 }
 
 function openAddNode() {
