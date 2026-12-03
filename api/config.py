@@ -80,7 +80,6 @@ async def generate_configs(request: Request):
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
-    in_pub = config.get("in_pub", "") or None
 
     from config.ip_allocator import IPAllocator
 
@@ -169,7 +168,7 @@ async def generate_configs(request: Request):
                 config, ca_passphrase,
                 output_dir=shared.OUTPUT_DIR,
                 find_nebula_cert=shared.find_nebula_cert,
-                OUTPUT_DIR_cls=type(shared.OUTPUT_DIR),
+                output_dir_cls=type(shared.OUTPUT_DIR),
             )
             for node_name, err in cert_result.get("failed", []):
                 cert_errors.append(f"{node_name}: {err}")
@@ -246,7 +245,6 @@ async def generate_configs(request: Request):
     deploy_script_template = template_path.read_text(encoding="utf-8")
 
     ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
-    ca_key = shared.OUTPUT_DIR / "ca" / "ca.key"
 
     for node_name, node_data in {**lighthouses, **hosts}.items():
         ssh_target = node_data.get("ssh_target", "")
@@ -262,7 +260,6 @@ async def generate_configs(request: Request):
         remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
         remote_base_q = __import__("shlex").quote(remote_base)
         ssh_target_q = __import__("shlex").quote(ssh_target)
-        cert_name = node_data.get("name", node_name)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target_q)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)

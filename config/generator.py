@@ -226,19 +226,22 @@ class ConfigGenerator:
 
     def generate_host_certs(self, config: dict, passphrase: str = "",
                             output_dir=None, find_nebula_cert=None,
-                            OUTPUT_DIR_cls=None) -> dict:
+                            output_dir_cls=None) -> dict:
         """Подписывает сертификаты для всех узлов.
 
         Возвращает: {"success": [nodes], "failed": [(node, error)]}
         """
         from pathlib import Path as _Path
 
+        if output_dir_cls is None:
+            raise RuntimeError("output_dir_cls must be provided")
+
         lighthouses = config.get("lighthouse", {})
         hosts = config.get("hosts", {})
         all_nodes = {**lighthouses, **hosts}
 
         if output_dir is None:
-            output_dir = OUTPUT_DIR_cls("output")
+            output_dir = output_dir_cls("output")
         ca_crt = output_dir / "ca" / "ca.crt"
         if not ca_crt.exists():
             raise RuntimeError("CA not found. Generate CA first.")

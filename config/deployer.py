@@ -385,7 +385,8 @@ systemctl enable nebula
             "sleep 2 && systemctl status nebula --no-pager | head -5"
         )
         stop = subprocess.run(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host, stop_cmd],
+            ["ssh", "-o", "StrictHostKeyChecking=no",
+             "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host, stop_cmd],
             capture_output=True, text=True, timeout=30,
         )
         if stop.returncode == 0:

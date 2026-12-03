@@ -5,7 +5,6 @@ import io
 import json
 import os
 import subprocess
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -103,7 +102,7 @@ async def generate_host_certs(request: Request):
         return shared.gen.generate_host_certs(config, passphrase,
                                                output_dir=shared.OUTPUT_DIR,
                                                find_nebula_cert=shared.find_nebula_cert,
-                                               OUTPUT_DIR_cls=type(shared.OUTPUT_DIR))
+                                               output_dir_cls=type(shared.OUTPUT_DIR))
 
     return await asyncio.to_thread(_blocking_work, passphrase)
 
