@@ -14,9 +14,9 @@ curl -H 'Authorization: Bearer <token>' http://127.0.0.1:3000/api/config
 
 ## Содержание
 
-- [Конфигурация](config.md)
-- [Сертификаты](certs.md)
-- [Деплой](deploy.md)
-- [Карта](map.md)
-- [Окружение](env.md)
-- [Бэкап и инвентарь](misc.md)
+- [Конфигурация](config-ru.md)
+- [Сертификаты](certs-ru.md)
+- [Деплой](deploy-ru.md)
+- [Карта](map-ru.md)
+- [Окружение](env-ru.md)
+- [Бэкап и инвентарь](misc-ru.md)
