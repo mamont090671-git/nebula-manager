@@ -288,7 +288,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ## REST API
 
 <details><summary>Показать все 23 эндпоинта REST API</summary>
-|---|-------|-----|----------|
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
 | 1 | POST | `/api/config/validate` | Валидация конфига |
 | 2 | GET | `/api/config/template` | Получить шаблон конфига |
 | 3 | POST | `/api/config/generate` | Сгенерировать конфиги |
