@@ -128,7 +128,8 @@ document.addEventListener('mouseout', e => {
 
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    closeTokenModal();
+    // Не закрывать token-modal по Escape — токен обязателен
+    if (document.getElementById('token-modal').classList.contains('open')) return;
     closeLinkPopup();
     if (document.getElementById('confirm-modal').classList.contains('open')) {
       hideConfirm();
