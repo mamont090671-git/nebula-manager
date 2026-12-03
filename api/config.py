@@ -233,7 +233,7 @@ async def generate_configs(request: Request):
 
     for host_name, host_data in hosts.items():
         node_type = host_data.get("_node_type", "host")
-        if node_type in ("printer", "phone", "storage", "router", "switch", "router-switch", "access-point"):
+        if node_type in ("printer", "storage", "router", "switch", "router-switch", "access-point"):
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
         if host_data.get("_deployable") is False:

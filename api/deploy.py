@@ -34,7 +34,7 @@ def deploy_dry_run():
             continue
 
         node_type = node_data.get("_node_type", "host")
-        if node_type in ("printer", "phone", "storage"):
+        if node_type in ("printer", "storage"):
             results["would_skip"].append({"node": node_name, "reason": "physical device — no nebula agent"})
             continue
         # Узлы без Nebula (роутеры, свитчи и т.д.)
