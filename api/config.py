@@ -90,7 +90,7 @@ async def generate_configs(request: Request):
         suffix = node_data.get("ip_suffix")
         if suffix is None:
             if node_data.get("nebula_ip") or node_data.get("ipv6_nebula"):
-                warnings_list.append(f"Uzel '{node_name}' imeet IP, no bez ip_suffix")
+                warnings_list.append(f"Узел '{node_name}' имеет IP, но без ip_suffix")
             continue
         alloc_result = IPAllocator.allocate(node_data, lighthouses, hosts, exclude_node=node_name)
         if alloc_result["warning"]:
