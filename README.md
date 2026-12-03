@@ -287,6 +287,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
+<details><summary>Показать все 23 эндпоинта REST API</summary>
+
 | # | Method | Endpoint | Описание |
 |---|--------|----------|----------|
 | 1 | POST | `/api/config/validate` | Валидация конфига |
@@ -314,6 +316,8 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | 23 | POST | `/api/shutdown` | Остановить сервер |
 
 23 эндпоинта
+
+</details>
 
 ## Структура проекта
 
