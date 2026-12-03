@@ -2,6 +2,43 @@
 
 Server: `http://127.0.0.1:3000`
 
+## Table of Contents
+
+- [Configuration](#configuration)
+  - [GET /api/config](#get-apiconfig)
+  - [POST /api/config](#post-apiconfig)
+  - [POST /api/config/validate](#post-apiconfigvalidate)
+  - [GET /api/config/template](#get-apiconfigtemplate)
+  - [POST /api/config/generate](#post-apiconfiggenerate)
+  - [GET /api/config/export](#get-apiconfigexport)
+  - [POST /api/config/import](#post-apiconfigimport)
+- [Certificates](#certificates)
+  - [POST /api/certs/generate-ca](#post-apicertsgenerate-ca)
+  - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
+  - [GET /api/certs/status](#get-apicertsstatus)
+  - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
+  - [GET /api/certs/renew-expiring](#get-apicert renew-expiring)
+  - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
+- [Deploy](#deploy)
+  - [GET /api/deploy](#get-apideploy)
+  - [POST /api/deploy](#post-apideploy)
+  - [GET /api/deploy/ssh](#get-apideployssh)
+  - [POST /api/deploy/ssh](#post-apideployssh)
+- [Topology Map](#topology-map)
+  - [GET /api/map](#get-apimap)
+  - [POST /api/map](#post-apimap)
+- [Environment](#environment)
+  - [GET /api/env](#get-apienv)
+  - [POST /api/env](#post-apienv)
+- [Backup, Inventory & Misc](#backup-inventory--misc)
+  - [POST /api/backup/create](#post-apibackupcreate)
+  - [GET /api/backup/list](#get-apibackuplist)
+  - [POST /api/backup/restore](#post-apibackuprestore)
+  - [GET /api/inventory](#get-apiinventory)
+  - [POST /api/shutdown](#post-apishutdown)
+
+[Русская версия / Russian version](README-ru.md)
+
 ## Authentication
 
 All endpoints require API token (if enabled via `NEBULA_MANAGER_API_TOKEN`):
@@ -12,7 +49,8 @@ curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 
 ---
 
-## Configuration
+<details>
+<summary>Configuration</summary>
 
 ### GET `/api/config`
 
@@ -150,9 +188,12 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 **Response `200 OK`:** `{"ok": true, "message": "Config imported"}`
 **Response `400`:** `{"detail": "Invalid YAML: ..."}` or `{"detail": "Validation error: ..."}`
 
+</details>
+
 ---
 
-## Certificates
+<details>
+<summary>Certificates</summary>
 
 ### POST `/api/certs/generate-ca`
 
@@ -264,9 +305,12 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 
 **Response:** archive `ca-certs.tar.gz` containing `ca.crt`
 
+</details>
+
 ---
 
-## Deploy
+<details>
+<summary>Deploy</summary>
 
 ### GET `/api/deploy`
 
@@ -348,9 +392,12 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 
 **Response:** same as GET `/api/deploy/ssh`.
 
+</details>
+
 ---
 
-## Topology Map
+<details>
+<summary>Topology Map</summary>
 
 ### GET `/api/map`
 
@@ -381,9 +428,12 @@ curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
 
 **Response:** same as GET `/api/map`.
 
+</details>
+
 ---
 
-## Environment
+<details>
+<summary>Environment</summary>
 
 ### GET `/api/env`
 
@@ -415,9 +465,12 @@ Same as GET.
 curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 ```
 
+</details>
+
 ---
 
-## Backup, Inventory & Misc
+<details>
+<summary>Backup, Inventory & Misc</summary>
 
 ### POST `/api/backup/create`
 
@@ -491,3 +544,5 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 **Response:** `{"message": "Server shutting down..."}`
 **Response `401` (if auth enabled):** `{"error": "unauthorized"}`
+
+</details>
