@@ -282,7 +282,8 @@ class ConfigGenerator:
             if not ipv4 and not ipv6:
                 results["failed"].append((node_name, "no nebula_ip"))
                 continue
-            if node_data.get("_node_type") in ("printer", "storage", "router", "switch", "router-switch", "access-point"):
+            node_type = node_data.get("_node_type", "host")
+            if node_type in ("printer", "storage", "router", "switch", "router-switch", "access-point"):
                 continue
             networks = []
             if ipv4:
