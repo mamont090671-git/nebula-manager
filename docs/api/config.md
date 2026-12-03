@@ -1,15 +1,15 @@
-# Конфигурация
+# Configuration
 
 ## GET `/api/config`
 
-Получить master-конфиг `config-nebula.yaml`.
+Get master config `config-nebula.yaml`.
 
-**Запрос:**
+**Request:**
 ```bash
 curl http://127.0.0.1:3000/api/config
 ```
 
-**Ответ `200 OK`:**
+**Response `200 OK`:**
 ```json
 {
   "net-name": "nebula-net",
@@ -39,7 +39,7 @@ curl http://127.0.0.1:3000/api/config
 }
 ```
 
-**Ответ `404`:**
+**Response `404`:**
 ```json
 {"detail": "config-nebula.yaml not found"}
 ```
@@ -48,9 +48,9 @@ curl http://127.0.0.1:3000/api/config
 
 ## POST `/api/config`
 
-Сохранить master-конфиг. Автоматически валидирует и делает бэкап.
+Save master config. Auto-validates and creates backup.
 
-**Запрос:**
+**Request:**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config \
   -H 'Content-Type: application/json' \
@@ -71,12 +71,12 @@ curl -X POST http://127.0.0.1:3000/api/config \
   }'
 ```
 
-**Ответ `200 OK`:**
+**Response `200 OK`:**
 ```json
 {"ok": true, "message": "Config saved"}
 ```
 
-**Ответ `400` — валидация не прошла:**
+**Response `400` — validation failed:**
 ```json
 {"detail": "Validation error: hosts.RU: nebula_ip.ipv4 format invalid"}
 ```
@@ -85,25 +85,25 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 ## POST `/api/config/validate`
 
-Валидация конфига. Если тело не передано — читает `config-nebula.yaml`.
+Validate config. If body omitted, reads `config-nebula.yaml`.
 
-**Запрос (с телом):**
+**Request (with body):**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/validate \
   -H 'Content-Type: application/json' \
   -d '{"net-name": "nebula-net"}'
 ```
 
-**Запрос (без тела — читает файл):**
+**Request (without body — reads file):**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/validate
 ```
 
-**Ответ:**
+**Response:**
 ```json
 {"valid": true, "error": null}
 ```
-или
+or
 ```json
 {"valid": false, "error": "hosts.RU: nebula_ip.ipv4 format invalid"}
 ```
@@ -112,21 +112,21 @@ curl -X POST http://127.0.0.1:3000/api/config/validate
 
 ## GET `/api/config/template`
 
-Получить шаблон конфига (`templates/config.yaml`).
+Get config template (`templates/config.yaml`).
 
-**Запрос:**
+**Request:**
 ```bash
 curl http://127.0.0.1:3000/api/config/template
 ```
 
-**Ответ `200 OK`:**
+**Response `200 OK`:**
 ```json
 {
-  "template": "listen:\n  addr: {{LISTEN_HOST}}:{{LISTEN_PORT}}\n  ... (полный шаблон Nebula config)"
+  "template": "listen:\n  addr: {{LISTEN_HOST}}:{{LISTEN_PORT}}\n  ... (full Nebula config template)"
 }
 ```
 
-**Ответ `404`:**
+**Response `404`:**
 ```json
 {"detail": "Template not found"}
 ```
@@ -135,26 +135,26 @@ curl http://127.0.0.1:3000/api/config/template
 
 ## POST `/api/config/generate`
 
-Сгенерировать конфиги + сертификаты для всех узлов.
+Generate configs + certificates for all nodes.
 
-**Шаги:**
-1. Загружает `config-nebula.yaml`
-2. Назначает IP через `IPAllocator` (если есть `ip_suffix`)
-3. Скачивает `nebula-cert` v1.12.0 из GitHub если нет в `for-all/`
-4. Генерирует CA если нет `output/ca/ca.crt`
-5. Подписывает host-сертификаты
-6. Рендерит `config.yaml` для каждого узла через шаблон
-7. Создаёт `deploy.sh` для узлов с `ssh_target`
-8. Копирует `ca.crt` на узлы
+**Steps:**
+1. Load `config-nebula.yaml`
+2. Assign IPs via `IPAllocator` (if `ip_suffix` present)
+3. Download `nebula-cert` v1.12.0 from GitHub if not in `for-all/`
+4. Generate CA if `output/ca/ca.crt` missing
+5. Sign host certificates
+6. Render `config.yaml` for each node via template
+7. Create `deploy.sh` for nodes with `ssh_target`
+8. Copy `ca.crt` to nodes
 
-**Запрос:**
+**Request:**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate \
   -H 'Content-Type: application/json' \
   -d '{"passphrase": "secret"}'
 ```
 
-**Ответ:**
+**Response:**
 ```json
 {
   "lighthouses": ["RU"],
@@ -163,13 +163,13 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 }
 ```
 
-**С предупреждениями:**
+**With warnings:**
 ```json
 {
   "lighthouses": ["RU"],
   "hosts": ["ASUS"],
   "errors": [],
-  "warnings": ["Узел 'GPD-WIN-4' имеет IP, но без ip_suffix"]
+  "warnings": ["Node 'GPD-WIN-4' has IP but no ip_suffix"]
 }
 ```
 
@@ -177,14 +177,14 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 ## GET `/api/config/export`
 
-Скачать `config-nebula.yaml` как файл.
+Download `config-nebula.yaml` as file.
 
-**Запрос:**
+**Request:**
 ```bash
 curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
 
-**Заголовки ответа:**
+**Response headers:**
 ```
 Content-Disposition: attachment; filename="config-nebula.yaml"
 Content-Type: text/yaml
@@ -194,25 +194,25 @@ Content-Type: text/yaml
 
 ## POST `/api/config/import`
 
-Загрузить `config-nebula.yaml` (multipart/form-data).
+Upload `config-nebula.yaml` (multipart/form-data).
 
-**Запрос:**
+**Request:**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/import \
   -F 'file=@config-nebula.yaml'
 ```
 
-**Ответ `200 OK`:**
+**Response `200 OK`:**
 ```json
 {"ok": true, "message": "Config imported"}
 ```
 
-**Ответ `400` — невалидный YAML:**
+**Response `400` — invalid YAML:**
 ```json
 {"detail": "Invalid YAML: mapping values are not allowed here"}
 ```
 
-**Ответ `400` — валидация не прошла:**
+**Response `400` — validation failed:**
 ```json
 {"detail": "Validation error: hosts.RU: nebula_ip.ipv4 format invalid"}
 ```

@@ -1,160 +1,122 @@
-# Деплой
+# Deploy
 
-## POST `/api/deploy/dry-run`
+## GET `/api/deploy`
 
-Показать, что будет деплоиться. НЕ деплоит.
+Get deploy results (from last generate).
 
-**Запрос:**
+**Request:**
 ```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+curl http://127.0.0.1:3000/api/deploy
 ```
 
-**Ответ:**
+**Response:**
 ```json
 {
-  "would_deploy": [
-    {
-      "node": "RU",
-      "host": "1.2.3.4",
-      "files": ["config.yaml", "node.crt", "node.key", "deploy.sh"],
-      "remote_path": "/opt/nebula"
-    }
-  ],
-  "would_skip": [
-    {
-      "node": "GPD-WIN-5",
-      "reason": "physical device — no nebula agent"
+  "lighthouses": ["RU"],
+  "hosts": ["ASUS"],
+  "errors": [],
+  "generated": true,
+  "deploy_sh": "/home/mamont/workspace/nebula-manager/deploy.sh"
+}
+```
+
+---
+
+## POST `/api/deploy`
+
+Generate deploy.sh and deploy to all reachable nodes.
+
+**Body:** `{"passphrase": "secret"}` (optional)
+
+**Request (generate + deploy):**
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy \
+  -H 'Content-Type: application/json' \
+  -d '{"passphrase": "secret"}'
+```
+
+**Response:**
+```json
+{
+  "lighthouses": ["RU"],
+  "hosts": ["ASUS"],
+  "deploy_results": {
+    "RU": {
+      "status": "success",
+      "output": "deploy.sh copied, permissions set, deploy.sh executed"
     },
-    {
-      "node": "ROUTER-01",
-      "reason": "no nebula IP (net device)"
+    "ASUS": {
+      "status": "success",
+      "output": "..."
     }
-  ],
+  },
   "errors": []
 }
 ```
 
-**Ответ `404`:**
-```json
-{"detail": "config-nebula.yaml not found"}
-```
-
-**Ответ `400`:**
-```json
-{"detail": "Invalid config"}
-```
-
----
-
-## POST `/api/deploy/push`
-
-Деплой конфигов на все узлы с `ssh_target`.
-
-**Шаги:**
-1. Загружает `config-nebula.yaml`
-2. Для каждого узла с `ssh_target`:
-   - Копирует `config.yaml`, `node.crt`, `node.key`, `ca.crt`
-   - Копирует `deploy.sh`
-   - Запускает `deploy.sh` на удалённой машине
-   - Выполняет `nebula -test` для валидации
-   - Рестартер systemd сервиса
-
-**Запрос:**
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/push
-```
-
-**Ответ:**
+**Response (with errors):**
 ```json
 {
-  "success": ["RU", "ASUS"],
-  "failed": [
-    ["GPD-WIN-4", "ssh connection timeout"]
-  ]
+  "lighthouses": ["RU"],
+  "hosts": ["ASUS"],
+  "deploy_results": {
+    "RU": {"status": "success", "output": "..."},
+    "ASUS": {"status": "error", "output": "ssh: host unreachable"}
+  },
+  "errors": ["ASUS: ssh: host unreachable"]
 }
 ```
 
-**Ответ `404`:**
+**Result:** deploy.sh created with configs, certs, and CA cert. Deployed to SSH-able nodes.
+
+---
+
+## GET `/api/deploy/ssh`
+
+Test SSH connectivity to all nodes.
+
+**Request:**
+```bash
+curl http://127.0.0.1:3000/api/deploy/ssh
+```
+
+**Response:**
 ```json
-{"detail": "config-nebula.yaml not found"}
+{
+  "results": {
+    "RU": {
+      "reachable": true,
+      "output": "ssh connection ok",
+      "elapsed": "0.05s"
+    },
+    "ASUS": {
+      "reachable": false,
+      "output": "ssh: host unreachable",
+      "elapsed": "30.00s"
+    }
+  }
+}
 ```
 
 ---
 
-## POST `/api/deploy/deploy-single`
+## POST `/api/deploy/ssh`
 
-Деплой на один узел.
+Test SSH connectivity.
 
-**Тело:** `{"node": "RU"}`
+**Body (optional):** `{"timeout": 60}` — SSH timeout in seconds (default 30).
 
-**Запрос:**
+**Request (default timeout):**
 ```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
-  -H 'Content-Type: application/json' \
-  -d '{"node": "RU"}'
+curl -X POST http://127.0.0.1:3000/api/deploy/ssh \
+  -H 'Content-Type: application/json'
 ```
 
-**Ответ:**
-```json
-{"ok": true, "message": "Deployed to RU: config.yaml, node.crt, node.key copied, nebula -test passed"}
-```
-
-**Ответ `400` — нет node:**
-```json
-{"detail": "missing 'node'}
-```
-
-**Ответ `404` — узел не найден:**
-```json
-{"detail": "Node 'UNKNOWN' not found"}
-```
-
-**Ответ `400` — нет ssh_target:**
-```json
-{"detail": "no ssh_target"}
-```
-
-**Ответ `500`:**
-```json
-{"detail": "nebula -test failed: ..."}
-```
-
----
-
-## POST `/api/deploy/remove`
-
-Удалить Nebula с узла: стоп → удалить файлы → удалить сервис → daemon-reload.
-
-**Тело:** `{"node": "RU"}`
-
-**Запрос:**
+**Request (custom timeout):**
 ```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/remove \
+curl -X POST http://127.0.0.1:3000/api/deploy/ssh \
   -H 'Content-Type: application/json' \
-  -d '{"node": "RU"}'
+  -d '{"timeout": 60}'
 ```
 
-**Ответ:**
-```json
-{"ok": true, "message": "Nebula removed from RU: stopped service, deleted files, removed systemd unit"}
-```
-
-**Ответ `400` — нет node:**
-```json
-{"detail": "missing 'node'}
-```
-
-**Ответ `404` — узел не найден:**
-```json
-{"detail": "Node 'UNKNOWN' not found"}
-```
-
-**Ответ `400` — нет ssh_target:**
-```json
-{"detail": "no ssh_target"}
-```
-
-**Ответ `500`:**
-```json
-{"detail": "ssh error: ..."}
-```
+**Response:** same as GET `/api/deploy/ssh`.

@@ -1,25 +1,25 @@
-# Сертификаты
+# Certificates
 
 ## POST `/api/certs/generate-ca`
 
-Сгенерировать CA-сертификат.
+Generate CA certificate.
 
-**Тело:** `{"passphrase": "secret"}` (необязательно, для шифрования CA key)
+**Body:** `{"passphrase": "secret"}` (optional, for CA key encryption)
 
-**Запрос (без шифрования):**
+**Request (no encryption):**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
   -H 'Content-Type: application/json'
 ```
 
-**Запрос (с шифрованием):**
+**Request (with encryption):**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
   -H 'Content-Type: application/json' \
   -d '{"passphrase": "my-secret"}'
 ```
 
-**Ответ (сгенерирован новый):**
+**Response (new CA generated):**
 ```json
 {
   "ok": true,
@@ -28,7 +28,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 }
 ```
 
-**Ответ (CA уже существует):**
+**Response (CA already exists):**
 ```json
 {
   "ok": true,
@@ -38,34 +38,34 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 }
 ```
 
-**Ответ `500` — nebula-cert не найден:**
+**Response `500` — nebula-cert not found:**
 ```json
 {"detail": "nebula-cert not found. Install in for-all/ or PATH."}
 ```
 
-**Ответ `500` — ошибка генерации:**
+**Response `500` — generation error:**
 ```json
 {"detail": "CA generation failed: ..."}
 ```
 
-**Результат:** файлы `output/ca/ca.crt` и `output/ca/ca.key`
+**Result:** files `output/ca/ca.crt` and `output/ca/ca.key`
 
 ---
 
 ## POST `/api/certs/generate-host-certs`
 
-Подписать сертификаты для всех узлов (lighthouse + hosts).
+Sign certificates for all nodes (lighthouse + hosts).
 
-**Тело:** `{"passphrase": "secret"}` (если CA key зашифрован)
+**Body:** `{"passphrase": "secret"}` (if CA key is encrypted)
 
-**Запрос:**
+**Request:**
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
   -H 'Content-Type: application/json' \
   -d '{"passphrase": "secret"}'
 ```
 
-**Ответ (успех):**
+**Response (success):**
 ```json
 {
   "success": ["RU", "ASUS", "GPD-WIN-4", "GPD-WIN-5"],
@@ -73,7 +73,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 }
 ```
 
-**Ответ (с ошибками):**
+**Response (with errors):**
 ```json
 {
   "success": ["RU", "ASUS"],
@@ -84,20 +84,20 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 }
 ```
 
-**Результат:** для каждого узла — `output/<NODE>/node.crt` и `output/<NODE>/node.key`
+**Result:** for each node — `output/<NODE>/node.crt` and `output/<NODE>/node.key`
 
 ---
 
 ## GET `/api/certs/status`
 
-Статус всех сертификатов (CA + host).
+Status of all certificates (CA + host).
 
-**Запрос:**
+**Request:**
 ```bash
 curl http://127.0.0.1:3000/api/certs/status
 ```
 
-**Ответ:**
+**Response:**
 ```json
 {
   "ca": {
@@ -125,7 +125,7 @@ curl http://127.0.0.1:3000/api/certs/status
 }
 ```
 
-**Ответ `404` — CA не найден:**
+**Response `404` — CA not found:**
 ```json
 {"detail": "CA not found"}
 ```
@@ -134,24 +134,24 @@ curl http://127.0.0.1:3000/api/certs/status
 
 ## GET `/api/certs/ca-key-status`
 
-Проверить, зашифрован ли CA key.
+Check if CA key is encrypted.
 
-**Запрос:**
+**Request:**
 ```bash
 curl http://127.0.0.1:3000/api/certs/ca-key-status
 ```
 
-**Ответ (key существует и зашифрован):**
+**Response (key exists and encrypted):**
 ```json
 {"exists": true, "encrypted": true}
 ```
 
-**Ответ (key не зашифрован):**
+**Response (key not encrypted):**
 ```json
 {"exists": true, "encrypted": false}
 ```
 
-**Ответ (key не существует):**
+**Response (key not exists):**
 ```json
 {"exists": false}
 ```
@@ -160,14 +160,14 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 ## GET `/api/certs/renew-expiring`
 
-Сертификаты, истекающие в N дней (по умолчанию 30).
+Certificates expiring within N days (default 30).
 
-**Запрос:**
+**Request:**
 ```bash
 curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 ```
 
-**Ответ:**
+**Response:**
 ```json
 {
   "expiring": 2,
@@ -188,16 +188,16 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 ## GET `/api/certs/download-ca`
 
-Скачать CA-сертификат (только `.crt`, ключ остаётся на сервере).
+Download CA certificate only (ca.key stays on server).
 
-**Запрос:**
+**Request:**
 ```bash
 curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ```
 
-**Ответ:** архив `ca-certs.tar.gz` содержащий `ca.crt`
+**Response:** archive `ca-certs.tar.gz` containing `ca.crt`
 
-**Ответ `404`:**
+**Response `404`:**
 ```json
 {"detail": "CA not found"}
 ```

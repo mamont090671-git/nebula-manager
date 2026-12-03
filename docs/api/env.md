@@ -1,61 +1,47 @@
-# Окружение
+# Environment
 
-## GET `/api/env/get`
+## GET `/api/env`
 
-Проверить, установлен ли ENV-ключ в `.env`.
+Get server environment (paths, config file location, etc.).
 
-**Параметры:**
-- `key` — имя переменной (обязательно)
-
-**Запрос:**
+**Request:**
 ```bash
-curl 'http://127.0.0.1:3000/api/env/get?key=NEBULA_CA_PASSPHRASE'
+curl http://127.0.0.1:3000/api/env
 ```
 
-**Ответ (установлен):**
-```json
-{"is_set": true}
-```
-
-**Ответ (не установлен):**
-```json
-{"is_set": false}
-```
-
-**Допустимые ключи:** `NEBULA_CA_PASSPHRASE`
-
----
-
-## POST `/api/env/set`
-
-Установить ENV-ключ в `.env`.
-
-**Тело:**
+**Response:**
 ```json
 {
-  "key": "NEBULA_CA_PASSPHRASE",
-  "value": "my-secret-passphrase"
+  "config_file": "/home/mamont/workspace/nebula-manager/config-nebula.yaml",
+  "config_dir": "/home/mamont/workspace/nebula-manager",
+  "output_dir": "/home/mamont/workspace/nebula-manager/output",
+  "certs_dir": "/home/mamont/workspace/nebula-manager/output/ca",
+  "nebula_cert_path": "/home/mamont/workspace/nebula-manager/for-all/nebula-cert",
+  "config_exists": true,
+  "ca_exists": true,
+  "config_nebula_exists": true
 }
 ```
 
-**Запрос:**
+**Response (when config not found):**
+```json
+{
+  "config_file": "...",
+  "config_dir": "...",
+  "config_exists": false
+}
+```
+
+---
+
+## POST `/api/env`
+
+Same as GET.
+
+**Request:**
 ```bash
-curl -X POST http://127.0.0.1:3000/api/env/set \
-  -H 'Content-Type: application/json' \
-  -d '{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}'
+curl -X POST http://127.0.0.1:3000/api/env \
+  -H 'Content-Type: application/json'
 ```
 
-**Ответ:**
-```json
-{"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}
-```
-
-**Ответ `400` — нет key или value:**
-```json
-{"detail": "key and value required"}
-```
-
-**Ответ `403` — недопустимый ключ:**
-```json
-{"detail": "Unauthorized env key"}
-```
+**Response:** same as GET `/api/env`.
