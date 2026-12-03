@@ -1121,10 +1121,12 @@ function closeNodeModal() {
 function saveNodeModal() {
   const label = document.getElementById('nm-label').value.trim() || 'Unnamed';
   const type = document.getElementById('nm-type').value;
-  // Base IPv4/IPv6 сохраняем отдельно — это префикс, а не полный IP
   const base_ipv4 = document.getElementById('nm-base-ipv4').value.trim();
   const base_ipv6 = document.getElementById('nm-base-ipv6').value.trim();
-  // nm-ip-nebula readonly — IP вычисляется из base_ipv4 + ip_suffix
+  const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
+  const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
+
+  // Вычисляем Nebula IP из base + suffix
   let ip_nebula = '';
   let ipv6_nebula = '';
   const suffix_num = ip_suffix_raw ? parseInt(ip_suffix_raw) : 0;
@@ -1136,7 +1138,6 @@ function saveNodeModal() {
     }
   }
   if (suffix_num >= 1 && suffix_num <= 254 && base_ipv6) {
-    // Простой IPv6: заменяем последний сегмент на suffix
     let hasDC = base_ipv6.includes('::');
     let result = base_ipv6;
     if (hasDC) {
@@ -1149,9 +1150,7 @@ function saveNodeModal() {
     }
     ipv6_nebula = result;
   }
-  const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
-  const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
-  // Если есть Nebula IP но нет suffix — дефолт 1 (валидатор требует)
+
   const hasNebula = !!(ip_nebula || ipv6_nebula);
   const finalSuffix = hasNebula ? (ip_suffix || 1) : ip_suffix;
   const groups_str = document.getElementById('nm-groups').value.trim();
