@@ -105,8 +105,11 @@ async def generate_configs(request: Request):
         elif alloc_result["ipv4"] and isinstance(node_data.get("nebula_ip"), dict):
             node_data["nebula_ip"]["ipv4"] = alloc_result["ipv4"]
 
-        if alloc_result["ipv6"] and not node_data.get("ipv6_nebula"):
-            node_data["ipv6_nebula"] = alloc_result["ipv6"]
+        if alloc_result["ipv6"]:
+            if not node_data.get("nebula_ip"):
+                node_data["nebula_ip"] = {"ipv6": alloc_result["ipv6"]}
+            elif isinstance(node_data.get("nebula_ip"), dict):
+                node_data["nebula_ip"]["ipv6"] = alloc_result["ipv6"]
 
     # ── Step 1: Ensure nebula-cert is available ──
     nebula_cert = shared.find_nebula_cert()
