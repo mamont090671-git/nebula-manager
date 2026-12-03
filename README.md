@@ -12,7 +12,7 @@
 <table>
   <tr>
     <td align="center"><b>Карта топологии</b><br><img src="screenshots/XXX-0.png" width="420"></td>
-    <td align="center"><b>Редактор связей</b><br><img src="screenshots/XXX-1.png" width="420"></td>
+    <td align="center"><b>Редактирование узла</b><br><img src="screenshots/XXX-1.png" width="420"></td>
   </tr>
 </table>
 
