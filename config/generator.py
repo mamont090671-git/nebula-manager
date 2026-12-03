@@ -191,7 +191,16 @@ class ConfigGenerator:
 
         node_port = node_data.get("port")
         public_ip = node_data.get("public_ip", "")
-        listen_port = lighthouse_port if not node_port and public_ip and lighthouse_port else str(node_port or "4242")
+        node_type = node_data.get("_node_type", "host")
+        is_network_device = node_type in ("router", "switch", "router-switch", "access-point")
+
+        # Порт: если узел — сетевое устройство → 0; если есть public_ip и нет своего порта → берём от маяка
+        if is_network_device:
+            listen_port = "0"
+        elif not node_port and public_ip and lighthouse_port:
+            listen_port = lighthouse_port
+        else:
+            listen_port = str(node_port or "4242")
 
         # Inline CA
         if isinstance(node_data, dict):
