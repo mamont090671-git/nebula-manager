@@ -131,9 +131,12 @@ class NebulaConfig:
                 raise ValueError(f"Невалидный relay_server IP: {ip}")
             seen.add(ip)
 
-        # валидация ssh_target
+        # валидация ssh_target и node_name
+        NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
         for label, nodes in [("lighthouse", self.lighthouse), ("host", self.hosts)]:
             for name, data in nodes.items():
+                if not NODE_NAME_RE.match(name):
+                    raise ValueError(f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]")
                 if isinstance(data, dict):
                     st = data.get("ssh_target", "")
                     if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+:/[a-zA-Z0-9/_-]+$", st):
