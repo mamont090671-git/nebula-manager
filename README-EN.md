@@ -263,7 +263,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | 17 | GET | `/api/ansible-inventory/download` | Download inventory |
 | 18 | POST | `/api/map/import` | Import map → config |
 | 19 | GET | `/api/map/export` | Export config → map |
-| 20 | POST | `/api/backup/create` | Download backup (output/ + config) | tar.gz |
+| 20 | POST | `/api/backup/create` | Download backup (output/ + config) as tar.gz |
 | 21 | GET | `/api/env/get` | Get environment variables |
 | 22 | POST | `/api/env/set` | Set environment variables |
 | 23 | POST | `/api/shutdown` | Shutdown server |
