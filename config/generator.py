@@ -280,7 +280,16 @@ class ConfigGenerator:
             if ipv4:
                 networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
             if ipv6:
-                networks.append(f"{ipv6.split('/')[0]}/64")
+                # Strip any existing CIDR and validate
+                addr = ipv6.split("/")[0]
+                # Validate IPv6 — reject corrupted addresses (e.g. from old buggy code)
+                try:
+                    import ipaddress as _ipaddr
+                    _ipaddr.IPv6Address(addr)
+                except ValueError:
+                    results["failed"].append((node_name, f"invalid IPv6 '{ipv6}' — regenerate config"))
+                    continue
+                networks.append(f"{addr}/64")
             networks_str = ",".join(networks)
             groups = node_data.get("groups", "home")
             if isinstance(groups, list):

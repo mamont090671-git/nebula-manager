@@ -30,7 +30,9 @@ def _replace_last_octet_ipv4(network: ipaddress.IPv4Network, suffix: int) -> str
 
 
 def _extract_prefix_ipv6(cidr: str) -> tuple[ipaddress.IPv6Network, int]:
-    """Разбирает CIDR в (сеть, префикс-длина)."""
+    """Разбирает CIDR в (сеть, префикс-длина). Если CIDR нет — по умолчанию /64."""
+    if "/" not in cidr:
+        cidr = f"{cidr}/64"
     net = ipaddress.IPv6Network(cidr, strict=False)
     return net, net.prefixlen
 

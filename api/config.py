@@ -100,10 +100,12 @@ async def generate_configs(request: Request):
         elif alloc_result["ipv4"] and isinstance(node_data.get("nebula_ip"), dict):
             node_data["nebula_ip"]["ipv4"] = alloc_result["ipv4"]
         if alloc_result["ipv6"]:
+            # IPAllocator.allocate() возвращает IPv6 с CIDR — храним ТОЛЬКО адрес
+            ipv6_addr = alloc_result["ipv6"].split("/")[0]
             if not node_data.get("nebula_ip"):
-                node_data["nebula_ip"] = {"ipv6": alloc_result["ipv6"]}
+                node_data["nebula_ip"] = {"ipv6": ipv6_addr}
             elif isinstance(node_data.get("nebula_ip"), dict):
-                node_data["nebula_ip"]["ipv6"] = alloc_result["ipv6"]
+                node_data["nebula_ip"]["ipv6"] = ipv6_addr
 
     # Ensure nebula-cert
     nebula_cert = shared.find_nebula_cert()
