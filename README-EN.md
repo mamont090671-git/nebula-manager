@@ -67,6 +67,9 @@ flowchart LR
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
+|- Auto-pack `output/<node>/<node>.tar.gz` for nodes without `ssh_target` (config + certs + deploy.sh)
+|- Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
+|- Deploy single node (`POST /api/deploy/deploy-single`)
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -84,6 +87,7 @@ flowchart LR
 - Cellular link type — 4th type (yellow dashed line)
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
+|- Download archive button (S) on node cards without SSH target
 
 ## Installation
 
@@ -253,8 +257,12 @@ Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
 #### Deploy to all nodes
 ```bash
-curl -X POST http://127.0.0.1:3000/api/deploy
-```
+# Dry-run
+curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+
+# Push
+curl -X POST http://127.0.0.1:3000/api/deploy/push
+
 
 #### Remove Nebula from a node
 ```bash
@@ -280,27 +288,32 @@ Full documentation: [docs/api/README.md](docs/api/README.md)
 | 2 | POST | `/api/config` | Save master config |
 | 3 | POST | `/api/config/validate` | Validate config |
 | 4 | GET | `/api/config/template` | Get config template |
-| 5 | POST | `/api/config/generate` | Generate configs + certs |
+| 5 | POST | `/api/config/generate` | Generate configs + certs + tar.gz (packed_no_ssh) |
 | 6 | GET | `/api/config/export` | Download config-nebula.yaml |
-| 7 | POST | `/api/config/import` | Upload config-nebula.yaml |
-| 8 | POST | `/api/certs/generate-ca` | Generate CA |
-| 9 | POST | `/api/certs/generate-host-certs` | Generate host certs |
-| 10 | GET | `/api/certs/status` | Certificate status |
-| 11 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
-| 12 | GET | `/api/certs/renew-expiring` | Expiring certificates |
-| 13 | GET | `/api/certs/download-ca` | Download CA |
-| 14 | GET | `/api/deploy` | Deploy results |
-| 15 | POST | `/api/deploy` | Generate + deploy |
-| 16 | GET | `/api/deploy/ssh` | Check SSH connections |
-| 17 | POST | `/api/deploy/ssh` | Check SSH (config) |
-| 18 | GET | `/api/map` | Topology map (JSON) |
-| 19 | POST | `/api/map` | Import map → config |
-| 20 | GET | `/api/env` | Server environment |
-| 21 | POST | `/api/backup/create` | Create backup |
-| 22 | GET | `/api/backup/list` | List backups |
-| 23 | POST | `/api/backup/restore` | Restore backup |
-| 24 | GET | `/api/inventory` | Node inventory |
-| 25 | POST | `/api/shutdown` | Shutdown server |
+| 7 | GET | `/api/config/export-node/{node_name}` | Download node tar.gz archive |
+| 8 | POST | `/api/config/import` | Upload config-nebula.yaml |
+| 9 | POST | `/api/certs/generate-ca` | Generate CA |
+| 10 | POST | `/api/certs/generate-host-certs` | Generate host certs |
+| 11 | GET | `/api/certs/status` | Certificate status |
+| 12 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
+| 13 | GET | `/api/certs/renew-expiring` | Expiring certificates |
+| 14 | GET | `/api/certs/download-ca` | Download CA |
+| 15 | GET | `/api/deploy` | Deploy results |
+| 16 | POST | `/api/deploy/dry-run` | Dry-run deploy |
+| 17 | POST | `/api/deploy/push` | Deploy all nodes |
+| 18 | POST | `/api/deploy/deploy-single` | Deploy single node |
+| 19 | GET | `/api/deploy/ssh` | Check SSH connections |
+| 20 | POST | `/api/deploy/ssh` | Check SSH (config) |
+| 21 | POST | `/api/deploy/remove` | Remove Nebula from node |
+| 22 | GET | `/api/map` | Topology map (JSON) |
+| 23 | POST | `/api/map` | Import map → config |
+| 24 | GET | `/api/env` | Server environment |
+| 25 | POST | `/api/env` | Update env variables |
+| 26 | POST | `/api/backup/create` | Create backup |
+| 27 | GET | `/api/backup/list` | List backups |
+| 28 | POST | `/api/backup/restore` | Restore backup |
+| 29 | GET | `/api/inventory` | Node inventory |
+| 30 | POST | `/api/shutdown` | Shutdown server |
 
 ## Project Structure
 
@@ -310,7 +323,7 @@ nebula-manager/
 ├── api/                       # APIRouter modules
 │   ├── __init__.py
 │   ├── shared.py              # Shared constants and helpers
-│   ├── config.py              # Config CRUD + generate
+│   ├── config.py              # Config CRUD + generate + export-node
 │   ├── certs.py               # Certificates
 │   ├── deploy.py              # Deploy
 │   ├── map.py                 # Topology map

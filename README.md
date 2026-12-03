@@ -67,6 +67,7 @@ flowchart LR
 - Динамический инвентарь Ansible
 - Relay-серверы автоподтягиваются из узлов с `am_relay: true`
 - Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
+- Авто-упаковка `output/<node>/<node>.tar.gz` для узлов без `ssh_target` (конфиг + сертификаты + deploy.sh)
 
 ### Безопасность
 - **API-токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -84,6 +85,7 @@ flowchart LR
 - Сотовая связь — 4-й тип связей (жёлтая пунктирная линия)
 - 9 точек подключения на карточках (4 края + 4 угла)
 - Логирование деплоя/удаления в консоль сервера (print+flush)
+|- Кнопка скачивания архива (S) на карточках узлов без SSH target
 
 ## Установка
 
@@ -255,10 +257,10 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
 #### Деплой на все узлы
 ```bash
 # Dry-run
-curl -X POST http://127.0.0.1:3000/api/deploy
+curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 # Push (то же)
-curl -X POST http://127.0.0.1:3000/api/deploy
+curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
 #### Удаление Nebula с узла
@@ -285,27 +287,32 @@ curl http://127.0.0.1:3000/api/inventory
 | 2 | POST | `/api/config` | Сохранить master-конфиг |
 | 3 | POST | `/api/config/validate` | Валидация конфига |
 | 4 | GET | `/api/config/template` | Получить шаблон конфига |
-| 5 | POST | `/api/config/generate` | Сгенерировать конфиги + сертификаты |
+| 5 | POST | `/api/config/generate` | Сгенерировать конфиги + сертификаты + tar.gz (packed_no_ssh) |
 | 6 | GET | `/api/config/export` | Скачать config-nebula.yaml |
-| 7 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
-| 8 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
-| 9 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
-| 10 | GET | `/api/certs/status` | Статус сертификатов |
-| 11 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
-| 12 | GET | `/api/certs/renew-expiring` | Истекающие сертификаты |
-| 13 | GET | `/api/certs/download-ca` | Скачать CA |
-| 14 | GET | `/api/deploy` | Результаты деплоя |
-| 15 | POST | `/api/deploy` | Сгенерировать + деплой |
-| 16 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
-| 17 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
-| 18 | GET | `/api/map` | Карта топологии (JSON) |
-| 19 | POST | `/api/map` | Импорт карты → config |
-| 20 | GET | `/api/env` | Окружение сервера |
-| 21 | POST | `/api/backup/create` | Создать бэкап |
-| 22 | GET | `/api/backup/list` | Список бэкапов |
-| 23 | POST | `/api/backup/restore` | Восстановить бэкап |
-| 24 | GET | `/api/inventory` | Инвентарь узлов |
-| 25 | POST | `/api/shutdown` | Остановить сервер |
+| 7 | GET | `/api/config/export-node/{node_name}` | Скачать tar.gz архив узла |
+| 8 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
+| 9 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
+| 10 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
+| 11 | GET | `/api/certs/status` | Статус сертификатов |
+| 12 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
+| 13 | GET | `/api/certs/renew-expiring` | Истекающие сертификаты |
+| 14 | GET | `/api/certs/download-ca` | Скачать CA |
+| 15 | GET | `/api/deploy` | Результаты деплоя |
+| 16 | POST | `/api/deploy/dry-run` | Сухой деплой |
+| 17 | POST | `/api/deploy/push` | Деплой всех узлов |
+| 18 | POST | `/api/deploy/deploy-single` | Деплой одного узла |
+| 19 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
+| 20 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
+| 21 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
+| 22 | GET | `/api/map` | Карта топологии (JSON) |
+| 23 | POST | `/api/map` | Импорт карты → config |
+| 24 | GET | `/api/env` | Окружение сервера |
+| 25 | POST | `/api/env` | Обновить env-переменные |
+| 26 | POST | `/api/backup/create` | Создать бэкап |
+| 27 | GET | `/api/backup/list` | Список бэкапов |
+| 28 | POST | `/api/backup/restore` | Восстановить бэкап |
+| 29 | GET | `/api/inventory` | Инвентарь узлов |
+| 30 | POST | `/api/shutdown` | Остановить сервер |
 
 ## Структура проекта
 
@@ -315,7 +322,7 @@ nebula-manager/
 ├── api/                       # APIRouter модули
 │   ├── __init__.py
 │   ├── shared.py              # Общие константы и helpers
-│   ├── config.py              # Config CRUD + generate
+│   ├── config.py              # Config CRUD + generate + export-node
 │   ├── certs.py               # Сертификаты
 │   ├── deploy.py              # Деплой
 │   ├── map.py                 # Карта топологии

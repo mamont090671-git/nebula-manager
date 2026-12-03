@@ -11,6 +11,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/config/template](#get-apiconfigtemplate)
   - [POST /api/config/generate](#post-apiconfiggenerate)
   - [GET /api/config/export](#get-apiconfigexport)
+  - [GET /api/config/export-node/{node_name}](#get-apiconfigexport-node-name)
   - [POST /api/config/import](#post-apiconfigimport)
 - [Certificates](#certificates)
   - [POST /api/certs/generate-ca](#post-apicertsgenerate-ca)
@@ -178,6 +179,7 @@ Generate configs + certificates for all nodes.
 6. Render `config.yaml` for each node via template
 7. Create `deploy.sh` for nodes with `ssh_target`
 8. Copy `ca.crt` to nodes
+9. Pack `output/<node>/<node>.tar.gz` for nodes without `ssh_target`
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate \
@@ -190,6 +192,7 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 {
   "lighthouses": ["RU"],
   "hosts": ["ASUS", "GPD-WIN-4", "GPD-WIN-5"],
+  "packed_no_ssh": ["Tel", "GL-3000"],
   "errors": []
 }
 ```
@@ -213,6 +216,28 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
 
 **Response headers:** `Content-Disposition: attachment; filename="config-nebula.yaml"`
+
+---
+
+
+</details>
+
+---
+
+
+<details id="get-apiconfigexport-node-name">
+<summary>GET `/api/config/export-node/{node_name}`</summary>
+
+
+Download deployment archive (`node_name.tar.gz`) for a node without SSH target.
+
+```bash
+curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
+```
+
+**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `node.crt`, `node.key`, `ca.crt`, `deploy.sh`
+
+**Response `404`:** `{"detail": "Archive for 'NODE_NAME' not found. Run /api/config/generate first."}`
 
 ---
 
@@ -436,7 +461,7 @@ curl http://127.0.0.1:3000/api/deploy
 <summary>POST `/api/deploy`</summary>
 
 
-Generate deploy.sh and deploy to all reachable nodes.
+Generate configs + certificates and deploy to all reachable nodes (same as `POST /api/config/generate` + deploy).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/deploy \
@@ -449,6 +474,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 {
   "lighthouses": ["RU"],
   "hosts": ["ASUS"],
+  "packed_no_ssh": ["Tel"],
   "deploy_results": {
     "RU": {"status": "success", "output": "deploy.sh copied, permissions set, deploy.sh executed"},
     "ASUS": {"status": "success", "output": "..."}
@@ -457,7 +483,84 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 }
 ```
 
-**Result:** deploy.sh created with configs, certs, and CA cert. Deployed to SSH-able nodes.
+**Result:** configs, certs, deploy.sh created and deployed to SSH-able nodes. tar.gz packed for nodes without SSH target.
+
+---
+
+
+</details>
+
+---
+
+
+<details id="post-apideploydry-run">
+<summary>POST `/api/deploy/dry-run`</summary>
+
+
+Dry-run deployment: show what would change without executing.
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+```
+
+**Response:**
+```json
+{
+  "would_deploy": [
+    {"node": "RU", "host": "85.140.x.x", "files": ["config.yaml", "node.crt", ...], "remote_path": "/opt/nebula"}
+  ],
+  "would_skip": [
+    {"node": "GL-3000", "reason": "no ssh_target"},
+    {"node": "printer", "reason": "physical device — no nebula agent"}
+  ],
+  "errors": []
+}
+```
+
+---
+
+
+</details>
+
+---
+
+
+<details id="post-apideploypush">
+<summary>POST `/api/deploy/push`</summary>
+
+
+Deploy configs to all nodes with `ssh_target`.
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/push
+```
+
+**Response:** same as `POST /api/deploy` (generate + deploy).
+
+---
+
+
+</details>
+
+---
+
+
+<details id="post-apideploydeploy-single">
+<summary>POST `/api/deploy/deploy-single`</summary>
+
+
+Deploy Nebula configs to a single node.
+
+**Body:** `{"node": "FL-hysteria"}`
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
+```
+
+**Response:** `{"ok": true, "message": "..."}`
+**Response `400`:** `{"detail": "no ssh_target"}` or `{"detail": "invalid ssh_target"}`
 
 ---
 
