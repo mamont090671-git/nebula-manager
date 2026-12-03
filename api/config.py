@@ -276,7 +276,7 @@ async def generate_configs(request: Request):
             continue
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-        remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
+        remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
         remote_base_q = __import__("shlex").quote(remote_base)
         ssh_target_q = __import__("shlex").quote(ssh_target)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)

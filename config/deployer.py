@@ -223,7 +223,7 @@ systemctl enable nebula
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
-            parts = ssh_target.split(":", 1)
+            parts = ssh_target.rsplit(":", 1)
             if len(parts) != 2:
                 err = f"invalid ssh_target: {ssh_target}"
                 results["failed"].append({"node": node_name, "error": err})

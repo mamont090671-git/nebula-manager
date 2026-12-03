@@ -42,7 +42,7 @@ def deploy_dry_run():
             results["would_skip"].append({"node": node_name, "reason": "no nebula IP (net device)"})
             continue
 
-        parts = ssh_target.split(":", 1)
+        parts = ssh_target.rsplit(":", 1)
         if len(parts) != 2:
             results["errors"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
             continue
@@ -110,7 +110,7 @@ async def deploy_remove(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    parts = ssh_target.split(":", 1)
+    parts = ssh_target.rsplit(":", 1)
     if len(parts) != 2:
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
@@ -153,7 +153,7 @@ async def deploy_single(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    parts = ssh_target.split(":", 1)
+    parts = ssh_target.rsplit(":", 1)
     if len(parts) != 2:
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
