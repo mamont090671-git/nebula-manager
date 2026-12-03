@@ -3,6 +3,7 @@ Deployment logic for nebula-manager.
 Based on deploy logic from generate_configs.py in nebula-config.
 """
 
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -112,8 +113,9 @@ class Deployer:
             "-o",
             "UserKnownHostsFile=/tmp/nebula_known_hosts",
             host,
-            f"test -f {remote_path}/nebula && test -f {remote_path}/nebula-cert",
+            f"test -f {shlex.quote(remote_path)}/nebula && test -f {shlex.quote(remote_path)}/nebula-cert",
         ]
+        rp = shlex.quote(remote_path)
         r = subprocess.run(check_args, capture_output=True, text=True, timeout=10)
         if r.returncode == 0:
             ver_args = [
@@ -123,7 +125,7 @@ class Deployer:
                 "-o",
                 "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 host,
-                f"{remote_path}/nebula-cert version 2>&1 || {remote_path}/nebula version 2>&1 || echo unknown",
+                f"{rp}/nebula-cert version 2>&1 || {rp}/nebula version 2>&1 || echo unknown",
             ]
             vr = subprocess.run(ver_args, capture_output=True, text=True, timeout=10)
             current = vr.stdout.strip().split()[0] if vr.stdout.strip() else "unknown"
@@ -133,6 +135,7 @@ class Deployer:
         archive = f"nebula-linux-{arch}.tar.gz"
         url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
 
+        remote_path_q = shlex.quote(remote_path)
         proc = subprocess.Popen(
             ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
             stdin=subprocess.PIPE,
@@ -141,15 +144,16 @@ class Deployer:
             text=True,
         )
         script = f"""set -e
-mkdir -p {remote_path}
+REMOTE_DIR={remote_path_q}
+mkdir -p "$REMOTE_DIR"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
-curl -fsSL --retry 3 --retry-delay 2 {url} -o "$TMPDIR/{archive}"
-tar xzf "$TMPDIR/{archive}" -C "$TMPDIR"
+curl -fsSL --retry 3 --retry-delay 2 {shlex.quote(url)} -o "$TMPDIR/{shlex.quote(archive)}"
+tar xzf "$TMPDIR/{shlex.quote(archive)}" -C "$TMPDIR"
 for bin in nebula nebula-cert; do
     src=$(find "$TMPDIR" -name "$bin" -type f ! -name "*_test" 2>/dev/null | head -1)
     if [ -n "$src" ]; then
-        dest="{remote_path}/$bin"
+        dest="$REMOTE_DIR/$bin"
         cp -v "$src" "$dest".new
         chmod +x "$dest".new
         mv -f "$dest".new "$dest"
@@ -170,6 +174,10 @@ done
         with open(template_path) as f:
             template = f.read()
 
+        if not remote_path.startswith("/"):
+            return False, f"Invalid remote path: {remote_path}"
+        if ".." in remote_path.split("/"):
+            return False, f"Invalid remote path (contains '..'): {remote_path}"
         service_content = template.replace("{{NEBULA_PATH}}", remote_path)
 
         script = f"""cat > /etc/systemd/system/nebula.service << 'EOF'
@@ -272,6 +280,7 @@ systemctl enable nebula
             # Backup config
             sys.stderr.write(f"Deploy: {node_name} -> backup config...\n")
             sys.stderr.flush()
+            rb = shlex.quote(remote_base)
             subprocess.run(
                 [
                     "ssh",
@@ -280,7 +289,7 @@ systemctl enable nebula
                     "-o",
                     "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     remote_host,
-                    f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
+                    f"cp -f {rb}/config.yaml {rb}/config.yaml.bak 2>/dev/null || true",
                 ],
                 capture_output=True,
                 text=True,
@@ -293,7 +302,7 @@ systemctl enable nebula
             scp_args = (
                 ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
                 + [str(f) for f in all_files]
-                + [f"{remote_host}:{remote_base}/"]
+                + [f"{shlex.quote(remote_host)}:{shlex.quote(remote_base)}/"]
             )
             scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
             if scp_result.returncode != 0:
@@ -313,7 +322,7 @@ systemctl enable nebula
                 "-o",
                 "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 remote_host,
-                f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
+                f"{shlex.quote(remote_base)}/nebula -test -config {shlex.quote(remote_base)}/config.yaml",
             ]
             test_result = subprocess.run(test_args, capture_output=True, text=True, timeout=30)
             if test_result.returncode != 0:
@@ -326,8 +335,8 @@ systemctl enable nebula
                         "-o",
                         "UserKnownHostsFile=/tmp/nebula_known_hosts",
                         remote_host,
-                        f"test -f {remote_base}/config.yaml.bak && "
-                        f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
+                        f"test -f {shlex.quote(remote_base)}/config.yaml.bak && "
+                        f"cp -f {shlex.quote(remote_base)}/config.yaml.bak {shlex.quote(remote_base)}/config.yaml",
                     ],
                     capture_output=True,
                     text=True,
@@ -392,12 +401,12 @@ systemctl enable nebula
         print(f"Remove: node={node_name} host={host} base={remote_base}", flush=True)
         steps = [
             ("systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null", "stop"),
-            (f"rm -f {remote_base}/nebula {remote_base}/nebula-cert", "binaries"),
-            (f"rm -f {remote_base}/config.yaml", "config"),
-            (f"rm -f {remote_base}/*.crt", "certs"),
-            (f"rm -f {remote_base}/*.key", "keys"),
-            (f"rm -f {remote_base}/deploy.sh", "deploy_sh"),
-            (f"rm -f {remote_base}/config.yaml.bak", "backup"),
+            (f"rm -f {shlex.quote(remote_base)}/nebula {shlex.quote(remote_base)}/nebula-cert", "binaries"),
+            (f"rm -f {shlex.quote(remote_base)}/config.yaml", "config"),
+            (f"rm -f {shlex.quote(remote_base)}/*.crt", "certs"),
+            (f"rm -f {shlex.quote(remote_base)}/*.key", "keys"),
+            (f"rm -f {shlex.quote(remote_base)}/deploy.sh", "deploy_sh"),
+            (f"rm -f {shlex.quote(remote_base)}/config.yaml.bak", "backup"),
             ("rm -f /etc/systemd/system/nebula.service", "service"),
             ("systemctl daemon-reload", "daemon-reload"),
         ]
@@ -443,6 +452,7 @@ systemctl enable nebula
             return False, f"service: {msg}"
 
         # 3. Backup config
+        rb = shlex.quote(remote_base)
         subprocess.run(
             [
                 "ssh",
@@ -451,7 +461,7 @@ systemctl enable nebula
                 "-o",
                 "UserKnownHostsFile=/tmp/nebula_known_hosts",
                 host,
-                f"cp -f {remote_base}/config.yaml {remote_base}/config.yaml.bak 2>/dev/null || true",
+                f"cp -f {rb}/config.yaml {rb}/config.yaml.bak 2>/dev/null || true",
             ],
             capture_output=True,
             text=True,
@@ -462,7 +472,7 @@ systemctl enable nebula
         scp_args = (
             ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
             + [str(f) for f in all_files]
-            + [f"{host}:{remote_base}/"]
+            + [f"{shlex.quote(host)}:{shlex.quote(remote_base)}/"]
         )
         scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
         if scp_result.returncode != 0:
@@ -477,7 +487,7 @@ systemctl enable nebula
             "-o",
             "UserKnownHostsFile=/tmp/nebula_known_hosts",
             host,
-            f"{remote_base}/nebula -test -config {remote_base}/config.yaml",
+            f"{shlex.quote(remote_base)}/nebula -test -config {shlex.quote(remote_base)}/config.yaml",
         ]
         test_result = subprocess.run(test_args, capture_output=True, text=True, timeout=30)
         if test_result.returncode != 0:
@@ -490,8 +500,8 @@ systemctl enable nebula
                     "-o",
                     "UserKnownHostsFile=/tmp/nebula_known_hosts",
                     host,
-                    f"test -f {remote_base}/config.yaml.bak && "
-                    f"cp -f {remote_base}/config.yaml.bak {remote_base}/config.yaml",
+                    f"test -f {shlex.quote(remote_base)}/config.yaml.bak && "
+                    f"cp -f {shlex.quote(remote_base)}/config.yaml.bak {shlex.quote(remote_base)}/config.yaml",
                 ],
                 capture_output=True,
                 text=True,
