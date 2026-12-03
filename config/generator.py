@@ -285,6 +285,7 @@ class ConfigGenerator:
                 # Validate IPv6 — reject corrupted addresses (e.g. from old buggy code)
                 try:
                     import ipaddress as _ipaddr
+
                     _ipaddr.IPv6Address(addr)
                 except ValueError:
                     results["failed"].append((node_name, f"invalid IPv6 '{ipv6}' — regenerate config"))
