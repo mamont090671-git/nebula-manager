@@ -1017,8 +1017,8 @@ function openAddNode() {
   document.getElementById('nm-type').value = 'server';
   document.getElementById('nm-ip-nebula').value = '';
   document.getElementById('nm-ipv6-nebula').value = '';
-  document.getElementById('nm-ip-suffix').value = '';
-  document.getElementById('nm-base-ipv4').value = '';
+  document.getElementById('nm-ip-suffix').value = '1';
+  document.getElementById('nm-base-ipv4').value = '192.168.10.0';
   document.getElementById('nm-base-ipv6').value = '';
   document.getElementById('nm-base-ipv4').style.borderColor = '';
   document.getElementById('nm-base-ipv6').style.borderColor = '';
