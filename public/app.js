@@ -38,6 +38,8 @@ async function apiFetch(url, options = {}) {
 // ── Token Modal ──
 function openTokenModal() {
   document.getElementById('token-modal').classList.add('open');
+  document.getElementById('token-error').textContent = '';
+  document.getElementById('token-input').value = '';
   setTimeout(() => document.getElementById('token-input').focus(), 100);
 }
 function closeTokenModal() {
@@ -45,10 +47,16 @@ function closeTokenModal() {
 }
 function submitToken() {
   const token = document.getElementById('token-input').value.trim();
+  const errEl = document.getElementById('token-error');
+  if (!token) {
+    errEl.textContent = 'Token is required';
+    return;
+  }
+  errEl.textContent = '';
   setToken(token);
   closeTokenModal();
-  showStatus(token ? 'Token saved ✓' : 'Session cleared', true);
-  if (token) location.reload();
+  showStatus('Token saved ✓', true);
+  location.reload();
 }
 // ── Confirm Modal ──
 let _confirmResolve = null;
