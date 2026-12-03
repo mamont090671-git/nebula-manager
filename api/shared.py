@@ -1,5 +1,6 @@
 """Shared state, helpers, and dependencies for all API routers."""
 
+import contextlib
 import os
 import shutil
 import subprocess
@@ -101,6 +102,10 @@ def _backup_config():
     if CONFIG_PATH.exists():
         size = CONFIG_PATH.stat().st_size
         if size > 0:
+            # Если .bak read-only (защита от _protect_config) — делаем writable
+            if BACKUP_PATH.exists():
+                with contextlib.suppress(OSError):
+                    BACKUP_PATH.chmod(0o644)
             shutil.copy2(CONFIG_PATH, BACKUP_PATH)
 
 
