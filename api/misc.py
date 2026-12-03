@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api", tags=["misc"])
 
 
 @router.post("/backup/create")
-async def create_backup():
+def create_backup():
     """Create backup of output/ + config-nebula.yaml as tar.gz."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
@@ -40,7 +40,7 @@ async def create_backup():
 
 
 @router.get("/ansible-inventory")
-async def ansible_inventory():
+def ansible_inventory():
     """Get Ansible dynamic inventory as JSON."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -54,7 +54,7 @@ async def ansible_inventory():
 
 
 @router.get("/ansible-inventory/download")
-async def ansible_inventory_download():
+def ansible_inventory_download():
     """Download Ansible inventory as JSON file."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -71,7 +71,7 @@ async def ansible_inventory_download():
 
 
 @router.post("/shutdown")
-async def shutdown():
+def shutdown():
     """Graceful shutdown."""
     os.kill(os.getpid(), signal.SIGTERM)
     return {"ok": True, "message": "Shutting down..."}

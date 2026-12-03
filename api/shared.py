@@ -23,16 +23,52 @@ _BACKUP_SENTINEL = PROJECT_DIR / ".config-protected"
 ENV_PATH = PROJECT_DIR / ".env"
 ALLOWED_ENV_KEYS = {"NEBULA_CA_PASSPHRASE"}
 
-# ── Module instances ──
-from config import deployer as dep_mod  # noqa: E402
-from config import generator as gen_module  # noqa: E402
-from config import inventory as inv_module  # noqa: E402
-from config import validator as val_module  # noqa: E402
+# ── Module instances (lazy to avoid circular import) ──
+_val = None
+_gen = None
+_dep = None
+_inv = None
 
-val = val_module.ConfigValidator()
-gen = gen_module.ConfigGenerator()
-dep = dep_mod.Deployer()
-inv = inv_module.InventoryManager()
+
+class _Lazy:
+    def __init__(self, getter, cache_name):
+        self._getter = getter
+        self._cache = cache_name
+        self._instance = None
+
+    def _get(self):
+        if self._instance is None:
+            self._instance = self._getter()
+        return self._instance
+
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+
+def _get_val():
+    from config import validator as val_module
+    return val_module.ConfigValidator()
+
+
+def _get_gen():
+    from config import generator as gen_module
+    return gen_module.ConfigGenerator()
+
+
+def _get_dep():
+    from config import deployer as dep_mod
+    return dep_mod.Deployer()
+
+
+def _get_inv():
+    from config import inventory as inv_module
+    return inv_module.InventoryManager()
+
+
+val = _Lazy(_get_val, "_val")
+gen = _Lazy(_get_gen, "_gen")
+dep = _Lazy(_get_dep, "_dep")
+inv = _Lazy(_get_inv, "_inv")
 
 # ── Load API token from .env ──
 from config.security import API_TOKEN as _AT  # noqa: E402

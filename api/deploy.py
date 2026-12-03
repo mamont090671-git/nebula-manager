@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 
 
 @router.post("/dry-run")
-async def deploy_dry_run():
+def deploy_dry_run():
     """Dry-run deployment: show what would change."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -67,7 +67,7 @@ async def deploy_dry_run():
 
 
 @router.post("/push")
-async def deploy_push():
+def deploy_push():
     """Deploy configs to all nodes with ssh_target."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -87,6 +87,7 @@ async def deploy_push():
 @router.post("/remove")
 async def deploy_remove(request: Request):
     """Remove Nebula from a single node."""
+    import asyncio
     body = await request.json()
     node_name = body.get("node", "")
     if not node_name:
@@ -113,8 +114,12 @@ async def deploy_remove(request: Request):
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
     remote_host, remote_base = parts
-    print(f"Remove: node={node_name} host={remote_host} base={remote_base}", flush=True)
-    ok, msg = shared.dep.remove_nebula(remote_host, remote_base, node_name)
+
+    def _blocking_work():
+        ok, msg = shared.dep.remove_nebula(remote_host, remote_base, node_name)
+        return ok, msg
+
+    ok, msg = await asyncio.to_thread(_blocking_work)
     print(f"Remove: node={node_name} result={ok} msg={msg[:100]}", flush=True)
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
@@ -124,6 +129,7 @@ async def deploy_remove(request: Request):
 @router.post("/deploy-single")
 async def deploy_single(request: Request):
     """Deploy Nebula configs to a single node."""
+    import asyncio
     body = await request.json()
     node_name = body.get("node", "")
     if not node_name:
@@ -150,8 +156,12 @@ async def deploy_single(request: Request):
         raise HTTPException(status_code=400, detail="invalid ssh_target")
 
     remote_host, remote_base = parts
-    print(f"Deploy single: node={node_name} host={remote_host} base={remote_base}", flush=True)
-    ok, msg = shared.dep.deploy_single_node(remote_host, remote_base, node_name)
+
+    def _blocking_work():
+        res = shared.dep.deploy_single_node(remote_host, remote_base, node_name)
+        return res["ok"], res["message"]
+
+    ok, msg = await asyncio.to_thread(_blocking_work)
     print(f"Deploy single: node={node_name} result={ok} msg={msg[:100]}", flush=True)
     if not ok:
         raise HTTPException(status_code=500, detail=msg)

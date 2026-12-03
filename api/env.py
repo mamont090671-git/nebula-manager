@@ -22,7 +22,7 @@ async def set_env_var(request: Request):
 
 
 @router.get("/get")
-async def get_env_var(key: str):
+def get_env_var(key: str):
     """Get value of a whitelisted env var from .env file."""
     if key not in shared.ALLOWED_ENV_KEYS:
         return {"is_set": False}

@@ -11,7 +11,7 @@ router = APIRouter(prefix="/api/map", tags=["map"])
 
 
 @router.post("/import")
-async def import_map(data: dict):
+def import_map(data: dict):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
     if not shared.CONFIG_PATH.exists():
         shared._backup_config()
@@ -136,7 +136,7 @@ async def import_map(data: dict):
 
 
 @router.get("/export")
-async def export_map():
+def export_map():
     """Export config-nebula.yaml as map data (nodes/links)."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")

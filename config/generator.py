@@ -3,6 +3,8 @@ Config generator for nebula-manager.
 Wraps generate_configs.py logic from nebula-config.
 """
 
+import os
+import subprocess
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -221,3 +223,95 @@ class ConfigGenerator:
         result = result.replace("  # blocklist-placeholder:\n", blocklist_text)
 
         return result
+
+    def generate_host_certs(self, config: dict, passphrase: str = "",
+                            output_dir=None, find_nebula_cert=None,
+                            OUTPUT_DIR_cls=None) -> dict:
+        """Подписывает сертификаты для всех узлов.
+
+        Возвращает: {"success": [nodes], "failed": [(node, error)]}
+        """
+        from pathlib import Path as _Path
+
+        lighthouses = config.get("lighthouse", {})
+        hosts = config.get("hosts", {})
+        all_nodes = {**lighthouses, **hosts}
+
+        if output_dir is None:
+            output_dir = OUTPUT_DIR_cls("output")
+        ca_crt = output_dir / "ca" / "ca.crt"
+        if not ca_crt.exists():
+            raise RuntimeError("CA not found. Generate CA first.")
+
+        if find_nebula_cert is None:
+            raise RuntimeError("find_nebula_cert not provided")
+        nebula_cert = find_nebula_cert()
+        if not nebula_cert:
+            raise RuntimeError("nebula-cert not found")
+
+        ca_key = output_dir / "ca" / "ca.key"
+        env = {}
+        if ca_key.exists():
+            with open(ca_key) as f:
+                first_line = f.readline().strip()
+            if "ENCRYPTED" in first_line:
+                if not passphrase:
+                    passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
+                if not passphrase:
+                    raise RuntimeError("CA key is encrypted. Pass 'passphrase' or set NEBULA_CA_PASSPHRASE.")
+                env["NEBULA_CA_PASSPHRASE"] = passphrase
+
+        in_pub = config.get("in_pub", "") or None
+        results = {"success": [], "failed": []}
+
+        for node_name, node_data in all_nodes.items():
+            ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
+            ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
+            if not ipv4 and not ipv6:
+                results["failed"].append((node_name, "no nebula_ip"))
+                continue
+            if node_data.get("_node_type") in ("printer", "storage"):
+                continue
+
+            networks = []
+            if ipv4:
+                networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
+            if ipv6:
+                networks.append(f"{ipv6.split('/')[0]}/64")
+            networks_str = ",".join(networks)
+            groups = node_data.get("groups", "home")
+            if isinstance(groups, list):
+                groups = ",".join(groups)
+            cert_name = node_data.get("name", node_name)
+            node_dir = output_dir / node_name
+            node_dir.mkdir(parents=True, exist_ok=True)
+            for ext in (".crt", ".key"):
+                old = node_dir / f"{node_name}{ext}"
+                if old.exists():
+                    old.unlink()
+            cmd = [
+                nebula_cert, "sign",
+                "-name", cert_name,
+                "-networks", networks_str,
+                "-groups", groups,
+                "-ca-crt", str(ca_crt),
+                "-ca-key", str(ca_key),
+            ]
+            if in_pub:
+                in_pub_path = output_dir / in_pub if not in_pub.startswith("/") else _Path(in_pub)
+                if in_pub_path.exists():
+                    cmd.extend(["-in-pub", in_pub])
+            cmd.extend(["-out-crt", str(node_dir / f"{node_name}.crt"), "-out-key", str(node_dir / f"{node_name}.key")])
+
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
+                if result.returncode == 0:
+                    results["success"].append(node_name)
+                else:
+                    results["failed"].append((node_name, result.stderr[:200]))
+            except subprocess.TimeoutExpired:
+                results["failed"].append((node_name, "timeout"))
+            except Exception as e:
+                results["failed"].append((node_name, str(e)))
+
+        return results

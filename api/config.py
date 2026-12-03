@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/config", tags=["config"])
 
 
 @router.get("")
-async def get_config():
+def get_config():
     """Get master config (config-nebula.yaml)."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -28,7 +28,7 @@ async def get_config():
 
 
 @router.post("")
-async def save_config(data: dict):
+def save_config(data: dict):
     """Save master config (config-nebula.yaml)."""
     data.pop("ca_passphrase", None)
     is_valid, error = shared.val.validate(data)
@@ -41,7 +41,7 @@ async def save_config(data: dict):
 
 
 @router.post("/validate")
-async def validate_config(data: dict | None = None):
+def validate_config(data: dict | None = None):
     """Validate config (accepts inline data or reads from file)."""
     if data is None:
         if not shared.CONFIG_PATH.exists():
@@ -55,7 +55,7 @@ async def validate_config(data: dict | None = None):
 
 
 @router.get("/template")
-async def get_template():
+def get_template():
     """Get config template (templates/config.yaml)."""
     if not shared.TEMPLATE_PATH.exists():
         raise HTTPException(status_code=404, detail="Template not found")
@@ -82,7 +82,6 @@ async def generate_configs(request: Request):
     hosts = config.get("hosts", {})
     in_pub = config.get("in_pub", "") or None
 
-    # ── IP allocation from ip_suffix ──
     from config.ip_allocator import IPAllocator
 
     warnings_list = []
@@ -91,27 +90,23 @@ async def generate_configs(request: Request):
     for node_name, node_data in all_nodes.items():
         suffix = node_data.get("ip_suffix")
         if suffix is None:
-            # Есть IP но нет suffix — warning
             if node_data.get("nebula_ip") or node_data.get("ipv6_nebula"):
-                warnings_list.append(f"Узел '{node_name}' имеет IP, но без ip_suffix")
+                warnings_list.append(f"Uzel '{node_name}' imeet IP, no bez ip_suffix")
             continue
-
         alloc_result = IPAllocator.allocate(node_data, lighthouses, hosts, exclude_node=node_name)
         if alloc_result["warning"]:
             warnings_list.append(alloc_result["warning"])
-
         if alloc_result["ipv4"] and not node_data.get("nebula_ip"):
             node_data["nebula_ip"] = {"ipv4": alloc_result["ipv4"]}
         elif alloc_result["ipv4"] and isinstance(node_data.get("nebula_ip"), dict):
             node_data["nebula_ip"]["ipv4"] = alloc_result["ipv4"]
-
         if alloc_result["ipv6"]:
             if not node_data.get("nebula_ip"):
                 node_data["nebula_ip"] = {"ipv6": alloc_result["ipv6"]}
             elif isinstance(node_data.get("nebula_ip"), dict):
                 node_data["nebula_ip"]["ipv6"] = alloc_result["ipv6"]
 
-    # ── Step 1: Ensure nebula-cert is available ──
+    # Ensure nebula-cert
     nebula_cert = shared.find_nebula_cert()
     if not nebula_cert:
         import io
@@ -126,7 +121,7 @@ async def generate_configs(request: Request):
         if arch is None:
             raise HTTPException(
                 status_code=500,
-                detail=(f"Неизвестная архитектура: {os.uname().machine}. Поддерживаемые: {SUPPORTED_PLATFORMS}"),
+                detail=(f"Neizvestnaya arkhitektura: {os.uname().machine}. Podderzhivaemye: {SUPPORTED_PLATFORMS}"),
             )
         url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-linux-{arch}.tar.gz"
         try:
@@ -141,7 +136,7 @@ async def generate_configs(request: Request):
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to download nebula-cert: {e}")
 
-    # ── Step 2: Generate CA if missing ──
+    # Generate CA
     ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
     ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
     if not ca_passphrase:
@@ -151,14 +146,9 @@ async def generate_configs(request: Request):
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
         cmd = [
-            nebula_cert,
-            "ca",
-            "-name",
-            network_name,
-            "-out-key",
-            str(ca_dir / "ca.key"),
-            "-out-crt",
-            str(ca_dir / "ca.crt"),
+            nebula_cert, "ca", "-name", network_name,
+            "-out-key", str(ca_dir / "ca.key"),
+            "-out-crt", str(ca_dir / "ca.crt"),
         ]
         ca_env = {}
         if ca_passphrase:
@@ -171,80 +161,26 @@ async def generate_configs(request: Request):
         except subprocess.TimeoutExpired:
             raise HTTPException(status_code=500, detail="CA generation timed out")
 
-    # ── Step 2b: Generate host certs if CA exists ──
+    # Generate host certs (DRY — shared method)
     cert_errors = []
     if ca_crt.exists():
-        all_nodes = {**lighthouses, **hosts}
-        ca_key = shared.OUTPUT_DIR / "ca" / "ca.key"
-        env = {}
-        if ca_key.exists():
-            with open(ca_key) as f:
-                first_line = f.readline().strip()
-            if "ENCRYPTED" in first_line:
-                env["NEBULA_CA_PASSPHRASE"] = ca_passphrase
-
-        for node_name, node_data in all_nodes.items():
-            ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
-            ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
-            if not ipv4 and not ipv6:
-                # Узел без IP небула — пометить как non-deployable, но не удалять
-                node_data["_deployable"] = False
-                continue
-            # Сбросить флаг для узлов с IP
-            node_data["_deployable"] = True
-            node_type = node_data.get("_node_type", "host")
-            if node_type in ("printer", "storage"):
-                continue
-            networks = []
-            if ipv4:
-                networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
-            if ipv6:
-                networks.append(f"{ipv6.split('/')[0]}/64")
-            networks_str = ",".join(networks)
-            groups = node_data.get("groups", "home")
-            if isinstance(groups, list):
-                groups = ",".join(groups)
-            cert_name = node_data.get("name", node_name)
-            node_dir = shared.OUTPUT_DIR / node_name
-            node_dir.mkdir(parents=True, exist_ok=True)
-            for ext in (".crt", ".key"):
-                old = node_dir / f"{node_name}{ext}"
-                if old.exists():
-                    old.unlink()
-            cmd = [
-                nebula_cert,
-                "sign",
-                "-name",
-                cert_name,
-                "-networks",
-                networks_str,
-                "-groups",
-                groups,
-                "-ca-crt",
-                str(ca_crt),
-                "-ca-key",
-                str(ca_key),
-            ]
-            if in_pub:
-                in_pub_path = shared.OUTPUT_DIR / in_pub if not in_pub.startswith("/") else Path(in_pub)
-                if in_pub_path.exists():
-                    cmd.extend(["-in-pub", in_pub])
-            cmd.extend(
-                [
-                    "-out-crt",
-                    str(node_dir / f"{node_name}.crt"),
-                    "-out-key",
-                    str(node_dir / f"{node_name}.key"),
-                ]
+        try:
+            cert_result = shared.gen.generate_host_certs(
+                config, ca_passphrase,
+                output_dir=shared.OUTPUT_DIR,
+                find_nebula_cert=shared.find_nebula_cert,
+                OUTPUT_DIR_cls=type(shared.OUTPUT_DIR),
             )
-            try:
-                result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
-                if result.returncode != 0:
-                    cert_errors.append(f"{node_name}: {result.stderr[:200]}")
-            except Exception as e:
-                cert_errors.append(f"{node_name}: {str(e)}")
+            for node_name, err in cert_result.get("failed", []):
+                cert_errors.append(f"{node_name}: {err}")
+            for node_name in cert_result.get("success", []):
+                node_data = lighthouses.get(node_name) or hosts.get(node_name)
+                if node_data:
+                    node_data["_deployable"] = True
+        except RuntimeError as e:
+            cert_errors.append(str(e))
 
-    # ── Step 4: Generate config.yaml for each node ──
+    # Generate config.yaml
     if not shared.TEMPLATE_PATH.exists():
         raise HTTPException(status_code=404, detail="Template not found")
     with open(shared.TEMPLATE_PATH, encoding="utf-8") as f:
@@ -259,7 +195,6 @@ async def generate_configs(request: Request):
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             import ipaddress
-
             if "/" not in nebula_ip:
                 nebula_ip = f"{nebula_ip}/24"
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
@@ -271,15 +206,9 @@ async def generate_configs(request: Request):
         try:
             node_relays = relay_servers if lh_data.get("am_relay", False) else []
             rendered = shared.gen.render_config(
-                template,
-                lh_name,
-                lh_data,
-                "lighthouse",
-                lighthouses,
-                node_relays,
-                blocklist,
-                network_dev=network_dev,
-                network_subnet=network_subnet,
+                template, lh_name, lh_data, "lighthouse",
+                lighthouses, node_relays, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
             )
             node_dir = shared.OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -293,22 +222,15 @@ async def generate_configs(request: Request):
         if node_type in ("printer", "storage"):
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
-        # Пропустить узлы без Nebula
         if host_data.get("_deployable") is False:
             generated["hosts"].append(host_name + " (no nebula IP)")
             continue
         node_relays = relay_servers if host_data.get("use_relays", False) else []
         try:
             rendered = shared.gen.render_config(
-                template,
-                host_name,
-                host_data,
-                "host",
-                lighthouses,
-                node_relays,
-                blocklist,
-                network_dev=network_dev,
-                network_subnet=network_subnet,
+                template, host_name, host_data, "host",
+                lighthouses, node_relays, blocklist,
+                network_dev=network_dev, network_subnet=network_subnet,
             )
             node_dir = shared.OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -317,7 +239,7 @@ async def generate_configs(request: Request):
         except Exception as e:
             generated["errors"].append(f"host {host_name}: {e}")
 
-    # ── Step 5: Generate deploy.sh for each node ──
+    # Generate deploy.sh
     template_path = shared.TEMPLATES_DIR / "deploy.sh"
     if not template_path.exists():
         raise HTTPException(status_code=500, detail="deploy.sh template not found")
@@ -333,27 +255,22 @@ async def generate_configs(request: Request):
         node_type = node_data.get("_node_type", "host")
         if node_type in ("printer", "phone", "storage"):
             continue
-        # Пропустить узлы без Nebula (сетевые устройства)
         if node_data.get("_deployable") is False:
             continue
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-
         remote_base = ssh_target.split(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
         remote_base_q = __import__("shlex").quote(remote_base)
         ssh_target_q = __import__("shlex").quote(ssh_target)
-
         cert_name = node_data.get("name", node_name)
-
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target_q)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{CERT_NAME}}", node_name)
-
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-    # ── Copy ca.crt to ALL deployable nodes ──
+    # Copy ca.crt
     for node_name, node_data in {**lighthouses, **hosts}.items():
         if not node_data.get("_deployable", False):
             continue
@@ -363,19 +280,14 @@ async def generate_configs(request: Request):
             shutil.copy2(ca_crt, node_dir / "ca.crt")
 
     generated["errors"].extend(cert_errors)
-
-    # ── Warnings from IP allocation ──
     if warnings_list:
         generated["warnings"] = warnings_list
-
-    # ── Step 6: Secure all output files ──
     shared.secure_output_dir(shared.OUTPUT_DIR)
-
     return generated
 
 
 @router.get("/export")
-async def export_config():
+def export_config():
     """Download config-nebula.yaml."""
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
