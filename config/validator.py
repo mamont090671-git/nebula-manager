@@ -167,6 +167,18 @@ class ConfigValidator:
     def validate(config_dict: dict) -> tuple[bool, str]:
         """Безопасная валидация. Возвращает (is_valid, error)."""
         try:
+            # Проверка: хотя бы один lighthouse с nebula_ip обязателен
+            lighthouses = config_dict.get("lighthouse", {})
+            if not lighthouses:
+                return False, "Необходимо хотя бы один lighthouse"
+            has_ip = False
+            for lh in lighthouses.values():
+                lh_ip = lh.get("nebula_ip") or {}
+                if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
+                    has_ip = True
+                    break
+            if not has_ip:
+                return False, "Хотя бы один lighthouse должен иметь nebula_ip (ipv4 или ipv6)"
             NebulaConfig(
                 net_name=config_dict.get("net-name", ""),
                 relay_servers=config_dict.get("relay_servers", []),
@@ -196,6 +208,18 @@ class ConfigValidator:
             with open(CONFIG_PATH, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             if not isinstance(data, dict):
+                return None
+            # Проверка: хотя бы один lighthouse с nebula_ip обязателен
+            lighthouses = data.get("lighthouse", {})
+            if not lighthouses:
+                return None
+            has_ip = False
+            for lh in lighthouses.values():
+                lh_ip = lh.get("nebula_ip") or {}
+                if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
+                    has_ip = True
+                    break
+            if not has_ip:
                 return None
             return data
         except Exception:
