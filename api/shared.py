@@ -47,21 +47,25 @@ class _Lazy:
 
 def _get_val():
     from config import validator as val_module
+
     return val_module.ConfigValidator()
 
 
 def _get_gen():
     from config import generator as gen_module
+
     return gen_module.ConfigGenerator()
 
 
 def _get_dep():
     from config import deployer as dep_mod
+
     return dep_mod.Deployer()
 
 
 def _get_inv():
     from config import inventory as inv_module
+
     return inv_module.InventoryManager()
 
 

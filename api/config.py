@@ -145,9 +145,14 @@ async def generate_configs(request: Request):
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
         cmd = [
-            nebula_cert, "ca", "-name", network_name,
-            "-out-key", str(ca_dir / "ca.key"),
-            "-out-crt", str(ca_dir / "ca.crt"),
+            nebula_cert,
+            "ca",
+            "-name",
+            network_name,
+            "-out-key",
+            str(ca_dir / "ca.key"),
+            "-out-crt",
+            str(ca_dir / "ca.crt"),
         ]
         ca_env = {}
         if ca_passphrase:
@@ -165,7 +170,8 @@ async def generate_configs(request: Request):
     if ca_crt.exists():
         try:
             cert_result = shared.gen.generate_host_certs(
-                config, ca_passphrase,
+                config,
+                ca_passphrase,
                 output_dir=shared.OUTPUT_DIR,
                 find_nebula_cert=shared.find_nebula_cert,
                 output_dir_cls=type(shared.OUTPUT_DIR),
@@ -194,6 +200,7 @@ async def generate_configs(request: Request):
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             import ipaddress
+
             if "/" not in nebula_ip:
                 nebula_ip = f"{nebula_ip}/24"
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
@@ -205,9 +212,15 @@ async def generate_configs(request: Request):
         try:
             node_relays = relay_servers if lh_data.get("am_relay", False) else []
             rendered = shared.gen.render_config(
-                template, lh_name, lh_data, "lighthouse",
-                lighthouses, node_relays, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                lh_name,
+                lh_data,
+                "lighthouse",
+                lighthouses,
+                node_relays,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = shared.OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -227,9 +240,15 @@ async def generate_configs(request: Request):
         node_relays = relay_servers if host_data.get("use_relays", False) else []
         try:
             rendered = shared.gen.render_config(
-                template, host_name, host_data, "host",
-                lighthouses, node_relays, blocklist,
-                network_dev=network_dev, network_subnet=network_subnet,
+                template,
+                host_name,
+                host_data,
+                "host",
+                lighthouses,
+                node_relays,
+                blocklist,
+                network_dev=network_dev,
+                network_subnet=network_subnet,
             )
             node_dir = shared.OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)

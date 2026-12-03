@@ -88,6 +88,7 @@ def deploy_push():
 async def deploy_remove(request: Request):
     """Remove Nebula from a single node."""
     import asyncio
+
     body = await request.json()
     node_name = body.get("node", "")
     if not node_name:
@@ -130,6 +131,7 @@ async def deploy_remove(request: Request):
 async def deploy_single(request: Request):
     """Deploy Nebula configs to a single node."""
     import asyncio
+
     body = await request.json()
     node_name = body.get("node", "")
     if not node_name:

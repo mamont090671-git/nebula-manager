@@ -258,13 +258,15 @@ systemctl enable nebula
                     continue
                 if res["ok"]:
                     if dry_run and res.get("dry_run"):
-                        results["deployed"].append({
-                            "node": node_name,
-                            "host": next((t[1] for t in tasks if t[0] == node_name), ""),
-                            "files": res.get("files", []),
-                            "remote_path": res.get("remote_path"),
-                            "dry_run": True,
-                        })
+                        results["deployed"].append(
+                            {
+                                "node": node_name,
+                                "host": next((t[1] for t in tasks if t[0] == node_name), ""),
+                                "files": res.get("files", []),
+                                "remote_path": res.get("remote_path"),
+                                "dry_run": True,
+                            }
+                        )
                     else:
                         results["deployed"].append({"node": node_name, "output": res.get("message", "")})
                 else:
@@ -321,8 +323,11 @@ systemctl enable nebula
 
         if dry_run:
             return {
-                "ok": True, "message": "dry run", "dry_run": True,
-                "files": [f.name for f in all_files], "remote_path": remote_base,
+                "ok": True,
+                "message": "dry run",
+                "dry_run": True,
+                "files": [f.name for f in all_files],
+                "remote_path": remote_base,
             }
 
         # 1. Binaries
@@ -338,9 +343,18 @@ systemctl enable nebula
         # 3. Backup config
         rb = shlex.quote(remote_base)
         subprocess.run(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host,
-             f"cp -f {rb}/config.yaml {rb}/config.yaml.bak 2>/dev/null || true"],
-            capture_output=True, text=True, timeout=10,
+            [
+                "ssh",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                host,
+                f"cp -f {rb}/config.yaml {rb}/config.yaml.bak 2>/dev/null || true",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
         )
 
         # 4. SCP
@@ -355,17 +369,31 @@ systemctl enable nebula
 
         # 5. Test config
         test_args = [
-            "ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host,
+            "ssh",
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/tmp/nebula_known_hosts",
+            host,
             f"{shlex.quote(remote_base)}/nebula -test -config {shlex.quote(remote_base)}/config.yaml",
         ]
         test_result = subprocess.run(test_args, capture_output=True, text=True, timeout=30)
         if test_result.returncode != 0:
             # Rollback
             subprocess.run(
-                ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host,
-                 f"test -f {shlex.quote(remote_base)}/config.yaml.bak && "
-                 f"cp -f {shlex.quote(remote_base)}/config.yaml.bak {shlex.quote(remote_base)}/config.yaml"],
-                capture_output=True, text=True, timeout=10,
+                [
+                    "ssh",
+                    "-o",
+                    "StrictHostKeyChecking=no",
+                    "-o",
+                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                    host,
+                    f"test -f {shlex.quote(remote_base)}/config.yaml.bak && "
+                    f"cp -f {shlex.quote(remote_base)}/config.yaml.bak {shlex.quote(remote_base)}/config.yaml",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=10,
             )
             err_msg = f"config test failed (rc={test_result.returncode}): "
             stderr_out = test_result.stderr.strip()
@@ -385,9 +413,18 @@ systemctl enable nebula
             "sleep 2 && systemctl status nebula --no-pager | head -5"
         )
         stop = subprocess.run(
-            ["ssh", "-o", "StrictHostKeyChecking=no",
-             "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host, stop_cmd],
-            capture_output=True, text=True, timeout=30,
+            [
+                "ssh",
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                host,
+                stop_cmd,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         if stop.returncode == 0:
             msg = f"Deploy OK: {stop.stdout[:500]}"

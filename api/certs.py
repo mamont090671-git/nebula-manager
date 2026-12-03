@@ -28,6 +28,7 @@ async def generate_ca(request: Request):
 
     def _blocking_work():
         import subprocess as _subp
+
         if not shared.CONFIG_PATH.exists():
             raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -99,10 +100,13 @@ async def generate_host_certs(request: Request):
         config = shared.val.load_config()
         if config is None:
             raise HTTPException(status_code=400, detail="Invalid config")
-        return shared.gen.generate_host_certs(config, passphrase,
-                                               output_dir=shared.OUTPUT_DIR,
-                                               find_nebula_cert=shared.find_nebula_cert,
-                                               output_dir_cls=type(shared.OUTPUT_DIR))
+        return shared.gen.generate_host_certs(
+            config,
+            passphrase,
+            output_dir=shared.OUTPUT_DIR,
+            find_nebula_cert=shared.find_nebula_cert,
+            output_dir_cls=type(shared.OUTPUT_DIR),
+        )
 
     return await asyncio.to_thread(_blocking_work, passphrase)
 

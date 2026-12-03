@@ -224,9 +224,9 @@ class ConfigGenerator:
 
         return result
 
-    def generate_host_certs(self, config: dict, passphrase: str = "",
-                            output_dir=None, find_nebula_cert=None,
-                            output_dir_cls=None) -> dict:
+    def generate_host_certs(
+        self, config: dict, passphrase: str = "", output_dir=None, find_nebula_cert=None, output_dir_cls=None
+    ) -> dict:
         """Подписывает сертификаты для всех узлов.
 
         Возвращает: {"success": [nodes], "failed": [(node, error)]}
@@ -293,12 +293,18 @@ class ConfigGenerator:
                 if old.exists():
                     old.unlink()
             cmd = [
-                nebula_cert, "sign",
-                "-name", cert_name,
-                "-networks", networks_str,
-                "-groups", groups,
-                "-ca-crt", str(ca_crt),
-                "-ca-key", str(ca_key),
+                nebula_cert,
+                "sign",
+                "-name",
+                cert_name,
+                "-networks",
+                networks_str,
+                "-groups",
+                groups,
+                "-ca-crt",
+                str(ca_crt),
+                "-ca-key",
+                str(ca_key),
             ]
             if in_pub:
                 in_pub_path = output_dir / in_pub if not in_pub.startswith("/") else _Path(in_pub)
