@@ -105,11 +105,18 @@ class TestConfigAPI:
         """POST /api/config/validate с валидным конфигом."""
         data = {
             "net-name": "test",
+            "lighthouse": {
+                "lh-1": {
+                    "nebula_ip": {"ipv4": "10.0.0.1/24"},
+                    "ip_suffix": 1,
+                    "port": "4242",
+                }
+            },
             "hosts": {
                 "h1": {
                     "groups": "home",
-                    "nebula_ip": {"ipv4": "10.0.0.1/24"},
-                    "ip_suffix": 1,
+                    "nebula_ip": {"ipv4": "10.0.0.2/24"},
+                    "ip_suffix": 2,
                     "port": "1194",
                 }
             },
@@ -158,14 +165,26 @@ class TestMapAPI:
         map_data = {
             "nodes": [
                 {
+                    "id": "lh-1",
+                    "label": "Lighthouse",
+                    "type": "lighthouse",
+                    "ip_nebula": "10.0.0.1/24",
+                    "ip_suffix": 1,
+                    "port_nebula": "4242",
+                    "is_lh": True,
+                    "x": 100,
+                    "y": 200,
+                    "created_at": "2025-01-01T00:00:00",
+                },
+                {
                     "id": "test-node",
                     "label": "Test",
                     "type": "server",
-                    "ip_nebula": "10.0.0.1/24",
+                    "ip_nebula": "10.0.0.10/24",
                     "ip_suffix": 10,
                     "port_nebula": "1194",
-                    "x": 100,
-                    "y": 200,
+                    "x": 300,
+                    "y": 400,
                     "created_at": "2025-01-01T00:00:00",
                 }
             ],
