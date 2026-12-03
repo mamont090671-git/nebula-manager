@@ -308,7 +308,7 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 | 17 | GET | `/api/ansible-inventory/download` | Скачать inventory |
 | 18 | POST | `/api/map/import` | Импорт карты → config |
 | 19 | GET | `/api/map/export` | Экспорт config → карта |
-| 20 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) | tar.gz |
+| 20 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) как tar.gz |
 | 21 | GET | `/api/env/get` | Получить переменные окружения |
 | 22 | POST | `/api/env/set` | Установить переменные окружения |
 | 23 | POST | `/api/shutdown` | Остановить сервер |
