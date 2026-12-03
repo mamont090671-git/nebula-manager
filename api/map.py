@@ -95,8 +95,8 @@ def import_map(data: dict):
             if target:
                 target["use_relays"] = node["use_relays"]
 
-    config["lighthouse"] = new_lighthouse or config.get("lighthouse", {})
-    config["hosts"] = new_hosts or config.get("hosts", {})
+    config["lighthouse"] = new_lighthouse
+    config["hosts"] = new_hosts
 
     relay_ips = []
     for node_data in {**new_lighthouse, **new_hosts}.values():

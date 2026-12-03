@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/mamont/workspace/nebula-manager/.venv/bin/python
 """
 nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
