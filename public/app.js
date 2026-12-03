@@ -460,6 +460,9 @@ function renderNodes() {
     const deploy_buttons = has_nebula ? `
         <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
+    const ssh_target = n.ssh_target || '';
+    const download_button = (has_nebula && !ssh_target) ? `
+        <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Download deployment package">S</button>` : '';
     el.innerHTML = `
       <div class='node-header'>
         <span class='icon'>${icon}</span>
@@ -474,6 +477,7 @@ function renderNodes() {
       ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${n.groups.join(', ')}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
+        ${download_button}
         <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>
         <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" data-tooltip="Delete">✕</button>
       </div>
@@ -1422,6 +1426,34 @@ async function deployNebulaFromNode(nodeId) {
       const err = await res.json().catch(() => ({}));
       showStatus('Error: ' + (err.detail || 'unknown'), false);
     }
+  } catch (e) {
+    showStatus('Error: ' + e.message, false);
+  }
+}
+async function downloadNodeArchive(nodeId) {
+  const n = nodes.find(x => x.id === nodeId);
+  if (!n) {
+    showStatus('No node selected', false);
+    return;
+  }
+  showStatus(`Downloading ${n.label}...`, false);
+  try {
+    const res = await apiFetch(`/api/config/export-node/${encodeURIComponent(n.label)}`);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + (err.detail || 'unknown'), false);
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${n.label}-nebula.tar.gz`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showStatus(`Downloaded ${n.label} ✓`, true);
   } catch (e) {
     showStatus('Error: ' + e.message, false);
   }

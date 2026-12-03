@@ -300,6 +300,33 @@ async def generate_configs(request: Request):
     generated["errors"].extend(cert_errors)
     if warnings_list:
         generated["warnings"] = warnings_list
+
+    # ── Pack tar.gz for nodes without SSH target ──
+    import tarfile as _tf
+
+    packed = []
+    for node_name, node_data in {**lighthouses, **hosts}.items():
+        ssh_target = node_data.get("ssh_target", "")
+        if ssh_target:
+            continue
+        node_dir = shared.OUTPUT_DIR / node_name
+        if not node_dir.is_dir():
+            continue
+        # Skip if nothing was generated (no cert/config for this node)
+        has_config = node_dir.joinpath("config.yaml").exists()
+        has_crt = bool(list(node_dir.glob("*.crt")))
+        has_key = bool(list(node_dir.glob("*.key")))
+        if not (has_config or has_crt or has_key):
+            continue
+        archive_path = node_dir / f"{node_name}.tar.gz"
+        with _tf.open(str(archive_path), "w:gz", compresslevel=9) as tar:
+            for f in node_dir.iterdir():
+                if f.is_file():
+                    tar.add(f, arcname=f.name)
+        packed.append(node_name)
+
+    generated["packed_no_ssh"] = packed
+
     shared.secure_output_dir(shared.OUTPUT_DIR)
     return generated
 
@@ -310,6 +337,22 @@ def export_config():
     if not shared.CONFIG_PATH.exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
     return FileResponse(str(shared.CONFIG_PATH), media_type="text/yaml", filename="config-nebula.yaml")
+
+
+@router.get("/export-node/{node_name}")
+def export_node_archive(node_name: str):
+    """Download deployment archive for a node without SSH target."""
+    archive_path = shared.OUTPUT_DIR / node_name / f"{node_name}.tar.gz"
+    if not archive_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Archive for '{node_name}' not found. Run /api/config/generate first.",
+        )
+    return FileResponse(
+        str(archive_path),
+        media_type="application/gzip",
+        filename=f"{node_name}-nebula.tar.gz",
+    )
 
 
 @router.post("/import")
