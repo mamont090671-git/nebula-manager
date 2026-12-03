@@ -289,217 +289,158 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 Все эндпоинты требуют API-токен (если включён): `X-API-Token: <token>` или `Authorization: Bearer <token>`.
 
-### Конфигурация
-
-**GET `/api/config`** — Получить master-конфиг `config-nebula.yaml`
-
-```bash
-curl http://127.0.0.1:3000/api/config
-# → 200 OK → YAML-объект (без ca_passphrase)
-# → 404 — файл не найден
-```
-
-**POST `/api/config`** — Сохранить master-конфиг
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/config \
-  -H 'Content-Type: application/json' \
-  -d '{"net-name": "nebula-net", "lighthouse": {}, "hosts": {}}'
-# → {"ok": true, "message": "Config saved"}
-# → 400 — валидация не прошла
-```
-
-**POST `/api/config/validate`** — Валидация конфига
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/config/validate \
-  -H 'Content-Type: application/json' \
-  -d '{"net-name": "nebula-net"}'
-# → {"valid": true, "error": null}
-# если тело пустое — читает config-nebula.yaml
-```
-
-**GET `/api/config/template`** — Получить шаблон конфига
-
-```bash
-curl http://127.0.0.1:3000/api/config/template
-# → {"template": "..."} — содержимое templates/config.yaml
-```
-
-**POST `/api/config/generate`** — Сгенерировать конфиги + сертификаты для всех узлов
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/config/generate \
-  -H 'Content-Type: application/json' \
-  -d '{"passphrase": "secret"}'
-# → {"lighthouses": ["RU"], "hosts": ["ASUS","GPD-WIN-4"], "errors": []}
-# скачивает nebula-cert v1.12.0 если нет в for-all/
-```
-
-**GET `/api/config/export`** — Скачать `config-nebula.yaml` как файл
-
-```bash
-curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
-# → Content-Disposition: attachment; filename="config-nebula.yaml"
-```
-
-**POST `/api/config/import`** — Загрузить `config-nebula.yaml` (multipart)
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/config/import \
-  -F 'file=@config-nebula.yaml'
-# → {"ok": true, "message": "Config imported"}
-```
-
-### Сертификаты
-
-**POST `/api/certs/generate-ca`** — Сгенерировать CA-сертификат
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
-  -H 'Content-Type: application/json' \
-  -d '{"passphrase": "secret"}'
-# → {"ok": true, "ca_dir": "...", "encrypted": true}
-# если CA уже есть: {"ok": true, "exists": true}
-```
-
-**POST `/api/certs/generate-host-certs`** — Подписать сертификаты для всех узлов
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
-  -H 'Content-Type: application/json' \
-  -d '{"passphrase": "secret"}'
-# → {"success": ["RU","ASUS","GPD-WIN-4","GPD-WIN-5"], "failed": []}
-```
-
-**GET `/api/certs/status`** — Статус всех сертификатов
-
-```bash
-curl http://127.0.0.1:3000/api/certs/status
-# → {"ca": {"notAfter": "2027-01-01T00:00:00Z"}, "hosts": [...]}
-```
-
-**GET `/api/certs/ca-key-status`** — Зашифрован ли CA key
-
-```bash
-curl http://127.0.0.1:3000/api/certs/ca-key-status
-# → {"exists": true, "encrypted": true}
-```
-
-**GET `/api/certs/renew-expiring`** — Сертификаты, истекающие в N дней
-
-```bash
-curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
-# → {"expiring": 2, "certs": [...]}
-```
-
-**GET `/api/certs/download-ca`** — Скачать CA-сертификат (tar.gz)
-
-```bash
-curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
-# → application/gzip с ca.crt внутри
-```
-
-### Деплой
-
-**POST `/api/deploy/dry-run`** — Показать, что будет деплоиться
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
-# → {"would_deploy": [{"node":"RU","host":"1.2.3.4","files":["config.yaml","node.crt","node.key"]}], "would_skip": [], "errors": []}
-```
-
-**POST `/api/deploy/push`** — Деплой конфигов на все узлы с `ssh_target`
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/push
-# → результат deploy_configs() (success/failed per node)
-```
-
-**POST `/api/deploy/deploy-single`** — Деплой на один узел
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
-  -H 'Content-Type: application/json' \
-  -d '{"node": "RU"}'
-# → {"ok": true, "message": "..."}
-```
-
-**POST `/api/deploy/remove`** — Удалить Nebula с узла
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/remove \
-  -H 'Content-Type: application/json' \
-  -d '{"node": "RU"}'
-# → {"ok": true, "message": "Nebula removed from RU"}
-```
-
-### Инвентарь и бэкап
-
-**GET `/api/ansible-inventory`** — Ansible inventory как JSON
-
-```bash
-curl http://127.0.0.1:3000/api/ansible-inventory
-# → {"all": {"hosts": {...}, "children": {...}}}
-```
-
-**GET `/api/ansible-inventory/download`** — Скачать inventory как JSON-файл
-
-```bash
-curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
-# → Content-Disposition: attachment; filename="ansible_inventory.json"
-```
-
-**POST `/api/backup/create`** — Создать бэкап `output/` + `config-nebula.yaml`
-
-```bash
-curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
-# → nebula-backup-YYYYMMDD-HHMMSS.tar.gz
-```
-
-### Окружение
-
-**GET `/api/env/get`** — Проверить установлен ли ENV-ключ
-
-```bash
-curl 'http://127.0.0.1:3000/api/env/get?key=NEBULA_CA_PASSPHRASE'
-# → {"is_set": true} или {"is_set": false}
-```
-
-**POST `/api/env/set`** — Установить ENV-ключ в `.env`
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/env/set \
-  -H 'Content-Type: application/json' \
-  -d '{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}'
-# → {"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}
-```
-
-### Управление
-
-**POST `/api/map/import`** — Импорт карты (nodes/links) → config-nebula.yaml
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/map/import \
-  -H 'Content-Type: application/json' \
-  -d '{"nodes": [...], "links": [...], "cloud": {...}}'
-# → {"ok": true, "lighthouses": 1, "hosts": 3}
-```
-
-**GET `/api/map/export`** — Экспорт config → карта (nodes/links)
-
-```bash
-curl http://127.0.0.1:3000/api/map/export
-# → {"nodes": [...], "links": [...], "cloud": {...}}
-```
-
-**POST `/api/shutdown`** — Остановить сервер (SIGTERM)
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/shutdown
-# → {"ok": true, "message": "Shutting down..."}
-# сервер умирает через ~1 сек
-```
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 1 | **GET** | `/api/config` | Получить master-конфиг `config-nebula.yaml` |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/config |
+| | | | # → 200 OK → YAML-объект (без ca_passphrase) |
+| | | | # → 404 — файл не найден |
+| | | | ``` |
+| 2 | **POST** | `/api/config` | Сохранить master-конфиг |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/config \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"net-name": "nebula-net", "lighthouse": {}, "hosts": {}}' |
+| | | | # → {"ok": true, "message": "Config saved"} |
+| | | | # → 400 — валидация не прошла |
+| | | | ``` |
+| 3 | **POST** | `/api/config/validate` | Валидация конфига |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/config/validate \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"net-name": "nebula-net"}' |
+| | | | # → {"valid": true, "error": null} |
+| | | | # если тело пустое — читает config-nebula.yaml |
+| | | | ``` |
+| 4 | **GET** | `/api/config/template` | Получить шаблон конфига |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/config/template |
+| | | | # → {"template": "..."} — содержимое templates/config.yaml |
+| | | | ``` |
+| 5 | **POST** | `/api/config/generate` | Сгенерировать конфиги + сертификаты для всех узлов |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/config/generate \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"passphrase": "secret"}' |
+| | | | # → {"lighthouses": ["RU"], "hosts": ["ASUS","GPD-WIN-4"], "errors": []} |
+| | | | # скачивает nebula-cert v1.12.0 если нет в for-all/ |
+| | | | ``` |
+| 6 | **GET** | `/api/config/export` | Скачать `config-nebula.yaml` как файл |
+| | | | ```bash |
+| | | | curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export |
+| | | | # → Content-Disposition: attachment; filename="config-nebula.yaml" |
+| | | | ``` |
+| 7 | **POST** | `/api/config/import` | Загрузить `config-nebula.yaml` (multipart) |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/config/import \ |
+| | | |   -F 'file=@config-nebula.yaml' |
+| | | | # → {"ok": true, "message": "Config imported"} |
+| | | | ``` |
+| 8 | **POST** | `/api/certs/generate-ca` | Сгенерировать CA-сертификат |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"passphrase": "secret"}' |
+| | | | # → {"ok": true, "ca_dir": "...", "encrypted": true} |
+| | | | # если CA уже есть: {"ok": true, "exists": true} |
+| | | | ``` |
+| 9 | **POST** | `/api/certs/generate-host-certs` | Подписать сертификаты для всех узлов |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"passphrase": "secret"}' |
+| | | | # → {"success": ["RU","ASUS","GPD-WIN-4","GPD-WIN-5"], "failed": []} |
+| | | | ``` |
+| 10 | **GET** | `/api/certs/status` | Статус всех сертификатов |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/certs/status |
+| | | | # → {"ca": {"notAfter": "2027-01-01T00:00:00Z"}, "hosts": [...]} |
+| | | | ``` |
+| 11 | **GET** | `/api/certs/ca-key-status` | Зашифрован ли CA key |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/certs/ca-key-status |
+| | | | # → {"exists": true, "encrypted": true} |
+| | | | ``` |
+| 12 | **GET** | `/api/certs/renew-expiring` | Сертификаты, истекающие в N дней |
+| | | | ```bash |
+| | | | curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30' |
+| | | | # → {"expiring": 2, "certs": [...]} |
+| | | | ``` |
+| 13 | **GET** | `/api/certs/download-ca` | Скачать CA-сертификат (tar.gz) |
+| | | | ```bash |
+| | | | curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca |
+| | | | # → application/gzip с ca.crt внутри |
+| | | | ``` |
+| 14 | **POST** | `/api/deploy/dry-run` | Показать, что будет деплоиться |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/deploy/dry-run |
+| | | | # → {"would_deploy": [{"node":"RU","host":"1.2.3.4","files":["config.yaml","node.crt","node.key"]}], "would_skip": [], "errors": []} |
+| | | | ``` |
+| 15 | **POST** | `/api/deploy/push` | Деплой конфигов на все узлы с `ssh_target` |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/deploy/push |
+| | | | # → результат deploy_configs() (success/failed per node) |
+| | | | ``` |
+| 16 | **POST** | `/api/deploy/deploy-single` | Деплой на один узел |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"node": "RU"}' |
+| | | | # → {"ok": true, "message": "..."} |
+| | | | ``` |
+| 17 | **POST** | `/api/deploy/remove` | Удалить Nebula с узла |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/deploy/remove \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"node": "RU"}' |
+| | | | # → {"ok": true, "message": "Nebula removed from RU"} |
+| | | | ``` |
+| 18 | **GET** | `/api/ansible-inventory` | Ansible inventory как JSON |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/ansible-inventory |
+| | | | # → {"all": {"hosts": {...}, "children": {...}}} |
+| | | | ``` |
+| 19 | **GET** | `/api/ansible-inventory/download` | Скачать inventory как JSON-файл |
+| | | | ```bash |
+| | | | curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download |
+| | | | # → Content-Disposition: attachment; filename="ansible_inventory.json" |
+| | | | ``` |
+| 20 | **POST** | `/api/backup/create` | Создать бэкап `output/` + `config-nebula.yaml` |
+| | | | ```bash |
+| | | | curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create |
+| | | | # → nebula-backup-YYYYMMDD-HHMMSS.tar.gz |
+| | | | ``` |
+| 21 | **GET** | `/api/env/get` | Проверить установлен ли ENV-ключ |
+| | | | ```bash |
+| | | | curl 'http://127.0.0.1:3000/api/env/get?key=NEBULA_CA_PASSPHRASE' |
+| | | | # → {"is_set": true} или {"is_set": false} |
+| | | | ``` |
+| 22 | **POST** | `/api/env/set` | Установить ENV-ключ в `.env` |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/env/set \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}' |
+| | | | # → {"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"} |
+| | | | ``` |
+| 23 | **POST** | `/api/map/import` | Импорт карты (nodes/links) → config-nebula.yaml |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/map/import \ |
+| | | |   -H 'Content-Type: application/json' \ |
+| | | |   -d '{"nodes": [...], "links": [...], "cloud": {...}}' |
+| | | | # → {"ok": true, "lighthouses": 1, "hosts": 3} |
+| | | | ``` |
+| 24 | **GET** | `/api/map/export` | Экспорт config → карта (nodes/links) |
+| | | | ```bash |
+| | | | curl http://127.0.0.1:3000/api/map/export |
+| | | | # → {"nodes": [...], "links": [...], "cloud": {...}} |
+| | | | ``` |
+| 25 | **POST** | `/api/shutdown` | Остановить сервер (SIGTERM) |
+| | | | ```bash |
+| | | | curl -X POST http://127.0.0.1:3000/api/shutdown |
+| | | | # → {"ok": true, "message": "Shutting down..."} |
+| | | | # сервер умирает через ~1 сек |
+| | | | ``` |
 
 25 эндпоинтов
 
