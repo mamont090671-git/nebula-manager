@@ -17,7 +17,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
   - [GET /api/certs/status](#get-apicertsstatus)
   - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
-  - [GET /api/certs/renew-expiring](#get-apicert renew-expiring)
+  - [GET /api/certs/renew-expiring](#get-apicerts-renew-expiring)
   - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
 - [Deploy](#deploy)
   - [GET /api/deploy](#get-apideploy)
@@ -50,10 +50,8 @@ curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 ---
 
 <details>
-<summary>Configuration</summary>
+<summary>GET `/api/config`</summary>
 
-<a id="get-apiconfig"></a>
-### GET `/api/config`
 
 Get master config `config-nebula.yaml`.
 
@@ -95,8 +93,15 @@ curl http://127.0.0.1:3000/api/config
 
 ---
 
-<a id="post-apiconfig"></a>
-### POST `/api/config`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/config`</summary>
+
 
 Save master config. Auto-validates and creates backup.
 
@@ -111,8 +116,15 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 ---
 
-<a id="post-apiconfigvalidate"></a>
-### POST `/api/config/validate`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/config/validate`</summary>
+
 
 Validate config. If body omitted, reads `config-nebula.yaml`.
 
@@ -124,8 +136,15 @@ curl -X POST http://127.0.0.1:3000/api/config/validate
 
 ---
 
-<a id="get-apiconfigtemplate"></a>
-### GET `/api/config/template`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/config/template`</summary>
+
 
 Get config template (`templates/config.yaml`).
 
@@ -138,8 +157,15 @@ curl http://127.0.0.1:3000/api/config/template
 
 ---
 
-<a id="post-apiconfiggenerate"></a>
-### POST `/api/config/generate`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/config/generate`</summary>
+
 
 Generate configs + certificates for all nodes.
 
@@ -170,8 +196,15 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 ---
 
-<a id="get-apiconfigexport"></a>
-### GET `/api/config/export`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/config/export`</summary>
+
 
 Download `config-nebula.yaml` as file.
 
@@ -183,8 +216,15 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 
 ---
 
-<a id="post-apiconfigimport"></a>
-### POST `/api/config/import`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/config/import`</summary>
+
 
 Upload `config-nebula.yaml` (multipart/form-data).
 
@@ -195,15 +235,17 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 **Response `200 OK`:** `{"ok": true, "message": "Config imported"}`
 **Response `400`:** `{"detail": "Invalid YAML: ..."}` or `{"detail": "Validation error: ..."}`
 
+---
+
+
 </details>
 
 ---
 
-<details>
-<summary>Certificates</summary>
 
-<a id="post-apicertsgenerate-ca"></a>
-### POST `/api/certs/generate-ca`
+<details>
+<summary>POST `/api/certs/generate-ca`</summary>
+
 
 Generate CA certificate.
 
@@ -225,8 +267,15 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 ---
 
-<a id="post-apicertsgenerate-host-certs"></a>
-### POST `/api/certs/generate-host-certs`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/certs/generate-host-certs`</summary>
+
 
 Sign certificates for all nodes (lighthouse + hosts).
 
@@ -248,8 +297,15 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 
 ---
 
-<a id="get-apicertsstatus"></a>
-### GET `/api/certs/status`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/certs/status`</summary>
+
 
 Status of all certificates (CA + host).
 
@@ -273,8 +329,15 @@ curl http://127.0.0.1:3000/api/certs/status
 
 ---
 
-<a id="get-apicertsca-key-status"></a>
-### GET `/api/certs/ca-key-status`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/certs/ca-key-status`</summary>
+
 
 Check if CA key is encrypted.
 
@@ -286,8 +349,15 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 ---
 
-<a id="get-apicertsrenew-expiring"></a>
-### GET `/api/certs/renew-expiring`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/certs/renew-expiring`</summary>
+
 
 Certificates expiring within N days (default 30).
 
@@ -307,8 +377,15 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 ---
 
-<a id="get-apicertsdownload-ca"></a>
-### GET `/api/certs/download-ca`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/certs/download-ca`</summary>
+
 
 Download CA certificate only (ca.key stays on server).
 
@@ -318,15 +395,17 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 
 **Response:** archive `ca-certs.tar.gz` containing `ca.crt`
 
+---
+
+
 </details>
 
 ---
 
-<details>
-<summary>Deploy</summary>
 
-<a id="get-apideploy"></a>
-### GET `/api/deploy`
+<details>
+<summary>GET `/api/deploy`</summary>
+
 
 Get deploy results (from last generate).
 
@@ -347,8 +426,15 @@ curl http://127.0.0.1:3000/api/deploy
 
 ---
 
-<a id="post-apideploy"></a>
-### POST `/api/deploy`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/deploy`</summary>
+
 
 Generate deploy.sh and deploy to all reachable nodes.
 
@@ -375,8 +461,15 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 
 ---
 
-<a id="get-apideployssh"></a>
-### GET `/api/deploy/ssh`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/deploy/ssh`</summary>
+
 
 Test SSH connectivity to all nodes.
 
@@ -396,8 +489,15 @@ curl http://127.0.0.1:3000/api/deploy/ssh
 
 ---
 
-<a id="post-apideployssh"></a>
-### POST `/api/deploy/ssh`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/deploy/ssh`</summary>
+
 
 Test SSH connectivity.
 
@@ -409,15 +509,17 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 
 **Response:** same as GET `/api/deploy/ssh`.
 
+---
+
+
 </details>
 
 ---
 
-<details>
-<summary>Topology Map</summary>
 
-<a id="get-apimap"></a>
-### GET `/api/map`
+<details>
+<summary>GET `/api/map`</summary>
+
 
 Get topology map as JSON.
 
@@ -436,8 +538,15 @@ curl http://127.0.0.1:3000/api/map
 }
 ```
 
-<a id="post-apimap"></a>
-### POST `/api/map`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/map`</summary>
+
 
 Generate topology map from config.
 
@@ -447,15 +556,17 @@ curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
 
 **Response:** same as GET `/api/map`.
 
+---
+
+
 </details>
 
 ---
 
-<details>
-<summary>Environment</summary>
 
-<a id="get-apienv"></a>
-### GET `/api/env`
+<details>
+<summary>GET `/api/env`</summary>
+
 
 Get server environment (paths, config file location, etc.).
 
@@ -477,8 +588,15 @@ curl http://127.0.0.1:3000/api/env
 }
 ```
 
-<a id="post-apienv"></a>
-### POST `/api/env`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/env`</summary>
+
 
 Same as GET.
 
@@ -486,15 +604,17 @@ Same as GET.
 curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 ```
 
+---
+
+
 </details>
 
 ---
 
-<details>
-<summary>Backup, Inventory & Misc</summary>
 
-<a id="post-apibackupcreate"></a>
-### POST `/api/backup/create`
+<details>
+<summary>POST `/api/backup/create`</summary>
+
 
 Create backup of `config-nebula.yaml`.
 
@@ -509,8 +629,15 @@ curl -X POST http://127.0.0.1:3000/api/backup/create
 
 ---
 
-<a id="get-apibackuplist"></a>
-### GET `/api/backup/list`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/backup/list`</summary>
+
 
 List backups.
 
@@ -522,8 +649,15 @@ curl http://127.0.0.1:3000/api/backup/list
 
 ---
 
-<a id="post-apibackuprestore"></a>
-### POST `/api/backup/restore`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/backup/restore`</summary>
+
 
 Restore from backup.
 
@@ -540,8 +674,15 @@ curl -X POST http://127.0.0.1:3000/api/backup/restore \
 
 ---
 
-<a id="get-apiinventory"></a>
-### GET `/api/inventory`
+
+</details>
+
+---
+
+
+<details>
+<summary>GET `/api/inventory`</summary>
+
 
 Get inventory of all nodes (hosts + lighthouses).
 
@@ -559,8 +700,15 @@ curl http://127.0.0.1:3000/api/inventory
 
 ---
 
-<a id="post-apishutdown"></a>
-### POST `/api/shutdown`
+
+</details>
+
+---
+
+
+<details>
+<summary>POST `/api/shutdown`</summary>
+
 
 Stop the server.
 
@@ -572,3 +720,5 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 **Response `401` (if auth enabled):** `{"error": "unauthorized"}`
 
 </details>
+
+---
