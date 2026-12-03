@@ -9,6 +9,13 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
+<table>
+  <tr>
+    <td align="center"><b>Topology Map</b><br><img src="screenshots/XXX-0.png" width="420"></td>
+    <td align="center"><b>Link Editor</b><br><img src="screenshots/XXX-1.png" width="420"></td>
+  </tr>
+</table>
+
 > **Topology Editor** — visual editor for Nebula network with 100000×100000px canvas, draggable nodes and connections.
 > **Deploy** — config/cert generation and automatic deployment to remote hosts.
 

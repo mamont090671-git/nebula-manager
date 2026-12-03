@@ -9,6 +9,13 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
+<table>
+  <tr>
+    <td align="center"><b>Карта топологии</b><br><img src="screenshots/XXX-0.png" width="420"></td>
+    <td align="center"><b>Редактор связей</b><br><img src="screenshots/XXX-1.png" width="420"></td>
+  </tr>
+</table>
+
 > **Редактор топологии** — визуальный редактор сети Nebula с холстом 100000×100000px, перетаскиваемыми узлами и связями.
 > **Деплой** — генерация конфигов, сертификатов и автоматический деплой на удалённые хосты.
 
