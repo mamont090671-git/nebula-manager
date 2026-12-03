@@ -209,7 +209,10 @@ class TestCertsGenerateHostCerts:
         ca_crt.write_text("FAKE CA CERT")
         ca_key.write_text("FAKE CA KEY")
 
-        with patch("subprocess.run", return_value=mock_result):
+        with (
+            patch("api.shared.OUTPUT_DIR", tmp_path / "output"),
+            patch("subprocess.run", return_value=mock_result),
+        ):
             resp = client.post("/api/certs/generate-host-certs")
             # API может вернуть 400 если output/ca/ не существует — это ожидаемо
             if resp.status_code == 200:
