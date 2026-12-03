@@ -205,13 +205,10 @@ async def generate_configs(request: Request):
             if isinstance(groups, list):
                 groups = ",".join(groups)
             cert_name = node_data.get("name", node_name)
-            safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
-            if not safe_cert_name:
-                safe_cert_name = "node"
             node_dir = shared.OUTPUT_DIR / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
             for ext in (".crt", ".key"):
-                old = node_dir / f"{safe_cert_name}{ext}"
+                old = node_dir / f"{node_name}{ext}"
                 if old.exists():
                     old.unlink()
             cmd = [
@@ -235,9 +232,9 @@ async def generate_configs(request: Request):
             cmd.extend(
                 [
                     "-out-crt",
-                    str(node_dir / f"{safe_cert_name}.crt"),
+                    str(node_dir / f"{node_name}.crt"),
                     "-out-key",
-                    str(node_dir / f"{safe_cert_name}.key"),
+                    str(node_dir / f"{node_name}.key"),
                 ]
             )
             try:
@@ -347,14 +344,11 @@ async def generate_configs(request: Request):
         ssh_target_q = __import__("shlex").quote(ssh_target)
 
         cert_name = node_data.get("name", node_name)
-        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
-        if not safe_cert_name:
-            safe_cert_name = "node"
 
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target_q)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
-        script = script.replace("{{CERT_NAME}}", safe_cert_name)
+        script = script.replace("{{CERT_NAME}}", node_name)
 
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)

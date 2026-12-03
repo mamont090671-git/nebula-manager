@@ -134,13 +134,10 @@ async def generate_host_certs(request: Request):
         if isinstance(groups, list):
             groups = ",".join(groups)
         cert_name = node_data.get("name", node_name)
-        safe_cert_name = "".join(c for c in node_name if c.isascii() and c not in r'\/:*?"<>|')
-        if not safe_cert_name:
-            safe_cert_name = "node"
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
         for ext in (".crt", ".key"):
-            old = node_dir / f"{safe_cert_name}{ext}"
+            old = node_dir / f"{node_name}{ext}"
             if old.exists():
                 old.unlink()
         cmd = [
@@ -165,9 +162,9 @@ async def generate_host_certs(request: Request):
         cmd.extend(
             [
                 "-out-crt",
-                str(node_dir / f"{safe_cert_name}.crt"),
+                str(node_dir / f"{node_name}.crt"),
                 "-out-key",
-                str(node_dir / f"{safe_cert_name}.key"),
+                str(node_dir / f"{node_name}.key"),
             ]
         )
 
