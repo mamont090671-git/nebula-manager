@@ -287,37 +287,107 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Показать все 23 эндпоинта REST API</summary>
+Все эндпоинты требуют API-токен (если включён): `X-API-Token: <token>` или `Authorization: Bearer <token>`.
+
+### Конфигурация
 
 | # | Method | Endpoint | Описание |
 |---|--------|----------|----------|
-| 1 | POST | `/api/config/validate` | Валидация конфига |
-| 2 | GET | `/api/config/template` | Получить шаблон конфига |
-| 3 | POST | `/api/config/generate` | Сгенерировать конфиги |
-| 4 | GET | `/api/config/export` | Скачать config-nebula.yaml |
-| 5 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
-| 6 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
-| 7 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
-| 8 | GET | `/api/certs/status` | Статус сертификатов |
-| 9 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
-| 10 | GET | `/api/certs/renew-expiring` | Реновация истекающих |
-| 11 | GET | `/api/certs/download-ca` | Скачать CA |
-| 12 | POST | `/api/deploy/dry-run` | Dry-run деплой |
-| 13 | POST | `/api/deploy/push` | Деплой на все узлы |
-| 14 | POST | `/api/deploy/deploy-single` | Деплой на один узел |
-| 15 | POST | `/api/deploy/remove` | Удаление Nebula с узла |
-| 16 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
-| 17 | GET | `/api/ansible-inventory/download` | Скачать inventory |
-| 18 | POST | `/api/map/import` | Импорт карты → config |
-| 19 | GET | `/api/map/export` | Экспорт config → карта |
-| 20 | POST | `/api/backup/create` | Скачать бэкап (output/ + config) как tar.gz |
-| 21 | GET | `/api/env/get` | Получить переменные окружения |
-| 22 | POST | `/api/env/set` | Установить переменные окружения |
-| 23 | POST | `/api/shutdown` | Остановить сервер |
+| 1 | **GET** | `/api/config` | Получить master-конфиг `config-nebula.yaml` |
+| | | | **Ответ:** `200 OK` → YAML-объект (без `ca_passphrase`) |
+| | | | **Ошибка:** `404` — файл не найден |
+| 2 | **POST** | `/api/config` | Сохранить master-конфиг |
+| | | | **Тело:** JSON-объект (структура config-nebula.yaml) |
+| | | | **Ответ:** `{"ok": true, "message": "Config saved"}` |
+| | | | **Ошибка:** `400` — валидация не прошла |
+| 3 | **POST** | `/api/config/validate` | Валидация конфига |
+| | | | **Тело:** JSON-объект (необязательно; если нет — читает файл) |
+| | | | **Ответ:** `{"valid": true, "error": null}` или `{"valid": false, "error": "..."}` |
+| 4 | **GET** | `/api/config/template` | Получить шаблон конфига |
+| | | | **Ответ:** `{"template": "..."}` — содержимое `templates/config.yaml` |
+| 5 | **POST** | `/api/config/generate` | Сгенерировать конфиги + сертификаты для всех узлов |
+| | | | **Тело:** `{"passphrase": "..."}` (необязательно, для шифрования CA) |
+| | | | **Ответ:** `{"lighthouses": ["RU"], "hosts": ["ASUS","GPD-WIN-4"], "errors": []}` |
+| | | | **Скачивает `nebula-cert`** если нет в `for-all/` (v1.12.0) |
+| 6 | **GET** | `/api/config/export` | Скачать `config-nebula.yaml` как файл |
+| | | | **Ответ:** `Content-Disposition: attachment; filename="config-nebula.yaml"` |
+| 7 | **POST** | `/api/config/import` | Загрузить `config-nebula.yaml` (multipart) |
+| | | | **Тело:** `multipart/form-data` с полем `file` |
+| | | | **Ответ:** `{"ok": true, "message": "Config imported"}` |
 
-23 эндпоинта
+### Сертификаты
 
-</details>
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 8 | **POST** | `/api/certs/generate-ca` | Сгенерировать CA-сертификат |
+| | | | **Тело:** `{"passphrase": "..."}` (необязательно, для шифрования CA key) |
+| | | | **Ответ:** `{"ok": true, "ca_dir": "...", "encrypted": false}` |
+| | | | **Если CA уже есть:** `{"ok": true, "exists": true}` |
+| 9 | **POST** | `/api/certs/generate-host-certs` | Подписать сертификаты для всех узлов |
+| | | | **Тело:** `{"passphrase": "..."}` (если CA key зашифрован) |
+| | | | **Ответ:** `{"success": ["RU","ASUS"], "failed": []}` |
+| 10 | **GET** | `/api/certs/status` | Статус всех сертификатов |
+| | | | **Ответ:** `{"ca": {"notAfter": "..."}, "hosts": [{"name":"RU","node":"RU","notAfter":"...","daysLeft":365,"expired":false,"expiring_soon":false}]}` |
+| 11 | **GET** | `/api/certs/ca-key-status` | Зашифрован ли CA key |
+| | | | **Ответ:** `{"exists": true, "encrypted": true}` |
+| 12 | **GET** | `/api/certs/renew-expiring` | Сертификаты, истекающие в N дней (по умолч. 30) |
+| | | | **Параметры:** `?days=30` |
+| | | | **Ответ:** `{"expiring": 2, "certs": [{"name":"RU",...}]}` |
+| 13 | **GET** | `/api/certs/download-ca` | Скачать CA-сертификат (tar.gz) |
+| | | | **Ответ:** `application/gzip` с `ca.crt` внутри |
+
+### Деплой
+
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 14 | **POST** | `/api/deploy/dry-run` | Показать, что будет деплоиться |
+| | | | **Ответ:** `{"would_deploy": [{"node":"RU","host":"1.2.3.4","files":[...],"remote_path":"/opt/nebula"}], "would_skip": [...], "errors": []}` |
+| 15 | **POST** | `/api/deploy/push` | Деплой конфигов на все узлы с `ssh_target` |
+| | | | **Ответ:** результат `deploy_configs()` (success/failed per node) |
+| 16 | **POST** | `/api/deploy/deploy-single` | Деплой на один узел |
+| | | | **Тело:** `{"node": "RU"}` |
+| | | | **Ответ:** `{"ok": true, "message": "..."}` |
+| 17 | **POST** | `/api/deploy/remove` | Удалить Nebula с узла (стоп → rm → daemon-reload) |
+| | | | **Тело:** `{"node": "RU"}` |
+| | | | **Ответ:** `{"ok": true, "message": "..."}` |
+
+### Инвентарь и бэкап
+
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 18 | **GET** | `/api/ansible-inventory` | Ansible inventory как JSON |
+| | | | **Ответ:** `{"all": {"hosts": {...}, "children": {...}}}` |
+| 19 | **GET** | `/api/ansible-inventory/download` | Скачать inventory как JSON-файл |
+| | | | **Ответ:** `Content-Disposition: attachment; filename="ansible_inventory.json"` |
+| 20 | **POST** | `/api/backup/create` | Создать бэкап `output/` + `config-nebula.yaml` |
+| | | | **Ответ:** `application/gzip` с архивом (filename `nebula-backup-YYYYMMDD-HHMMSS.tar.gz`) |
+
+### Окружение
+
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 21 | **GET** | `/api/env/get` | Проверить установлен ли ENV-ключ |
+| | | | **Параметры:** `?key=NEBULA_CA_PASSPHRASE` |
+| | | | **Ответ:** `{"is_set": true}` или `{"is_set": false}` |
+| 22 | **POST** | `/api/env/set` | Установить ENV-ключ в `.env` |
+| | | | **Тело:** `{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}` |
+| | | | **Ответ:** `{"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}` |
+| | | | **Ограничение:** ключи из `ALLOWED_ENV_KEYS` (только `NEBULA_CA_PASSPHRASE`) |
+
+### Управление
+
+| # | Method | Endpoint | Описание |
+|---|--------|----------|----------|
+| 23 | **POST** | `/api/map/import` | Импорт карты (nodes/links) → config-nebula.yaml |
+| | | | **Тело:** `{"nodes": [...], "links": [...], "cloud": {...}}` |
+| | | | **Ответ:** `{"ok": true, "lighthouses": 1, "hosts": 3}` |
+| 24 | **GET** | `/api/map/export` | Экспорт config → карта (nodes/links) |
+| | | | **Ответ:** `{"nodes": [...], "links": [...], "cloud": {...}}` |
+| 25 | **POST** | `/api/shutdown` | Остановить сервер (SIGTERM) |
+| | | | **Без тела** |
+| | | | **Ответ:** `{"ok": true, "message": "Shutting down..."}` → сервер умирает через ~1 сек |
+
+25 эндпоинтов
 
 ## Структура проекта
 

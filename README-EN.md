@@ -240,37 +240,107 @@ curl -o inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 
 ## REST API
 
-<details><summary>Show all 23 REST API endpoints</summary>
+All endpoints require API token (if enabled): `X-API-Token: <token>` or `Authorization: Bearer <token>`.
 
-| № | Method | URL | Description |
-|---|--------|-----|-------------|
-| 1 | POST | `/api/config/validate` | Validate config |
-| 2 | GET | `/api/config/template` | Get config template |
-| 3 | POST | `/api/config/generate` | Generate configs |
-| 4 | GET | `/api/config/export` | Download config-nebula.yaml |
-| 5 | POST | `/api/config/import` | Upload config-nebula.yaml |
-| 6 | POST | `/api/certs/generate-ca` | Generate CA |
-| 7 | POST | `/api/certs/generate-host-certs` | Generate host certs |
-| 8 | GET | `/api/certs/status` | Certificate status |
-| 9 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
-| 10 | GET | `/api/certs/renew-expiring` | Renew expiring certs |
-| 11 | GET | `/api/certs/download-ca` | Download CA |
-| 12 | POST | `/api/deploy/dry-run` | Dry-run deploy |
-| 13 | POST | `/api/deploy/push` | Deploy to all nodes |
-| 14 | POST | `/api/deploy/deploy-single` | Deploy to a single node |
-| 15 | POST | `/api/deploy/remove` | Remove Nebula from a node |
-| 16 | GET | `/api/ansible-inventory` | Ansible inventory JSON |
-| 17 | GET | `/api/ansible-inventory/download` | Download inventory |
-| 18 | POST | `/api/map/import` | Import map → config |
-| 19 | GET | `/api/map/export` | Export config → map |
-| 20 | POST | `/api/backup/create` | Download backup (output/ + config) as tar.gz |
-| 21 | GET | `/api/env/get` | Get environment variables |
-| 22 | POST | `/api/env/set` | Set environment variables |
-| 23 | POST | `/api/shutdown` | Shutdown server |
+### Configuration
 
-23 endpoints
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 1 | **GET** | `/api/config` | Get master config `config-nebula.yaml` |
+| | | | **Response:** `200 OK` → YAML object (without `ca_passphrase`) |
+| | | | **Error:** `404` — file not found |
+| 2 | **POST** | `/api/config` | Save master config |
+| | | | **Body:** JSON object (config-nebula.yaml structure) |
+| | | | **Response:** `{"ok": true, "message": "Config saved"}` |
+| | | | **Error:** `400` — validation failed |
+| 3 | **POST** | `/api/config/validate` | Validate config |
+| | | | **Body:** JSON object (optional; if omitted, reads file) |
+| | | | **Response:** `{"valid": true, "error": null}` or `{"valid": false, "error": "..."}` |
+| 4 | **GET** | `/api/config/template` | Get config template |
+| | | | **Response:** `{"template": "..."}` — contents of `templates/config.yaml` |
+| 5 | **POST** | `/api/config/generate` | Generate configs + certs for all nodes |
+| | | | **Body:** `{"passphrase": "..."}` (optional, for CA key encryption) |
+| | | | **Response:** `{"lighthouses": ["RU"], "hosts": ["ASUS","GPD-WIN-4"], "errors": []}` |
+| | | | **Downloads `nebula-cert`** if not in `for-all/` (v1.12.0) |
+| 6 | **GET** | `/api/config/export` | Download `config-nebula.yaml` as file |
+| | | | **Response:** `Content-Disposition: attachment; filename="config-nebula.yaml"` |
+| 7 | **POST** | `/api/config/import` | Upload `config-nebula.yaml` (multipart) |
+| | | | **Body:** `multipart/form-data` with field `file` |
+| | | | **Response:** `{"ok": true, "message": "Config imported"}` |
 
-</details>
+### Certificates
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 8 | **POST** | `/api/certs/generate-ca` | Generate CA certificate |
+| | | | **Body:** `{"passphrase": "..."}` (optional, for CA key encryption) |
+| | | | **Response:** `{"ok": true, "ca_dir": "...", "encrypted": false}` |
+| | | | **If CA exists:** `{"ok": true, "exists": true}` |
+| 9 | **POST** | `/api/certs/generate-host-certs` | Sign host certs for all nodes |
+| | | | **Body:** `{"passphrase": "..."}` (if CA key is encrypted) |
+| | | | **Response:** `{"success": ["RU","ASUS"], "failed": []}` |
+| 10 | **GET** | `/api/certs/status` | Status of all certificates |
+| | | | **Response:** `{"ca": {"notAfter": "..."}, "hosts": [{"name":"RU","node":"RU","notAfter":"...","daysLeft":365,"expired":false,"expiring_soon":false}]}` |
+| 11 | **GET** | `/api/certs/ca-key-status` | Check if CA key is encrypted |
+| | | | **Response:** `{"exists": true, "encrypted": true}` |
+| 12 | **GET** | `/api/certs/renew-expiring` | Certificates expiring within N days (default 30) |
+| | | | **Query:** `?days=30` |
+| | | | **Response:** `{"expiring": 2, "certs": [{"name":"RU",...}]}` |
+| 13 | **GET** | `/api/certs/download-ca` | Download CA certificate (tar.gz) |
+| | | | **Response:** `application/gzip` with `ca.crt` inside |
+
+### Deploy
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 14 | **POST** | `/api/deploy/dry-run` | Preview what would be deployed |
+| | | | **Response:** `{"would_deploy": [{"node":"RU","host":"1.2.3.4","files":[...],"remote_path":"/opt/nebula"}], "would_skip": [...], "errors": []}` |
+| 15 | **POST** | `/api/deploy/push` | Deploy configs to all nodes with `ssh_target` |
+| | | | **Response:** result of `deploy_configs()` (success/failed per node) |
+| 16 | **POST** | `/api/deploy/deploy-single` | Deploy to a single node |
+| | | | **Body:** `{"node": "RU"}` |
+| | | | **Response:** `{"ok": true, "message": "..."}` |
+| 17 | **POST** | `/api/deploy/remove` | Remove Nebula from a node (stop → rm → daemon-reload) |
+| | | | **Body:** `{"node": "RU"}` |
+| | | | **Response:** `{"ok": true, "message": "..."}` |
+
+### Inventory & Backup
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 18 | **GET** | `/api/ansible-inventory` | Ansible inventory as JSON |
+| | | | **Response:** `{"all": {"hosts": {...}, "children": {...}}}` |
+| 19 | **GET** | `/api/ansible-inventory/download` | Download inventory as JSON file |
+| | | | **Response:** `Content-Disposition: attachment; filename="ansible_inventory.json"` |
+| 20 | **POST** | `/api/backup/create` | Create backup of `output/` + `config-nebula.yaml` |
+| | | | **Response:** `application/gzip` archive (filename `nebula-backup-YYYYMMDD-HHMMSS.tar.gz`) |
+
+### Environment
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 21 | **GET** | `/api/env/get` | Check if ENV key is set |
+| | | | **Query:** `?key=NEBULA_CA_PASSPHRASE` |
+| | | | **Response:** `{"is_set": true}` or `{"is_set": false}` |
+| 22 | **POST** | `/api/env/set` | Set ENV key in `.env` |
+| | | | **Body:** `{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}` |
+| | | | **Response:** `{"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}` |
+| | | | **Restricted to:** keys in `ALLOWED_ENV_KEYS` (only `NEBULA_CA_PASSPHRASE`) |
+
+### Management
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 23 | **POST** | `/api/map/import` | Import map (nodes/links) → config-nebula.yaml |
+| | | | **Body:** `{"nodes": [...], "links": [...], "cloud": {...}}` |
+| | | | **Response:** `{"ok": true, "lighthouses": 1, "hosts": 3}` |
+| 24 | **GET** | `/api/map/export` | Export config → map (nodes/links) |
+| | | | **Response:** `{"nodes": [...], "links": [...], "cloud": {...}}` |
+| 25 | **POST** | `/api/shutdown` | Stop server (SIGTERM) |
+| | | | **No body** |
+| | | | **Response:** `{"ok": true, "message": "Shutting down..."}` → server dies in ~1s |
+
+25 endpoints
 
 ## Project Structure
 
