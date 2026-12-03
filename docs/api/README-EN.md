@@ -49,7 +49,7 @@ curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 
 ---
 
-<details>
+<details id="get-apiconfig">
 <summary>GET `/api/config`</summary>
 
 
@@ -99,7 +99,7 @@ curl http://127.0.0.1:3000/api/config
 ---
 
 
-<details>
+<details id="post-apiconfig">
 <summary>POST `/api/config`</summary>
 
 
@@ -122,7 +122,7 @@ curl -X POST http://127.0.0.1:3000/api/config \
 ---
 
 
-<details>
+<details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
 
 
@@ -142,7 +142,7 @@ curl -X POST http://127.0.0.1:3000/api/config/validate
 ---
 
 
-<details>
+<details id="get-apiconfigtemplate">
 <summary>GET `/api/config/template`</summary>
 
 
@@ -163,7 +163,7 @@ curl http://127.0.0.1:3000/api/config/template
 ---
 
 
-<details>
+<details id="post-apiconfiggenerate">
 <summary>POST `/api/config/generate`</summary>
 
 
@@ -202,7 +202,7 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 ---
 
 
-<details>
+<details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
 
@@ -222,7 +222,7 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ---
 
 
-<details>
+<details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
 
 
@@ -243,7 +243,7 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 ---
 
 
-<details>
+<details id="post-apicertsgenerate-ca">
 <summary>POST `/api/certs/generate-ca`</summary>
 
 
@@ -273,7 +273,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 ---
 
 
-<details>
+<details id="post-apicertsgenerate-host-certs">
 <summary>POST `/api/certs/generate-host-certs`</summary>
 
 
@@ -303,7 +303,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 ---
 
 
-<details>
+<details id="get-apicertsstatus">
 <summary>GET `/api/certs/status`</summary>
 
 
@@ -335,7 +335,7 @@ curl http://127.0.0.1:3000/api/certs/status
 ---
 
 
-<details>
+<details id="get-apicertsca-key-status">
 <summary>GET `/api/certs/ca-key-status`</summary>
 
 
@@ -355,7 +355,7 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 ---
 
 
-<details>
+<details id="get-apicertsrenew-expiring">
 <summary>GET `/api/certs/renew-expiring`</summary>
 
 
@@ -383,7 +383,7 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 ---
 
 
-<details>
+<details id="get-apicertsdownload-ca">
 <summary>GET `/api/certs/download-ca`</summary>
 
 
@@ -403,7 +403,7 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ---
 
 
-<details>
+<details id="get-apideploy">
 <summary>GET `/api/deploy`</summary>
 
 
@@ -432,7 +432,7 @@ curl http://127.0.0.1:3000/api/deploy
 ---
 
 
-<details>
+<details id="post-apideploy">
 <summary>POST `/api/deploy`</summary>
 
 
@@ -467,7 +467,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy \
 ---
 
 
-<details>
+<details id="get-apideployssh">
 <summary>GET `/api/deploy/ssh`</summary>
 
 
@@ -495,7 +495,7 @@ curl http://127.0.0.1:3000/api/deploy/ssh
 ---
 
 
-<details>
+<details id="post-apideployssh">
 <summary>POST `/api/deploy/ssh`</summary>
 
 
@@ -517,7 +517,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 ---
 
 
-<details>
+<details id="get-apimap">
 <summary>GET `/api/map`</summary>
 
 
@@ -544,7 +544,7 @@ curl http://127.0.0.1:3000/api/map
 ---
 
 
-<details>
+<details id="post-apimap">
 <summary>POST `/api/map`</summary>
 
 
@@ -564,7 +564,7 @@ curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
 ---
 
 
-<details>
+<details id="get-apienv">
 <summary>GET `/api/env`</summary>
 
 
@@ -594,7 +594,7 @@ curl http://127.0.0.1:3000/api/env
 ---
 
 
-<details>
+<details id="post-apienv">
 <summary>POST `/api/env`</summary>
 
 
@@ -612,7 +612,7 @@ curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 ---
 
 
-<details>
+<details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
 
@@ -635,7 +635,7 @@ curl -X POST http://127.0.0.1:3000/api/backup/create
 ---
 
 
-<details>
+<details id="get-apibackuplist">
 <summary>GET `/api/backup/list`</summary>
 
 
@@ -655,7 +655,7 @@ curl http://127.0.0.1:3000/api/backup/list
 ---
 
 
-<details>
+<details id="post-apibackuprestore">
 <summary>POST `/api/backup/restore`</summary>
 
 
@@ -680,7 +680,7 @@ curl -X POST http://127.0.0.1:3000/api/backup/restore \
 ---
 
 
-<details>
+<details id="get-apiinventory">
 <summary>GET `/api/inventory`</summary>
 
 
@@ -706,7 +706,7 @@ curl http://127.0.0.1:3000/api/inventory
 ---
 
 
-<details>
+<details id="post-apishutdown">
 <summary>POST `/api/shutdown`</summary>
 
 
