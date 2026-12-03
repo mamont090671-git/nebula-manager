@@ -41,26 +41,18 @@ def _replace_last_segment_ipv6(network: ipaddress.IPv6Network, suffix: int) -> s
     IPv6: fd00:1234:5678:a::100/64 → fd00:1234:5678:a::101/64
     suffix сохраняется в десятичном виде (не hex).
     """
-    # Берём первые (prefix_len/16) сегментов как network part
     net_segments = network.prefixlen // 16
-    # Собираем network часть из lighthouse адреса
+    # Берём первые (prefix_len/16) сегментов из network address
+    net_segments = network.prefixlen // 16
+    # Получаем network address (compressed form, e.g. fd00:1234:5678:abcd::)
     lh_addr = str(network.network_address)
     lh_parts = lh_addr.split(":")
-    # Расширяем :: до полных 8 сегментов
-    if "" in lh_parts:
-        double_colon_idx = lh_parts.index("")
-        if double_colon_idx == 0:
-            # Начинается с :: — expand
-            before = []
-            after = lh_parts[double_colon_idx + 1 :]
-            needed = 8 - len(before) - len(after)
-            lh_parts = before + ["0"] * needed + after
-        else:
-            before = lh_parts[:double_colon_idx]
-            after = lh_parts[double_colon_idx + 1 :]
-            needed = 8 - len(before) - len(after)
-            lh_parts = before + ["0"] * needed + after
-    # Берём network часть
+    # Считаем сколько сегментов уже в compressed форме
+    expanded_count = 8 - lh_parts.count("")
+    needed = net_segments - expanded_count
+    if needed > 0:
+        # Нужно добавить сегменты нуля
+        lh_parts = lh_parts + ["0"] * needed
     network_str = ":".join(lh_parts[:net_segments])
     # Подставляем suffix как последний сегмент
     return f"{network_str}::{suffix}/{network.prefixlen}"
