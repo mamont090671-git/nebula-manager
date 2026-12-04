@@ -85,6 +85,7 @@ window.addEventListener('load', () => {
   loadMap();
   loadCaExpiry();
   loadTokenExpiry();
+  loadShutdownAllowed();
 });
 
 // ── Tooltip via event delegation ──
@@ -359,6 +360,26 @@ async function loadTokenExpiry() {
     el.style.color = color;
   } catch {
     el.textContent = '';
+  }
+}
+
+// ═══════════════════════════════════════════
+//  SHUTDOWN ALLOWED — hide Exit button
+// ═══════════════════════════════════════════
+async function loadShutdownAllowed() {
+  const btn = document.getElementById('btn-exit');
+  if (!btn) return;
+  try {
+    const res = await fetch('/api/env/get?key=ALLOW_SHUTDOWN');
+    const data = await res.json();
+    if (data.value === 'true') {
+      btn.style.display = '';
+    } else {
+      btn.style.display = 'none';
+    }
+  } catch {
+    // default: hide
+    btn.style.display = 'none';
   }
 }
 
@@ -1667,6 +1688,7 @@ window.addEventListener('load', () => {
   loadMap();
   loadCaExpiry();
   loadTokenExpiry();
+  loadShutdownAllowed();
 });
 window.addEventListener('resize', resizeCanvas);
 
