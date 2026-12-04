@@ -335,20 +335,28 @@ async function loadTokenExpiry() {
       el.style.color = 'var(--text-muted)';
       return;
     }
+    const expiresAt = data.expires_at;
     const days = data.days_remaining;
+    const expiry = new Date(expiresAt * 1000);
+    const dateStr = expiry.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+    let text = `Token: ${dateStr} (${days}д)`;
+    let color = 'var(--green)';
     if (data.expired) {
-      el.textContent = 'Token истёк';
-      el.style.color = 'var(--red)';
+      text = 'Token истёк';
+      color = 'var(--red)';
     } else if (days <= 7) {
-      el.textContent = `Token: ${days}д`;
-      el.style.color = 'var(--red)';
+      text = `Token истекает: ${dateStr} (${days}д)`;
+      color = 'var(--red)';
     } else if (days <= 14) {
-      el.textContent = `Token: ${days}д`;
-      el.style.color = 'var(--yellow)';
-    } else {
-      el.textContent = `Token: ${days}д`;
-      el.style.color = 'var(--green)';
+      color = 'var(--yellow)';
+    } else if (days <= 30) {
+      color = 'var(--accent)';
     }
+
+    el.textContent = text;
+    el.style.fontWeight = (data.expired || days <= 7) ? '600' : '400';
+    el.style.color = color;
   } catch {
     el.textContent = '';
   }
