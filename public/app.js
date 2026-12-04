@@ -368,17 +368,23 @@ async function loadTokenExpiry() {
 // ═══════════════════════════════════════════
 async function loadShutdownAllowed() {
   const btn = document.getElementById('btn-exit');
-  if (!btn) return;
+  if (!btn) {
+    console.error('[nm] btn-exit not found in DOM');
+    return;
+  }
   try {
     const res = await fetch('/api/env/get?key=ALLOW_SHUTDOWN');
     const data = await res.json();
+    console.log('[nm] ALLOW_SHUTDOWN response:', data);
     if (data.is_set) {
       btn.style.display = '';
+      console.log('[nm] Exit button shown');
     } else {
       btn.style.display = 'none';
+      console.log('[nm] Exit button hidden');
     }
-  } catch {
-    // default: hide
+  } catch (e) {
+    console.error('[nm] loadShutdownAllowed error:', e);
     btn.style.display = 'none';
   }
 }
