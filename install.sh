@@ -38,24 +38,47 @@ echo "  pip OK"
 
 # ── 3. Установка зависимостей ──
 echo "Установка зависимостей..."
-if [ ! -d "$SCRIPT_DIR/.venv" ]; then
-    echo "  Создание virtualenv..."
-    $PYTHON -m venv --with-ensurepip "$SCRIPT_DIR/.venv" || {
-        # Fallback: venv без ensurepip → pip не установлен
-        echo "  ensurepip не доступен, устанавливаем pip вручную..."
-        $PYTHON -m venv "$SCRIPT_DIR/.venv"
-        # Bootstrap pip
-        if ! check_cmd curl; then
-            echo "Ошибка: нужен curl для установки pip. Установите curl или python3-venv."
-            exit 1
-        fi
-        curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PY"
-    }
+
+VENV_DIR="$SCRIPT_DIR/.venv"
+VENV_PIP="$VENV_DIR/bin/pip"
+VENV_PY="$VENV_DIR/bin/python"
+
+# Всегда пересоздаём venv — гарантируем наличие pip
+if [ -d "$VENV_DIR" ]; then
+    echo "  Старый venv найден — пересоздаю..."
+    rm -rf "$VENV_DIR"
 fi
 
-VENV_PIP="$SCRIPT_DIR/.venv/bin/pip"
-VENV_PY="$SCRIPT_DIR/.venv/bin/python"
+echo "  Создание virtualenv..."
+$PYTHON -m venv "$VENV_DIR"
 
+# Проверяем pip
+if [ ! -x "$VENV_PIP" ]; then
+    echo "  pip не найден в venv — устанавливаем..."
+    # Проверяем ensurepip
+    if $PYTHON -c "import ensurepip" 2>/dev/null; then
+        $PYTHON -m venv --with-ensurepip "$VENV_DIR"
+    else
+        # Bootstrap pip
+        if check_cmd curl; then
+            curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PY"
+        elif check_cmd wget; then
+            wget -qO- https://bootstrap.pypa.io/get-pip.py | "$VENV_PY"
+        else
+            echo "Ошибка: нет curl/wget для установки pip. Установите python3-venv."
+            exit 1
+        fi
+    fi
+fi
+
+# Проверяем pip после установки
+if [ ! -x "$VENV_PIP" ]; then
+    echo "Ошибка: pip не установлен в .venv"
+    echo "Установите: apt install python3-venv (Debian/Ubuntu)"
+    exit 1
+fi
+
+# Устанавливаем зависимости
 if ! "$VENV_PIP" show fastapi &>/dev/null; then
     "$VENV_PIP" install -r "$SCRIPT_DIR/requirements.txt"
     echo "  Зависимости установлены OK"
