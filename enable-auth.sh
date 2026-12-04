@@ -5,11 +5,40 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$SCRIPT_DIR/.env"
 
+rotate_token() {
+    NEW_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+    EXPIRES_AT=$(($(date +%s) + 2592000)) # +30 дней
+
+    touch "$ENV_FILE"
+    chmod 600 "$ENV_FILE"
+    sed -i '/^NEBULA_MANAGER_API_TOKEN=/d' "$ENV_FILE"
+    sed -i '/^NEBULA_MANAGER_TOKEN_EXPIRES_AT=/d' "$ENV_FILE"
+
+    echo "NEBULA_MANAGER_API_TOKEN=${NEW_TOKEN}" >> "$ENV_FILE"
+    echo "NEBULA_MANAGER_TOKEN_EXPIRES_AT=${EXPIRES_AT}" >> "$ENV_FILE"
+
+    echo "Токен перевыпущен (действителен 30 дней):"
+    echo "${NEW_TOKEN}"
+    # Перезапуск
+    pkill -f "uvicorn main:app" 2>/dev/null || true
+    sleep 1
+    cd "$SCRIPT_DIR"
+    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
+    sleep 2
+    echo "Сервер перезапущен."
+}
+
 if [ "$1" = "--status" ]; then
     if [ -f "$ENV_FILE" ] && grep -q "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" 2>/dev/null; then
         token=$(grep "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" | head -1 | cut -d= -f2-)
+        expires=$(grep "^NEBULA_MANAGER_TOKEN_EXPIRES_AT=" "$ENV_FILE" | head -1 | cut -d= -f2- 2>/dev/null || echo "")
         if [ -n "$token" ]; then
-            echo "API токен: ВКЛ ($token)"
+            if [ -n "$expires" ] && [ "$expires" -gt 0 ] 2>/dev/null; then
+                remaining=$(( (expires - $(date +%s)) / 86400 ))
+                echo "API токен: ВКЛ ($remaining дней осталось)"
+            else
+                echo "API токен: ВКЛ (без срока)"
+            fi
         else
             echo "API токен: ВЫКЛ (пустой)"
         fi
@@ -19,21 +48,29 @@ if [ "$1" = "--status" ]; then
     exit 0
 fi
 
+if [ "$1" = "--rotate" ]; then
+    rotate_token
+    exit 0
+fi
+
 if [ "$1" = "--enable" ]; then
-    if [ $# -lt 2 ]; then
-        echo "Использование: $0 --enable <TOKEN>"
-        exit 1
+    if [ $# -ge 3 ] && [ -n "$2" ]; then
+        TOKEN="$2"
+        EXPIRES_AT=$(($(date +%s) + 2592000))
+        echo "NEBULA_MANAGER_API_TOKEN=$TOKEN" > "$ENV_FILE"
+        echo "NEBULA_MANAGER_TOKEN_EXPIRES_AT=$EXPIRES_AT" >> "$ENV_FILE"
+        chmod 600 "$ENV_FILE"
+        echo "API токен включён. Перезапуск сервера..."
+        pkill -f "uvicorn main:app" 2>/dev/null || true
+        sleep 1
+        cd "$SCRIPT_DIR"
+        nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
+        sleep 2
+        echo "Сервер перезапущен."
+    else
+        # Авто-генерация токена
+        rotate_token
     fi
-    TOKEN="$2"
-    echo "NEBULA_MANAGER_API_TOKEN=$TOKEN" > "$ENV_FILE"
-    echo "API токен включён. Перезапуск сервера..."
-    # Перезапуск uvicorn
-    pkill -f "uvicorn main:app" 2>/dev/null || true
-    sleep 1
-    cd "$SCRIPT_DIR"
-    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
-    sleep 2
-    echo "Сервер перезапущен."
 elif [ "$1" = "--disable" ]; then
     rm -f "$ENV_FILE"
     echo "API токен выключен. Перезапуск сервера..."
@@ -51,10 +88,11 @@ else
     echo "nebula-manager auth manager"
     echo ""
     echo "Использование:"
-    echo "  $0 --enable <TOKEN>  — включить токен"
-    echo "  $0 --disable          — выключить токен"
-    echo "  $0 --status           — показать статус"
-    echo "  $0 --token            — показать текущий токен"
+    echo "  $0 --enable [TOKEN]    — включить токен (без TOKEN → автогенерация)"
+    echo "  $0 --rotate            — перевыпустить токен (+30 дней)"
+    echo "  $0 --disable           — выключить токен"
+    echo "  $0 --status            — показать статус"
+    echo "  $0 --token             — показать текущий токен"
     echo ""
     echo "После изменения — перезапустить сервер."
     exit 1

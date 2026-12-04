@@ -1,5 +1,7 @@
 """Environment variable management endpoints."""
 
+import time
+
 from fastapi import APIRouter, HTTPException, Request
 
 from . import shared
@@ -33,3 +35,23 @@ def get_env_var(key: str):
             value = line.split("=", 1)[1].strip()
             return {"is_set": bool(value)}
     return {"is_set": False}
+
+
+@router.get("/token-status")
+def get_token_status():
+    """Проверить срок действия API токена."""
+    import os
+
+    token = os.environ.get("NEBULA_MANAGER_API_TOKEN", "")
+    expires_at = int(os.environ.get("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0"))
+    if not token:
+        return {"has_token": False}
+    if not expires_at:
+        return {"has_token": True, "expires_at": None, "days_remaining": None}
+    days_remaining = max(0, (expires_at - int(time.time())) // 86400)
+    return {
+        "has_token": True,
+        "expires_at": expires_at,
+        "days_remaining": days_remaining,
+        "expired": days_remaining == 0,
+    }

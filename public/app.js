@@ -84,6 +84,7 @@ window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
   loadCaExpiry();
+  loadTokenExpiry();
 });
 
 // ── Tooltip via event delegation ──
@@ -314,6 +315,42 @@ async function loadCaExpiry() {
   } catch {
     el.textContent = '—';
     el.style.color = 'var(--text-muted)';
+  }
+}
+
+// ═══════════════════════════════════════════
+//  API TOKEN EXPIRY
+// ═══════════════════════════════════════════
+async function loadTokenExpiry() {
+  const el = document.getElementById('token-expiry');
+  try {
+    const res = await fetch('/api/env/token-status');
+    const data = await res.json();
+    if (!data.has_token) {
+      el.textContent = '';
+      return;
+    }
+    if (!data.expires_at) {
+      el.textContent = 'Token: без срока';
+      el.style.color = 'var(--text-muted)';
+      return;
+    }
+    const days = data.days_remaining;
+    if (data.expired) {
+      el.textContent = 'Token истёк';
+      el.style.color = 'var(--red)';
+    } else if (days <= 7) {
+      el.textContent = `Token: ${days}д`;
+      el.style.color = 'var(--red)';
+    } else if (days <= 14) {
+      el.textContent = `Token: ${days}д`;
+      el.style.color = 'var(--yellow)';
+    } else {
+      el.textContent = `Token: ${days}д`;
+      el.style.color = 'var(--green)';
+    }
+  } catch {
+    el.textContent = '';
   }
 }
 
@@ -1596,6 +1633,7 @@ window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
   loadCaExpiry();
+  loadTokenExpiry();
 });
 window.addEventListener('resize', resizeCanvas);
 

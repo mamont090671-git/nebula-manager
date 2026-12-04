@@ -4,7 +4,9 @@ Handles API authentication and file permission hardening.
 """
 
 import os
+import secrets
 import stat
+import time
 from pathlib import Path
 
 # ─────────────────────────────────────────────
@@ -12,9 +14,16 @@ from pathlib import Path
 # ─────────────────────────────────────────────
 
 API_TOKEN: str | None = None
+API_TOKEN_EXPIRES_AT: int = 0  # Unix timestamp
+
+TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 дней
 
 
-# Load from .env if exists
+# Project root — loaded lazily to avoid circular imports
+def _get_project_dir() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
 def _load_token(env_dir: Path) -> str | None:
     _env_path = env_dir / ".env"
     if _env_path.exists():
@@ -24,17 +33,55 @@ def _load_token(env_dir: Path) -> str | None:
     return None
 
 
+def ensure_initial_token() -> None:
+    """Создать токен при старте, если его нет. Пишет в .env с правами 0600."""
+    token = os.getenv("NEBULA_MANAGER_API_TOKEN")
+    if token:
+        return  # Токен уже есть
+
+    new_token = secrets.token_urlsafe(32)
+    expires_at = int(time.time()) + TOKEN_TTL_SECONDS
+
+    os.environ["NEBULA_MANAGER_API_TOKEN"] = new_token
+    os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
+
+    env_path = _get_project_dir() / ".env"
+    # Определяем PROJECT_DIR здесь, чтобы избежать circular import
+    lines = []
+    if env_path.exists():
+        lines = [
+            line
+            for line in env_path.read_text().splitlines()
+            if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
+        ]
+    lines.append(f"NEBULA_MANAGER_API_TOKEN={new_token}")
+    lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
+    env_path.write_text("\n".join(lines) + "\n")
+    os.chmod(env_path, 0o600)
+
+
+def get_token_expires_at() -> int:
+    """Возвращает timestamp истечения токена."""
+    return int(os.getenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0"))
+
+
 def require_auth(headers: dict) -> bool:
     """Проверка API токена.
 
     Если NEBULA_MANAGER_API_TOKEN не установлен → пропускает ВСЁ.
     Если установлен → требует Bearer или X-API-Token.
     Если NEBULA_MANAGER_TEST_MODE=1 → пропускает ВСЁ (для pytest).
+    Если токен истёк → возвращает False.
     """
     if os.environ.get("NEBULA_MANAGER_TEST_MODE") == "1":
         return True
     if not API_TOKEN:
         return True
+
+    # Проверка срока действия
+    expires_at = get_token_expires_at()
+    if expires_at and time.time() > expires_at:
+        return False
 
     # Check Authorization header
     auth = headers.get("authorization", "")
@@ -48,6 +95,30 @@ def require_auth(headers: dict) -> bool:
         return token == API_TOKEN
 
     return False
+
+
+def rotate_token() -> str:
+    """Перевыпустить токен. Возвращает новый токен."""
+    new_token = secrets.token_urlsafe(32)
+    expires_at = int(time.time()) + TOKEN_TTL_SECONDS
+
+    os.environ["NEBULA_MANAGER_API_TOKEN"] = new_token
+    os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
+
+    env_path = _get_project_dir() / ".env"
+    lines = []
+    if env_path.exists():
+        lines = [
+            line
+            for line in env_path.read_text().splitlines()
+            if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
+        ]
+    lines.append(f"NEBULA_MANAGER_API_TOKEN={new_token}")
+    lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
+    env_path.write_text("\n".join(lines) + "\n")
+    os.chmod(env_path, 0o600)
+
+    return new_token
 
 
 # ─────────────────────────────────────────────

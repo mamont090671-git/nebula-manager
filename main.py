@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from api import certs, config, deploy, env, map, misc
 
 # ── Security ──
-from config.security import require_auth  # noqa: E402
+from config.security import ensure_initial_token, get_token_expires_at, require_auth  # noqa: E402
 
 # Project paths
 PROJECT_DIR = __import__("pathlib").Path(__file__).resolve().parent
@@ -26,6 +26,9 @@ FOR_ALL_DIR = PROJECT_DIR / "for-all"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
+    # Ensure token exists
+    ensure_initial_token()
+
     # Restore from backup if needed
     if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0:
         backup = CONFIG_PATH.with_suffix(".yaml.bak")
@@ -58,9 +61,16 @@ async def auth_middleware(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         headers = {k.lower(): v for k, v in request.headers.items()}
         if not require_auth(headers):
+            # Check if token expired
+            import time
+
+            expires_at = get_token_expires_at()
+            detail = "unauthorized"
+            if expires_at and time.time() > expires_at:
+                detail = "Срок действия токена истёк. Выполните ./enable-auth.sh --rotate"
             return JSONResponse(
                 status_code=401,
-                content={"error": "unauthorized"},
+                content={"error": detail},
                 headers={"WWW-Authenticate": "Bearer"},
             )
     response = await call_next(request)
