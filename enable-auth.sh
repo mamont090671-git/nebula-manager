@@ -28,6 +28,22 @@ rotate_token() {
     echo "Сервер перезапущен."
 }
 
+if [ $# -eq 0 ]; then
+    cat <<EOF
+nebula-manager auth manager
+
+Использование:
+  $0 --enable [TOKEN]    — включить токен (без TOKEN → автогенерация)
+  $0 --rotate            — перевыпустить токен (+30 дней)
+  $0 --disable           — выключить токен
+  $0 --status            — показать статус
+  $0 --token             показать текущий токен
+
+После изменения — перезапустить сервер.
+EOF
+    exit 1
+fi
+
 if [ "$1" = "--status" ]; then
     if [ -f "$ENV_FILE" ] && grep -q "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" 2>/dev/null; then
         token=$(grep "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" | head -1 | cut -d= -f2-)
