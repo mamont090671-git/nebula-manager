@@ -2,6 +2,8 @@
 
 Server: `http://127.0.0.1:3000`
 
+🌐 **Русский** | [English](README-EN.md)
+
 ## Содержание
 
 - [Конфигурация](#configuration)
@@ -40,7 +42,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
 
-[English version](README-EN.md)
+---
 
 ## Авторизация
 

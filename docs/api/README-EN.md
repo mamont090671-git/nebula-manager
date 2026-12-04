@@ -2,6 +2,8 @@
 
 Server: `http://127.0.0.1:3000`
 
+🌐 **[Русская версия](README.md)** | English
+
 ## Table of Contents
 
 - [Configuration](#configuration)
