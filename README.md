@@ -93,7 +93,7 @@ flowchart LR
 - Сотовая связь — 4-й тип связей (жёлтая пунктирная линия)
 - 9 точек подключения на карточках (4 края + 4 угла)
 - Логирование деплоя/удаления в консоль сервера (print+flush)
-||- Кнопка скачивания архива (S) на карточках узлов без SSH target
+- Кнопка скачивания архива (S) на карточках узлов без SSH target
 
 ### Конфигурация
 - **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` из `.env` (не хардкод)
@@ -164,10 +164,10 @@ docker compose build
 
 | Volume | Назначение |
 |--------|-----------|
-|| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
-|| `output/` | Сертификаты + сгенерированные конфиги (0700) |
-|| `for-all/` | Бинарники nebula/nebula-cert |
-|| `.env` | Секреты (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
+| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
+| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+| `for-all/` | Бинарники nebula/nebula-cert |
+| `.env` | Секреты (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
 
 ### Без docker-compose
 
@@ -204,9 +204,9 @@ volumes:
 
 ## Аутентификация
 
-**По умолчанию — ВЫКЛЮЧЕНА.** Если `NEBULA_MANAGER_API_TOKEN` не установлен, сервер работает как раньше.
+**По умолчанию включена.** При первом запуске, если `NEBULA_MANAGER_API_TOKEN` не установлен — генерируется случайный токен со сроком 30 дней, пишется в `.env` (права 0600).
 
-Чтобы включить — на сервере:
+Настроить вручную — на сервере:
 ```bash
 # Через скрипт (автоматически перезапустит сервер):
 ./enable-auth.sh --enable "moya-sekretnaya-fraza"
@@ -219,15 +219,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 После этого в браузере появится токен-модал при входе — ввести тот же токен.
 
-Если не нужно — **ничего не делайте**, работает без авторизации.
-
-### Автоматический токен
-
-При первом запуске, если `NEBULA_MANAGER_API_TOKEN` не установлен — генерируется случайный токен со сроком 30 дней, пишется в `.env` (права 0600).
-
 Перевыпуск: `./enable-auth.sh --rotate`
-
-#### Ручная настройка
 
 ## Использование
 
@@ -253,11 +245,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 Нажать `Save`.
 
-### Шаг 2: Экспорт
-
-Нажать `Nebula` → config-nebula.yaml создан.
-
-### Шаг 3: Остальные узлы — авто
+> **Примечание:** config-nebula.yaml создаётся автоматически при сохранении первого узла.
 
 Нажать `+ Node` → заполнить:
 
@@ -354,7 +342,7 @@ curl http://127.0.0.1:3000/api/inventory
 | 22 | GET | `/api/map` | Карта топологии (JSON) |
 | 23 | POST | `/api/map` | Импорт карты → config |
 | 24 | GET | `/api/env` | Окружение сервера |
-| 25 | POST | `/api/env` | Обновить env-переменные |
+| 25 | POST | `/api/env/set` | Обновить env-переменные |
 | 26 | POST | `/api/backup/create` | Создать бэкап |
 | 27 | GET | `/api/backup/list` | Список бэкапов |
 | 28 | POST | `/api/backup/restore` | Восстановить бэкап |
@@ -400,10 +388,10 @@ nebula-manager/
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг (не в репо)
-| ├── enable-auth.sh             # Управление API-токеном
-| ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
-| ├── run.sh                     # Запуск с source .env + activate venv
-| ├── .env.example               # Шаблон конфигурации
+├── enable-auth.sh             # Управление API-токеном
+├── install.sh                 # Автоустановка (Python, pip, venv, .env)
+├── run.sh                     # Запуск с source .env + activate venv
+├── .env.example               # Шаблон конфигурации
 ├── Dockerfile                 # Docker-образ
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Исключения Docker

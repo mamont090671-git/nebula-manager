@@ -95,7 +95,7 @@ flowchart LR
 - Cellular link type — 4th type (yellow dashed line)
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
-||- Кнопка скачивания архива (S) на карточках узлов без SSH target
+- Archive download button (S) on node cards without SSH target
 
 ### Configuration
 - **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` from `.env` (no hardcoded values)
@@ -166,10 +166,10 @@ docker compose build
 
 | Volume | Purpose |
 |--------|---------|
-|| `config-nebula.yaml` | Master config (writable via truncate+write) |
-|| `output/` | Certificates + generated configs (0700) |
-|| `for-all/` | Nebula binaries |
-|| `.env` | Secrets (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
+| `config-nebula.yaml` | Master config (writable via truncate+write) |
+| `output/` | Certificates + generated configs (0700) |
+| `for-all/` | Nebula binaries |
+| `.env` | Secrets (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
 
 ### Without docker-compose
 
@@ -205,9 +205,9 @@ Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read
 
 ## Authentication
 
-**Default — DISABLED.** If `NEBULA_MANAGER_API_TOKEN` is not set, the server works as before.
+**Default — enabled.** On first run, if `NEBULA_MANAGER_API_TOKEN` is not set — a random token is auto-generated with 30-day expiry, written to `.env` (0600 permissions).
 
-To enable — on the server:
+To configure manually — on the server:
 ```bash
 # Via script (auto-restarts the server):
 ./enable-auth.sh --enable "my-secret-token"
@@ -220,13 +220,7 @@ Check status: `./enable-auth.sh --status`
 
 After that, a token modal will appear in the browser on login — enter the same token.
 
-If not needed — **do nothing**, it works without authentication.
-
-## Usage
-
-> **Order:** first node → export → other nodes → auto.
-
-### Step 1: First Node (Lighthouse)
+Renew: `./enable-auth.sh --rotate`
 
 Click `+ Node` → fill:
 
@@ -246,11 +240,9 @@ Click `+ Node` → fill:
 
 Click `Save`.
 
-### Step 2: Export
+### Step 1: First Node (Lighthouse)
 
-Click `Nebula` → config-nebula.yaml created.
-
-### Step 3: Other nodes — auto
+> **Note:** config-nebula.yaml is created automatically when saving the first node.
 
 Click `+ Node` → fill:
 
@@ -347,7 +339,7 @@ curl http://127.0.0.1:3000/api/inventory
 | 22 | GET | `/api/map` | Topology map (JSON) |
 | 23 | POST | `/api/map` | Import map → config |
 | 24 | GET | `/api/env` | Server environment |
-| 25 | POST | `/api/env` | Update env variables |
+| 25 | POST | `/api/env/set` | Update env variables |
 | 26 | POST | `/api/backup/create` | Create backup |
 | 27 | GET | `/api/backup/list` | List backups |
 | 28 | POST | `/api/backup/restore` | Restore backup |
@@ -393,10 +385,10 @@ nebula-manager/
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config (not committed)
-| ├── enable-auth.sh             # API token management
-| ├── install.sh                 # Auto-installer (Python, pip, venv, .env)
-| ├── run.sh                     # Run with source .env + activate venv
-| ├── .env.example               # Configuration template
+├── enable-auth.sh             # API token management
+├── install.sh                 # Auto-installer (Python, pip, venv, .env)
+├── run.sh                     # Run with source .env + activate venv
+├── .env.example               # Configuration template
 ├── Dockerfile                 # Docker image
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Docker exclusions
