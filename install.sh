@@ -53,9 +53,9 @@ else
     echo "  Зависимости уже установлены OK"
 fi
 
-# ── 4. Создание .env ──
+# ── 4. Создание/обновление .env ──
 if [ -f "$ENV_FILE" ]; then
-    echo ".env уже существует — пропускаю."
+    echo ".env уже существует — проверяю флаги..."
 else
     echo "Создание .env..."
     cat > "$ENV_FILE" <<'EOFENV'
@@ -80,6 +80,15 @@ ALLOW_SHUTDOWN=false
 EOFENV
     chmod 600 "$ENV_FILE"
     echo "  .env создан OK"
+fi
+
+# Гарантируем наличие флагов
+if ! grep -q "^ALLOW_ENV_EDIT=" "$ENV_FILE"; then
+    echo "" >> "$ENV_FILE"
+    echo "# ── Защитные флаги ──" >> "$ENV_FILE"
+    echo "ALLOW_ENV_EDIT=false" >> "$ENV_FILE"
+    echo "ALLOW_SHUTDOWN=false" >> "$ENV_FILE"
+    echo "  Добавлены отсутствующие флаги в .env"
 fi
 
 # ── 5. Интерактивный ввод ──
