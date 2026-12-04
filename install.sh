@@ -80,9 +80,10 @@ fi
 
 # Устанавливаем зависимости
 if ! "$VENV_PIP" show fastapi &>/dev/null; then
-    # Принудительно отключаем proxy через PIP_CONFIG_FILE=/dev/null
-    # + явный index-url
-    PIP_CONFIG_FILE=/dev/null "$VENV_PIP" install \
+    # all_proxy='' — ключевой: pip проверяет его первым
+    env all_proxy= ALL_PROXY= http_proxy= https_proxy= \
+        PIP_CONFIG_FILE=/dev/null \
+        "$VENV_PIP" install \
         --index-url https://pypi.org/simple/ \
         --trusted-host pypi.org \
         --no-cache-dir \
