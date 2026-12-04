@@ -41,6 +41,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/ansible-inventory](#get-apiansible-inventory)
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
+  - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
 
 ---
@@ -802,6 +803,24 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 ---
 
+
+<details id="get-apishutdown-status">
+<summary>GET `/api/shutdown-status`</summary>
+
+
+Check if shutdown button should be visible (reads `ALLOW_SHUTDOWN` from `.env`).
+
+```bash
+curl http://127.0.0.1:3000/api/shutdown-status
+```
+
+**Response:** `{"allow_shutdown": true}` or `{"allow_shutdown": false}`
+
+---
+
+
+</details>
+
 ---
 
 
@@ -809,7 +828,7 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 <summary>POST `/api/auth/rotate`</summary>
 
 
-Rotate API token. Requires `ALLOW_SHUTDOWN=true` (admin only).
+Rotate API token. Requires valid API token (authenticated).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/auth/rotate
