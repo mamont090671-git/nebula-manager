@@ -94,7 +94,14 @@ flowchart LR
 - Cellular link type — 4th type (yellow dashed line)
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
-|- Download archive button (S) on node cards without SSH target
+||- Кнопка скачивания архива (S) на карточках узлов без SSH target
+
+### Configuration
+- **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` from `.env` (no hardcoded values)
+- **Auto-install:** `install.sh` — Python, pip, venv, .env, token
+- **Run:** `run.sh` — source .env + activate venv + uvicorn
+- **Template:** `.env.example` — all variables with defaults
+- **server_config.py:** `get_host()`, `get_port()` — read .env
 
 ## Installation
 

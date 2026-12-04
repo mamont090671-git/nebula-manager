@@ -92,7 +92,14 @@ flowchart LR
 - Сотовая связь — 4-й тип связей (жёлтая пунктирная линия)
 - 9 точек подключения на карточках (4 края + 4 угла)
 - Логирование деплоя/удаления в консоль сервера (print+flush)
-|- Кнопка скачивания архива (S) на карточках узлов без SSH target
+||- Кнопка скачивания архива (S) на карточках узлов без SSH target
+
+### Конфигурация
+- **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` из `.env` (не хардкод)
+- **Автоустановка:** `install.sh` — Python, pip, venv, .env, токен
+- **Запуск:** `run.sh` — source .env + activate venv + uvicorn
+- **Шаблон:** `.env.example` — все переменные с дефолтами
+- **server_config.py:** `get_host()`, `get_port()` — чтение .env
 
 ## Установка
 
