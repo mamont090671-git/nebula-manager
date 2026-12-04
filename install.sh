@@ -80,15 +80,25 @@ fi
 
 # Устанавливаем зависимости
 if ! "$VENV_PIP" show fastapi &>/dev/null; then
-    # unset ВСЕх прокси-переменных — pip их читает
+    # unset ВСЕх прокси-переменных + убрать pip.conf если есть
     unset all_proxy ALL_PROXY
     unset http_proxy HTTP_PROXY
     unset https_proxy HTTPS_PROXY
     unset ftp_proxy FTP_PROXY
     unset no_proxy NO_PROXY
     unset PIP_PROXY pip_proxy
+    
+    # Убрать pip.conf если он есть (может содержать proxy)
+    PIP_CONF="$HOME/.config/pip/pip.conf"
+    PIP_CONF_LEGACY="$HOME/.pip/pip.conf"
+    rm -f "$PIP_CONF" "$PIP_CONF_LEGACY" 2>/dev/null || true
+    
     "$VENV_PIP" install --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
     echo "  Зависимости установлены OK"
+    
+    # Восстановить pip.conf если был
+    touch "$PIP_CONF" 2>/dev/null || true
+    touch "$PIP_CONF_LEGACY" 2>/dev/null || true
 else
     echo "  Зависимости уже установлены OK"
 fi
