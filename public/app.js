@@ -372,7 +372,7 @@ async function loadShutdownAllowed() {
   try {
     const res = await fetch('/api/env/get?key=ALLOW_SHUTDOWN');
     const data = await res.json();
-    if (data.value === 'true') {
+    if (data.is_set) {
       btn.style.display = '';
     } else {
       btn.style.display = 'none';
