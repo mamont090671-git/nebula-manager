@@ -83,9 +83,7 @@ def shutdown():
 
 @router.post("/auth/rotate")
 def auth_rotate():
-    """Rotate API token. Requires ALLOW_SHUTDOWN=true (admin only)."""
-    if not allow_shutdown():
-        raise HTTPException(status_code=403, detail="Token rotation is disabled. Set ALLOW_SHUTDOWN=true in .env")
+    """Rotate API token. Authenticated users can rotate."""
     from config.security import rotate_token
 
     new_token = rotate_token()

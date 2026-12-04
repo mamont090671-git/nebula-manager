@@ -833,7 +833,7 @@ curl -X POST http://127.0.0.1:3000/api/auth/rotate
 }
 ```
 
-**Response `403` (если ALLOW_SHUTDOWN=false):** `{"detail": "Token rotation is disabled. Set ALLOW_SHUTDOWN=true in .env"}`
+**Response `403`:** `{"detail": "Unauthorized"}` (если токен невалиден)
 
 </details>
 
