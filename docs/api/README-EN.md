@@ -502,7 +502,6 @@ Logs to server console: `print(f"Remove: node={node} result={ok} msg={msg[:100]}
 </details>
 
 ---
-</details>
 
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
@@ -528,6 +527,8 @@ curl http://127.0.0.1:3000/api/map/export
 
 ---
 </details>
+---
+
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
@@ -547,10 +548,11 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
 
 ---
 </details>
+---
+
 
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
@@ -571,6 +573,8 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 
 ---
 </details>
+---
+
 
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
@@ -592,6 +596,8 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 
 ---
 </details>
+---
+
 
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
@@ -615,7 +621,8 @@ curl http://127.0.0.1:3000/api/env/token-status
 **Response (no token):** `{"has_token": false}`
 **Response (no expiry):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
 
----
+
+</details>
 
 ---
 
@@ -640,7 +647,7 @@ curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 </details>
 
 ---
-</details>
+
 
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
@@ -664,6 +671,8 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 
 ---
 </details>
+---
+
 
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
@@ -682,7 +691,8 @@ curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/downl
 ```
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
+
+</details>
 
 ---
 
