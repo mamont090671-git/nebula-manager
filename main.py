@@ -61,20 +61,23 @@ app = FastAPI(
 async def auth_middleware(request: Request, call_next):
     """Require API token on all /api/* routes."""
     if request.url.path.startswith("/api/"):
-        headers = {k.lower(): v for k, v in request.headers.items()}
-        if not require_auth(headers):
-            # Check if token expired
-            import time
+        # Публичные эндпоинты — не требуют авторизации
+        public_paths = {"/api/env/token-status"}
+        if request.url.path not in public_paths:
+            headers = {k.lower(): v for k, v in request.headers.items()}
+            if not require_auth(headers):
+                # Check if token expired
+                import time
 
-            expires_at = get_token_expires_at()
-            detail = "unauthorized"
-            if expires_at and time.time() > expires_at:
-                detail = "Срок действия токена истёк. Выполните ./enable-auth.sh --rotate"
-            return JSONResponse(
-                status_code=401,
-                content={"error": detail},
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+                expires_at = get_token_expires_at()
+                detail = "unauthorized"
+                if expires_at and time.time() > expires_at:
+                    detail = "Срок действия токена истёк. Выполните ./enable-auth.sh --rotate"
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": detail},
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
     response = await call_next(request)
     return response
 
