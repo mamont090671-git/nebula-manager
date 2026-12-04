@@ -119,7 +119,7 @@ if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
     mkdir -p "$SCRIPT_DIR/.tmp"
     if [ ! -f "$PYSOCKS_WHL" ]; then
         echo "  Скачивание PySocks..."
-        curl -sL -o "$PYSOCKS_WHL" https://files.pythonhosted.org/packages/6e/f3/d4acf210283f72f595efae700f9a0bc3e6aa89bafb5a3c8f3a8e0a1a2a4d/PySocks-1.7.1-py3-none-any.whl
+        curl -sL -o "$PYSOCKS_WHL" https://github.com/Anorov/PySocks/releases/download/1.7.1/pysocks-1.7.1-py3-none-any.whl
     fi
     "$VENV_PIP" install --no-cache-dir "$PYSOCKS_WHL"
     "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
