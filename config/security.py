@@ -37,10 +37,23 @@ def _load_token(env_dir: Path) -> str | None:
 
 def ensure_initial_token() -> None:
     """Создать токен при старте, если его нет. Пишет в .env с правами 0600."""
-    token = os.getenv("NEBULA_MANAGER_API_TOKEN")
+    # Сначала читаем из .env — токен уже установлен?
+    env_dir = _get_project_dir()
+    token = _load_token(env_dir)
     if token:
-        return  # Токен уже есть
+        # Читаем expires_at из .env
+        env_path = env_dir / ".env"
+        expires_at = 0
+        for line in env_path.read_text().splitlines():
+            if line.startswith("NEBULA_MANAGER_TOKEN_EXPIRES_AT="):
+                expires_at = int(line.split("=", 1)[1])
+                break
+        os.environ["NEBULA_MANAGER_API_TOKEN"] = token
+        os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
+        _refresh_token_vars()
+        return  # Токен есть, не трогаем
 
+    # Только если токена нет — генерим
     new_token = secrets.token_urlsafe(32)
     expires_at = int(time.time()) + TOKEN_TTL_SECONDS
 
