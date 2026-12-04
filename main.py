@@ -98,8 +98,6 @@ if PUBLIC_DIR.exists():
     app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")
 
 
-# ── Middleware: disable cache on static files ──
-
 @app.middleware("http")
 async def cache_control_middleware(request: Request, call_next):
     """Disable browser caching for all responses."""
