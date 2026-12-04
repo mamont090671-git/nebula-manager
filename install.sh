@@ -71,6 +71,12 @@ NEBULA_MANAGER_API_TOKEN=
 # ── CA сертификат ──
 # Парольная фраза для закрытого ключа CA (необязательно)
 NEBULA_CA_PASSPHRASE=
+
+# ── Защитные флаги (по умолчанию — заблокировано) ──
+# Разрешить изменение переменных окружения через POST /api/env/set
+ALLOW_ENV_EDIT=false
+# Разрешить остановку сервера через POST /api/shutdown
+ALLOW_SHUTDOWN=false
 EOFENV
     chmod 600 "$ENV_FILE"
     echo "  .env создан OK"

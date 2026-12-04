@@ -84,8 +84,14 @@ if [ "$1" = "--enable" ]; then
     if [ $# -ge 3 ] && [ -n "$2" ]; then
         TOKEN="$2"
         EXPIRES_AT=$(($(date +%s) + 2592000))
-        echo "NEBULA_MANAGER_API_TOKEN=$TOKEN" > "$ENV_FILE"
-        echo "NEBULA_MANAGER_TOKEN_EXPIRES_AT=$EXPIRES_AT" >> "$ENV_FILE"
+        # Добавляем токен в существующий .env, не удаляя другие строки
+        if grep -q "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" 2>/dev/null; then
+            sed -i "s|^NEBULA_MANAGER_API_TOKEN=.*|NEBULA_MANAGER_API_TOKEN=$TOKEN|" "$ENV_FILE"
+            sed -i "s|^NEBULA_MANAGER_TOKEN_EXPIRES_AT=.*|NEBULA_MANAGER_TOKEN_EXPIRES_AT=$EXPIRES_AT|" "$ENV_FILE"
+        else
+            echo "NEBULA_MANAGER_API_TOKEN=$TOKEN" >> "$ENV_FILE"
+            echo "NEBULA_MANAGER_TOKEN_EXPIRES_AT=$EXPIRES_AT" >> "$ENV_FILE"
+        fi
         chmod 600 "$ENV_FILE"
         echo "API токен включён. Перезапуск сервера..."
         pkill -f "uvicorn main:app" 2>/dev/null || true
