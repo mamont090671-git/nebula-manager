@@ -99,11 +99,10 @@ for pkg in fastapi uvicorn pyyaml python-multipart httpx opentelemetry-api opent
     fi
 done
 
-# Проверить opentelemetry-api >= 1.30.0 (FastAPI 0.115+ требует новый get_logger API)
+# Проверить opentelemetry-api == 1.31.0 (api и sdk ОБЯЗАТЕЛЬНО одной версии)
 OTEL_VER=$( "$VENV_PIP" show opentelemetry-api 2>/dev/null | grep '^Version:' | awk '{print $2}' ) || true
 if [ -n "$OTEL_VER" ]; then
-    # Сравниваем версии: 1.30.0 = минимальная
-    if [ "$(printf '%s\n' "1.30.0" "$OTEL_VER" | sort -V | head -n1)" = "$OTEL_VER" ] && [ "$OTEL_VER" != "1.30.0" ]; then
+    if [ "$OTEL_VER" != "1.31.0" ]; then
         OUTDATED="$OUTDATED opentelemetry-api opentelemetry-sdk"
     fi
 fi
