@@ -76,6 +76,7 @@ def ansible_inventory_download():
 def shutdown_status():
     """Return current ALLOW_SHUTDOWN value."""
     from config.server_config import allow_shutdown as _allow_shutdown
+
     return {"allow_shutdown": _allow_shutdown()}
 
 
