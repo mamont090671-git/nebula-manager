@@ -545,9 +545,9 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
-
 </details>
+
+---
 
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
@@ -587,8 +587,10 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 **Response `403`:** `{"detail": "Unauthorized env key"}`
 **Response `403` (если ALLOW_ENV_EDIT=false):** `{"detail": "Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env"}`
 
----
 </details>
+
+---
+
 
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
@@ -631,9 +633,9 @@ Create backup of `output/` + `config-nebula.yaml` as **tar.gz file**.
 curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 ```
 
----
-
 </details>
+
+---
 
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
@@ -706,11 +708,10 @@ curl http://127.0.0.1:3000/api/shutdown-status
 
 **Response:** `{"allow_shutdown": true}` or `{"allow_shutdown": false}`
 
----
-
 </details>
 
 ---
+
 
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
