@@ -87,5 +87,6 @@ def auth_rotate():
     if not allow_shutdown():
         raise HTTPException(status_code=403, detail="Token rotation is disabled. Set ALLOW_SHUTDOWN=true in .env")
     from config.security import rotate_token
+
     new_token = rotate_token()
     return {"ok": True, "message": "Token rotated", "new_token": new_token}
