@@ -314,7 +314,7 @@ curl http://127.0.0.1:3000/api/inventory
 
 ## REST API
 
-Full documentation: [docs/api/README.md](docs/api/README.md)
+[Detailed Russian documentation](docs/api/README.md) | [English documentation](docs/api/README-EN.md)
 
 ### Summary table
 
