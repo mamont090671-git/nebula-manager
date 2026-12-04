@@ -80,9 +80,14 @@ fi
 
 # Устанавливаем зависимости
 if ! "$VENV_PIP" show fastapi &>/dev/null; then
-    # Убрать ВСЕ прокси-переменные — блокирует pip от установки
-    env -i PATH="$PATH" HOME="$HOME" PIP_PROXY='' \
-        "$VENV_PIP" install --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
+    # unset ВСЕх прокси-переменных — pip их читает
+    unset all_proxy ALL_PROXY
+    unset http_proxy HTTP_PROXY
+    unset https_proxy HTTPS_PROXY
+    unset ftp_proxy FTP_PROXY
+    unset no_proxy NO_PROXY
+    unset PIP_PROXY pip_proxy
+    "$VENV_PIP" install --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
     echo "  Зависимости установлены OK"
 else
     echo "  Зависимости уже установлены OK"
