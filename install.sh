@@ -40,7 +40,17 @@ echo "  pip OK"
 echo "Установка зависимостей..."
 if [ ! -d "$SCRIPT_DIR/.venv" ]; then
     echo "  Создание virtualenv..."
-    $PYTHON -m venv "$SCRIPT_DIR/.venv"
+    $PYTHON -m venv --with-ensurepip "$SCRIPT_DIR/.venv" || {
+        # Fallback: venv без ensurepip → pip не установлен
+        echo "  ensurepip не доступен, устанавливаем pip вручную..."
+        $PYTHON -m venv "$SCRIPT_DIR/.venv"
+        # Bootstrap pip
+        if ! check_cmd curl; then
+            echo "Ошибка: нужен curl для установки pip. Установите curl или python3-venv."
+            exit 1
+        fi
+        curl -sS https://bootstrap.pypa.io/get-pip.py | "$VENV_PY"
+    }
 fi
 
 VENV_PIP="$SCRIPT_DIR/.venv/bin/pip"
