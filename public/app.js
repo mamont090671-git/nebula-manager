@@ -374,7 +374,9 @@ async function rotateApiToken() {
     const res = await apiFetch('/api/auth/rotate', { method: 'POST' });
     if (res.ok) {
       const data = await res.json();
-      showStatus('Token rotated ✓ — new token saved', true);
+      // Сохраняем новый токен — он теперь используется всеми запросами
+      setToken(data.new_token);
+      showStatus('Token rotated ✓', true);
       loadTokenExpiry();
     } else {
       const err = await res.json().catch(() => ({}));
