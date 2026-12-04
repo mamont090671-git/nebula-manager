@@ -80,9 +80,8 @@ fi
 
 # Устанавливаем зависимости
 if ! "$VENV_PIP" show fastapi &>/dev/null; then
-    # Сбросить прокси — мешает pip на некоторых системах (SOCKS error)
-    env -u all_proxy -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
-        "$VENV_PIP" install --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
+    # Пип игнорирует env -u, нужно --proxy '' явно
+    "$VENV_PIP" install --proxy '' --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
     echo "  Зависимости установлены OK"
 else
     echo "  Зависимости уже установлены OK"
