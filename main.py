@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
     # Ensure token exists
     ensure_initial_token()
     from config.security import _refresh_token_vars
+
     _refresh_token_vars()
 
     # Restore from backup if needed
