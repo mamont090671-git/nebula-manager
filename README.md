@@ -97,24 +97,44 @@ flowchart LR
 ## Установка
 
 ```bash
-# Зависимости
-pip install -r requirements.txt
+# Автоустановка (рекомендуется)
+chmod +x install.sh
+./install.sh
 
-# (опционально) nebula-cert в for-all/ или в PATH
-# https://github.com/slackhq/nebula/releases
+# Или вручную
+pip install -r requirements.txt
+cp .env.example .env
+# Заполнить .env, затем:
+./run.sh
 ```
 
 ## Запуск
 
 ```bash
-# Разработка
+# Через run.sh (рекомендуется)
+./run.sh
+
+# Или вручную
 python main.py
 
 # Продакшн
-uvicorn main:app --host 127.0.0.1 --port 3000
+uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 ```
 
-Сервер на `http://127.0.0.1:3000` (только localhost).
+Сервер на `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (по умолчанию `127.0.0.1:3000`).
+
+## Конфигурация (.env)
+
+Файл `.env` в корне проекта:
+
+| Переменная | По умолчанию | Описание |
+|------------|-------------|----------|
+| `NEBULA_MANAGER_HOST` | `127.0.0.1` | Адрес привязки сервера |
+| `NEBULA_MANAGER_PORT` | `3000` | Порт сервера |
+| `NEBULA_MANAGER_API_TOKEN` | (пусто) | API-токен (автогенерация при первом запуске) |
+| `NEBULA_CA_PASSPHRASE` | (пусто) | Пароль CA-сертификата |
+
+Шаблон: `.env.example`
 
 ## Docker
 
@@ -134,21 +154,23 @@ docker compose build
 
 | Volume | Назначение |
 |--------|-----------|
-| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
-| `output/` | Сертификаты + сгенерированные конфиги (0700) |
-| `for-all/` | Бинарники nebula/nebula-cert |
-| `.env` | Секреты (API-токен, CA passphrase через `NEBULA_CA_PASSPHRASE`) |
+|| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
+|| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+|| `for-all/` | Бинарники nebula/nebula-cert |
+|| `.env` | Секреты (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
 
 ### Без docker-compose
 
 ```bash
-docker build --build-arg TARGETARCH=amd64 -t nebula-manager .
+docker build --build-arg TARGETARCH=amd64 --build-arg NEBULA_MANAGER_PORT=3000 -t nebula-manager .
 docker run -p 3000:3000 \
   -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \
   -v $(pwd)/output:/app/output \
   -v $(pwd)/for-all:/app/for-all \
   -v $(pwd)/.env:/app/.env:ro \
   -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
+  -e NEBULA_MANAGER_HOST=\$NEBULA_MANAGER_HOST \
+  -e NEBULA_MANAGER_PORT=\$NEBULA_MANAGER_PORT \
   nebula-manager
 ```
 
@@ -343,13 +365,14 @@ nebula-manager/
 │   ├── map.py                 # Карта топологии
 │   ├── env.py                 # Переменные окружения
 │   └── misc.py                # Backup, inventory, shutdown
-├── config/
+| ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
 │   ├── validator.py           # Валидация config-nebula.yaml
 │   ├── inventory.py           # Динамический инвентарь Ansible
 │   ├── deployer.py            # Логика SSH-деплоя
-│   └── security.py            # API-аутентификация + права файлов
+│   ├── security.py            # API-аутентификация + права файлов
+│   └── server_config.py       # get_host(), get_port() из .env
 ├── templates/
 │   ├── config.yaml            # Шаблон Nebula config
 │   └── nebula.service         # Шаблон systemd unit
@@ -367,7 +390,10 @@ nebula-manager/
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг (не в репо)
-├── enable-auth.sh             # Управление API-токеном
+| ├── enable-auth.sh             # Управление API-токеном
+| ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
+| ├── run.sh                     # Запуск с source .env + activate venv
+| ├── .env.example               # Шаблон конфигурации
 ├── Dockerfile                 # Docker-образ
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Исключения Docker
