@@ -19,9 +19,11 @@ API_TOKEN_EXPIRES_AT: int = 0  # Unix timestamp
 TOKEN_TTL_SECONDS = 30 * 24 * 3600  # 30 дней
 
 
-# Project root — loaded lazily to avoid circular imports
-def _get_project_dir() -> Path:
-    return Path(__file__).resolve().parent.parent
+def _refresh_token_vars() -> None:
+    """Синхронизировать модульные переменные с os.environ."""
+    global API_TOKEN, API_TOKEN_EXPIRES_AT
+    API_TOKEN = os.getenv("NEBULA_MANAGER_API_TOKEN") or None
+    API_TOKEN_EXPIRES_AT = int(os.getenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0"))
 
 
 def _load_token(env_dir: Path) -> str | None:
@@ -58,6 +60,11 @@ def ensure_initial_token() -> None:
     lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
     env_path.write_text("\n".join(lines) + "\n")
     os.chmod(env_path, 0o600)
+    _refresh_token_vars()
+
+
+def _get_project_dir() -> Path:
+    return Path(__file__).resolve().parent.parent
 
 
 def get_token_expires_at() -> int:
@@ -117,6 +124,7 @@ def rotate_token() -> str:
     lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
     env_path.write_text("\n".join(lines) + "\n")
     os.chmod(env_path, 0o600)
+    _refresh_token_vars()
 
     return new_token
 

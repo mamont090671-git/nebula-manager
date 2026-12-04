@@ -28,6 +28,8 @@ async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
     # Ensure token exists
     ensure_initial_token()
+    from config.security import _refresh_token_vars
+    _refresh_token_vars()
 
     # Restore from backup if needed
     if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0:
