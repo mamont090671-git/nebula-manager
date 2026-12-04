@@ -501,6 +501,8 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 </details>
 
+---
+
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
@@ -568,6 +570,7 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 
 ---
 </details>
+---
 
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
@@ -590,7 +593,6 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 </details>
 
 ---
-
 
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
@@ -615,6 +617,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 **Response (no expiry):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
 
 </details>
+
 ---
 
 <details id="post-apibackupcreate">
@@ -679,6 +682,7 @@ curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/downl
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 </details>
+
 ---
 
 <details id="post-apishutdown">
@@ -711,7 +715,6 @@ curl http://127.0.0.1:3000/api/shutdown-status
 </details>
 
 ---
-
 
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
