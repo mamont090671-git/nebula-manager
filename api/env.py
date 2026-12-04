@@ -5,13 +5,16 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from . import shared
+from config.server_config import allow_env_edit  # noqa: E402
 
 router = APIRouter(prefix="/api/env", tags=["env"])
 
 
 @router.post("/set")
 async def set_env_var(request: Request):
-    """Set CA passphrase in .env file."""
+    """Set CA passphrase in .env file. Requires ALLOW_ENV_EDIT=true."""
+    if not allow_env_edit():
+        raise HTTPException(status_code=403, detail="Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env")
     body = await request.json()
     key = body.get("key", "")
     value = body.get("value", "")

@@ -645,6 +645,7 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 **Response:** `{"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}`
 **Response `400`:** `{"detail": "key and value required"}`
 **Response `403`:** `{"detail": "Unauthorized env key"}`
+**Response `403` (если ALLOW_ENV_EDIT=false):** `{"detail": "Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env"}`
 
 ---
 
@@ -802,8 +803,8 @@ Stop the server.
 curl -X POST http://127.0.0.1:3000/api/shutdown
 ```
 
-**Response:** `{"message": "Server shutting down..."}`
-**Response `401` (if auth enabled):** `{"error": "unauthorized"}`
+**Response:** `{"ok": true, "message": "Shutting down..."}`
+**Response `403` (если ALLOW_SHUTDOWN=false):** `{"detail": "Shutdown is disabled. Set ALLOW_SHUTDOWN=true in .env"}`
 
 </details>
 

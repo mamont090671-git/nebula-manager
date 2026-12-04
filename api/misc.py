@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from . import shared
+from config.server_config import allow_shutdown  # noqa: E402
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
@@ -72,6 +73,8 @@ def ansible_inventory_download():
 
 @router.post("/shutdown")
 def shutdown():
-    """Graceful shutdown."""
+    """Graceful shutdown. Requires ALLOW_SHUTDOWN=true."""
+    if not allow_shutdown():
+        raise HTTPException(status_code=403, detail="Shutdown is disabled. Set ALLOW_SHUTDOWN=true in .env")
     os.kill(os.getpid(), signal.SIGTERM)
     return {"ok": True, "message": "Shutting down..."}
