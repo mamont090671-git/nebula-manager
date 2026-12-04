@@ -247,6 +247,8 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 > **Примечание:** config-nebula.yaml создаётся автоматически при сохранении первого узла.
 
+### Шаг 2: Остальные узлы (автозаполнение)
+
 Нажать `+ Node` → заполнить:
 
 1. **Name** → `fl-hysteria`

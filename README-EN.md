@@ -244,6 +244,8 @@ Click `Save`.
 
 > **Note:** config-nebula.yaml is created automatically when saving the first node.
 
+### Step 2: Other nodes (auto-fill)
+
 Click `+ Node` → fill:
 
 1. **Name** → `fl-hysteria`
