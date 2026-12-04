@@ -66,6 +66,10 @@ RUN mkdir -p /app/output /app/for-all /app/templates && \
 
 USER nebula
 
-EXPOSE 3000
+ARG NEBULA_MANAGER_PORT=3000
+EXPOSE ${NEBULA_MANAGER_PORT}
+
+ENV NEBULA_MANAGER_HOST=0.0.0.0
+ENV NEBULA_MANAGER_PORT=${NEBULA_MANAGER_PORT}
 
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "3000"]

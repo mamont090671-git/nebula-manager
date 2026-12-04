@@ -5,6 +5,23 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ENV_FILE="$SCRIPT_DIR/.env"
 
+# Загрузить host/port из .env
+NEBULA_MANAGER_HOST=$(grep "^NEBULA_MANAGER_HOST=" "$ENV_FILE" 2>/dev/null | cut -d= -f2 || echo "127.0.0.1")
+NEBULA_MANAGER_PORT=$(grep "^NEBULA_MANAGER_PORT=" "$ENV_FILE" 2>/dev/null | cut -d= -f2 || echo "3000")
+
+# Проверить что .env существует
+if [ ! -f "$ENV_FILE" ]; then
+    echo "Ошибка: .env не найден в $SCRIPT_DIR"
+    exit 1
+fi
+
+# Функция запуска сервера
+start_server() {
+    nohup uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT" > /tmp/nebula-manager.log 2>&1 &
+    sleep 2
+    echo "Сервер перезапущен."
+}
+
 rotate_token() {
     NEW_TOKEN=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
     EXPIRES_AT=$(($(date +%s) + 2592000)) # +30 дней
@@ -19,13 +36,7 @@ rotate_token() {
 
     echo "Токен перевыпущен (действителен 30 дней):"
     echo "${NEW_TOKEN}"
-    # Перезапуск
-    pkill -f "uvicorn main:app" 2>/dev/null || true
-    sleep 1
-    cd "$SCRIPT_DIR"
-    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
-    sleep 2
-    echo "Сервер перезапущен."
+    start_server
 }
 
 if [ $# -eq 0 ]; then
@@ -79,10 +90,7 @@ if [ "$1" = "--enable" ]; then
         echo "API токен включён. Перезапуск сервера..."
         pkill -f "uvicorn main:app" 2>/dev/null || true
         sleep 1
-        cd "$SCRIPT_DIR"
-        nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
-        sleep 2
-        echo "Сервер перезапущен."
+        start_server
     else
         # Авто-генерация токена
         rotate_token
@@ -92,10 +100,7 @@ elif [ "$1" = "--disable" ]; then
     echo "API токен выключен. Перезапуск сервера..."
     pkill -f "uvicorn main:app" 2>/dev/null || true
     sleep 1
-    cd "$SCRIPT_DIR"
-    nohup uvicorn main:app --host 127.0.0.1 --port 3000 > /tmp/nebula-manager.log 2>&1 &
-    sleep 2
-    echo "Сервер перезапущен."
+    start_server
 elif [ "$1" = "--token" ]; then
     if [ -f "$ENV_FILE" ]; then
         grep "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" | head -1 | cut -d= -f2-

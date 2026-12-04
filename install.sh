@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# nebula-manager — установщик
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ENV_FILE="$SCRIPT_DIR/.env"
+PYTHON="python3"
+
+# ── Утилиты ──
+check_cmd() {
+    command -v "$1" &>/dev/null || return 1
+}
+
+# ── 1. Проверка Python ──
+echo "Проверка Python..."
+if ! check_cmd python3; then
+    echo "Ошибка: python3 не найден. Установите Python 3.11+."
+    exit 1
+fi
+
+PYTHON_VER=$($PYTHON -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')
+PY_MAJOR=$(echo "$PYTHON_VER" | cut -d. -f1)
+PY_MINOR=$(echo "$PYTHON_VER" | cut -d. -f2)
+
+if [ "$PY_MAJOR" -lt 3 ] || ([ "$PY_MAJOR" -eq 3 ] && [ "$PY_MINOR" -lt 11 ]); then
+    echo "Ошибка: нужен Python 3.11+, найден $PYTHON_VER"
+    exit 1
+fi
+echo "  Python $PYTHON_VER OK"
+
+# ── 2. Проверка pip ──
+echo "Проверка pip..."
+if ! check_cmd pip3; then
+    echo "Ошибка: pip3 не найден. Установите pip."
+    exit 1
+fi
+echo "  pip OK"
+
+# ── 3. Установка зависимостей ──
+echo "Установка зависимостей..."
+if [ ! -d "$SCRIPT_DIR/.venv" ]; then
+    echo "  Создание virtualenv..."
+    $PYTHON -m venv "$SCRIPT_DIR/.venv"
+fi
+
+VENV_PIP="$SCRIPT_DIR/.venv/bin/pip"
+VENV_PY="$SCRIPT_DIR/.venv/bin/python"
+
+if ! "$VENV_PIP" show fastapi &>/dev/null; then
+    "$VENV_PIP" install -r "$SCRIPT_DIR/requirements.txt"
+    echo "  Зависимости установлены OK"
+else
+    echo "  Зависимости уже установлены OK"
+fi
+
+# ── 4. Создание .env ──
+if [ -f "$ENV_FILE" ]; then
+    echo ".env уже существует — пропускаю."
+else
+    echo "Создание .env..."
+    cat > "$ENV_FILE" <<'EOFENV'
+# nebula-manager — конфигурация сервера
+NEBULA_MANAGER_HOST=127.0.0.1
+NEBULA_MANAGER_PORT=3000
+
+# ── API токен ──
+# Генерируется автоматически при первом запуске.
+# Для ручной установки: NEBULA_MANAGER_API_TOKEN=<ваш_токен>
+NEBULA_MANAGER_API_TOKEN=
+
+# ── CA сертификат ──
+# Парольная фраза для закрытого ключа CA (необязательно)
+NEBULA_CA_PASSPHRASE=
+EOFENV
+    chmod 600 "$ENV_FILE"
+    echo "  .env создан OK"
+fi
+
+# ── 5. Интерактивный ввод ──
+echo ""
+echo "Настройки сервера:"
+
+# Host
+read -r -p "  Host (адрес привязки) [127.0.0.1]: " INPUT_HOST
+HOST_VAL="${INPUT_HOST:-127.0.0.1}"
+
+# Port
+read -r -p "  Port (порт) [3000]: " INPUT_PORT
+PORT_VAL="${INPUT_PORT:-3000}"
+
+# Обновить .env
+sed -i "s/^NEBULA_MANAGER_HOST=.*/NEBULA_MANAGER_HOST=$HOST_VAL/" "$ENV_FILE"
+sed -i "s/^NEBULA_MANAGER_PORT=.*/NEBULA_MANAGER_PORT=$PORT_VAL/" "$ENV_FILE"
+echo "  Host: $HOST_VAL, Port: $PORT_VAL"
+
+# ── 6. Токен ──
+echo ""
+echo "API токен:"
+TOKEN=$($VENV_PY -c 'import secrets; print(secrets.token_urlsafe(32))')
+echo "  Токен сгенерирован: $TOKEN"
+
+sed -i "s/^NEBULA_MANAGER_API_TOKEN=.*/NEBULA_MANAGER_API_TOKEN=$TOKEN/" "$ENV_FILE"
+chmod 600 "$ENV_FILE"
+
+# ── 7. Создание run.sh ──
+if [ ! -f "$SCRIPT_DIR/run.sh" ]; then
+    echo "Создание run.sh..."
+    cat > "$SCRIPT_DIR/run.sh" <<'EOFRUN'
+#!/usr/bin/env bash
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+source "$SCRIPT_DIR/.venv/bin/activate"
+uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
+EOFRUN
+    chmod +x "$SCRIPT_DIR/run.sh"
+    echo "  run.sh создан OK"
+fi
+
+# ── Готово ──
+echo ""
+echo "=================================================="
+echo "  Установка завершена OK"
+echo "=================================================="
+echo ""
+echo "Токен: $TOKEN"
+echo ""
+echo "Запуск: cd $SCRIPT_DIR && ./run.sh"
+echo ""
+echo "Или используйте enable-auth.sh:"
+echo "  $SCRIPT_DIR/enable-auth.sh --status"
+echo "  $SCRIPT_DIR/enable-auth.sh --rotate"
+echo ""

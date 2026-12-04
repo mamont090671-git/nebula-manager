@@ -1,4 +1,4 @@
-#!/home/mamont/workspace/nebula-manager/.venv/bin/python
+#!/usr/bin/env python3
 """
 nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
@@ -15,6 +15,7 @@ from api import certs, config, deploy, env, map, misc
 
 # ── Security ──
 from config.security import ensure_initial_token, get_token_expires_at, require_auth  # noqa: E402
+from config.server_config import get_host, get_port  # noqa: E402
 
 # Project paths
 PROJECT_DIR = __import__("pathlib").Path(__file__).resolve().parent
@@ -98,4 +99,4 @@ if PUBLIC_DIR.exists():
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=3000)
+    uvicorn.run(app, host=get_host(), port=get_port())

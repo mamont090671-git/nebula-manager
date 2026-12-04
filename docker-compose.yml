@@ -7,7 +7,7 @@ services:
         TARGETARCH: ${TARGETARCH:-amd64}
     container_name: nebula-manager
     ports:
-      - "3000:3000"
+      - "${NEBULA_MANAGER_PORT:-3000}:3000"
     volumes:
       - ./config-nebula.yaml:/app/config-nebula.yaml
       - ./output:/app/output
@@ -16,6 +16,8 @@ services:
     environment:
       - NEBULA_MANAGER_API_TOKEN=${NEBULA_MANAGER_API_TOKEN:-}
       - NEBULA_CA_PASSPHRASE=${NEBULA_CA_PASSPHRASE:-}
+      - NEBULA_MANAGER_HOST=${NEBULA_MANAGER_HOST:-0.0.0.0}
+      - NEBULA_MANAGER_PORT=${NEBULA_MANAGER_PORT:-3000}
     # Опционально: SSH-ключи для деплоя
     # volumes:
     #   - ~/.ssh:/app/.ssh:ro
