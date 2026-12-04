@@ -84,15 +84,28 @@ fi
 
 # Проверяем нужные пакеты
 MISSING=""
-for pkg in fastapi uvicorn pyyaml python-multipart httpx; do
+OUTDATED=""
+for pkg in fastapi uvicorn pyyaml python-multipart httpx opentelemetry-api opentelemetry-sdk; do
     if ! "$VENV_PIP" show "$pkg" &>/dev/null; then
         MISSING="$MISSING $pkg"
     fi
 done
 
-if [ -n "$MISSING" ]; then
-    echo "  Установка отсутствующих пакетов:$MISSING"
-    "$VENV_PIP" install --no-cache-dir -r "$SCRIPT_DIR/requirements.txt"
+# Проверить opentelemetry-api >= 1.27.0
+OTEL_VER=$("$VENV_PIP" show opentelemetry-api 2>/dev/null | grep '^Version:' | awk '{print $2}') || true
+if [ -n "$OTEL_VER" ]; then
+    # Сравниваем версии: 1.27.0 = минимальная
+    if [ "$(printf '%s\n' "1.27.0" "$OTEL_VER" | sort -V | head -n1)" = "$OTEL_VER" ] && [ "$OTEL_VER" != "1.27.0" ]; then
+        OUTDATED="$OUTDATED opentelemetry-api opentelemetry-sdk"
+    fi
+fi
+
+if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
+    NEEDS_INSTALL=""
+    if [ -n "$MISSING" ]; then NEEDS_INSTALL="$MISSING"; fi
+    if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
+    echo "  Обновление: $NEEDS_INSTALL"
+    "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
     echo "  Готово"
 else
     echo "  Все зависимости уже установлены"
