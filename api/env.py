@@ -4,8 +4,9 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import shared
 from config.server_config import allow_env_edit  # noqa: E402
+
+from . import shared
 
 router = APIRouter(prefix="/api/env", tags=["env"])
 

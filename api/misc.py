@@ -10,8 +10,9 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from . import shared
 from config.server_config import allow_shutdown  # noqa: E402
+
+from . import shared
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
