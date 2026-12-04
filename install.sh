@@ -39,6 +39,14 @@ echo "  pip OK"
 # ── 3. Установка зависимостей ──
 echo "Установка зависимостей..."
 
+# Блокируем SOCKS-прокси (всё что ниже — в этой оболочке)
+export all_proxy=
+export ALL_PROXY=
+export http_proxy=
+export https_proxy=
+export HTTP_PROXY=
+export HTTPS_PROXY=
+
 VENV_DIR="$SCRIPT_DIR/.venv"
 VENV_PIP="$VENV_DIR/bin/pip"
 VENV_PY="$VENV_DIR/bin/python"
@@ -106,9 +114,16 @@ if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
     if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
     echo "  Обновление: $NEEDS_INSTALL"
     
-    # pysocks первым — иначе pip падает с SOCKS error
-    "$VENV_PIP" install --no-cache-dir pysocks
+    # PySocks — скачиваем напрямую (pip через SOCKS не может его установить)
+    PYSOCKS_WHL="$SCRIPT_DIR/.tmp/PySocks-1.7.1-py3-none-any.whl"
+    mkdir -p "$SCRIPT_DIR/.tmp"
+    if [ ! -f "$PYSOCKS_WHL" ]; then
+        echo "  Скачивание PySocks..."
+        curl -sL -o "$PYSOCKS_WHL" https://files.pythonhosted.org/packages/6e/f3/d4acf210283f72f595efae700f9a0bc3e6aa89bafb5a3c8f3a8e0a1a2a4d/PySocks-1.7.1-py3-none-any.whl
+    fi
+    "$VENV_PIP" install --no-cache-dir "$PYSOCKS_WHL"
     "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
+    rm -rf "$SCRIPT_DIR/.tmp"
     echo "  Готово"
 else
     echo "  Все зависимости уже установлены"
