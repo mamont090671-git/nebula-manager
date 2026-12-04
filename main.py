@@ -98,5 +98,20 @@ if PUBLIC_DIR.exists():
     app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")
 
 
+# ── Middleware: disable cache on static files ──
+
+@app.middleware("http")
+async def cache_control_middleware(request: Request, call_next):
+    """Disable browser caching for all responses."""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") or request.url.path in (
+        "/",
+        "/app.js",
+        "/index.html",
+    ):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+    return response
+
+
 if __name__ == "__main__":
     uvicorn.run(app, host=get_host(), port=get_port())
