@@ -105,7 +105,7 @@ if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
     if [ -n "$MISSING" ]; then NEEDS_INSTALL="$MISSING"; fi
     if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
     echo "  Обновление: $NEEDS_INSTALL"
-    "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
+    PIP_PROXY='' "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
     echo "  Готово"
 else
     echo "  Все зависимости уже установлены"
