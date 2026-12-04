@@ -309,7 +309,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 ### 6. Инвентарь Ansible
 ```bash
-curl http://127.0.0.1:3000/api/inventory
+curl http://127.0.0.1:3000/api/ansible-inventory
 ```
 
 ## REST API
@@ -334,23 +334,24 @@ curl http://127.0.0.1:3000/api/inventory
 | 12 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
 | 13 | GET | `/api/certs/renew-expiring` | Истекающие сертификаты |
 | 14 | GET | `/api/certs/download-ca` | Скачать CA |
-| 15 | GET | `/api/deploy` | Результаты деплоя |
-| 16 | POST | `/api/deploy/dry-run` | Сухой деплой |
-| 17 | POST | `/api/deploy/push` | Деплой всех узлов |
-| 18 | POST | `/api/deploy/deploy-single` | Деплой одного узла |
-| 19 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
-| 20 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
-| 21 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
-| 22 | GET | `/api/map` | Карта топологии (JSON) |
-| 23 | POST | `/api/map` | Импорт карты → config |
-| 24 | GET | `/api/env` | Окружение сервера |
-| 25 | POST | `/api/env/set` | Обновить env-переменные |
-| 26 | POST | `/api/backup/create` | Создать бэкап |
-| 27 | GET | `/api/backup/list` | Список бэкапов |
-| 28 | POST | `/api/backup/restore` | Восстановить бэкап |
-| 29 | GET | `/api/inventory` | Инвентарь узлов |
-| 30 | POST | `/api/shutdown` | Остановить сервер |
-| 31 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
+| 15 | POST | `/api/deploy/dry-run` | Сухой деплой |
+| 16 | POST | `/api/deploy/push` | Деплой всех узлов |
+| 17 | POST | `/api/deploy/deploy-single` | Деплой одного узла |
+| 18 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
+| 19 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
+| 20 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
+| 21 | GET | `/api/map/export` | Карта топологии (JSON) |
+| 22 | POST | `/api/map/import` | Импорт карты → config |
+| 23 | GET | `/api/env/get` | Окружение сервера (ключ из query) |
+| 24 | POST | `/api/env/set` | Обновить env-переменные |
+| 25 | POST | `/api/backup/create` | Создать бэкап |
+| 26 | GET | `/api/backup/list` | Список бэкапов |
+| 27 | POST | `/api/backup/restore` | Восстановить бэкап |
+| 28 | GET | `/api/ansible-inventory` | Инвентарь узлов |
+| 29 | GET | `/api/ansible-inventory/download` | Скачать инвентарь (JSON) |
+| 30 | GET | `/api/shutdown-status` | Проверить доступность shutdown |
+| 31 | POST | `/api/shutdown` | Остановить сервер |
+| 32 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
 
 ## Структура проекта
 

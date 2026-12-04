@@ -306,7 +306,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 ### 6. Ansible inventory
 ```bash
-curl http://127.0.0.1:3000/api/inventory
+curl http://127.0.0.1:3000/api/ansible-inventory
 ```
 
 ## REST API
@@ -331,23 +331,24 @@ curl http://127.0.0.1:3000/api/inventory
 | 12 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
 | 13 | GET | `/api/certs/renew-expiring` | Expiring certificates |
 | 14 | GET | `/api/certs/download-ca` | Download CA |
-| 15 | GET | `/api/deploy` | Deploy results |
-| 16 | POST | `/api/deploy/dry-run` | Dry-run deploy |
-| 17 | POST | `/api/deploy/push` | Deploy all nodes |
-| 18 | POST | `/api/deploy/deploy-single` | Deploy single node |
-| 19 | GET | `/api/deploy/ssh` | Check SSH connections |
-| 20 | POST | `/api/deploy/ssh` | Check SSH (config) |
-| 21 | POST | `/api/deploy/remove` | Remove Nebula from node |
-| 22 | GET | `/api/map` | Topology map (JSON) |
-| 23 | POST | `/api/map` | Import map → config |
-| 24 | GET | `/api/env` | Server environment |
-| 25 | POST | `/api/env/set` | Update env variables |
-| 26 | POST | `/api/backup/create` | Create backup |
-| 27 | GET | `/api/backup/list` | List backups |
-| 28 | POST | `/api/backup/restore` | Restore backup |
-| 29 | GET | `/api/inventory` | Node inventory |
-| 30 | POST | `/api/shutdown` | Shutdown server |
-| 31 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
+| 15 | POST | `/api/deploy/dry-run` | Dry-run deploy |
+| 16 | POST | `/api/deploy/push` | Deploy all nodes |
+| 17 | POST | `/api/deploy/deploy-single` | Deploy single node |
+| 18 | GET | `/api/deploy/ssh` | Check SSH connections |
+| 19 | POST | `/api/deploy/ssh` | Check SSH (config) |
+| 20 | POST | `/api/deploy/remove` | Remove Nebula from node |
+| 21 | GET | `/api/map/export` | Topology map (JSON) |
+| 22 | POST | `/api/map/import` | Import map → config |
+| 23 | GET | `/api/env/get` | Server environment (key in query) |
+| 24 | POST | `/api/env/set` | Update env variables |
+| 25 | POST | `/api/backup/create` | Create backup |
+| 26 | GET | `/api/backup/list` | List backups |
+| 27 | POST | `/api/backup/restore` | Restore backup |
+| 28 | GET | `/api/ansible-inventory` | Node inventory |
+| 29 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
+| 30 | GET | `/api/shutdown-status` | Check shutdown availability |
+| 31 | POST | `/api/shutdown` | Shutdown server |
+| 32 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
 
 ## Project Structure
 
