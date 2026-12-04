@@ -25,17 +25,19 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/deploy](#post-apideploy)
   - [GET /api/deploy/ssh](#get-apideployssh)
   - [POST /api/deploy/ssh](#post-apideployssh)
-- [Карта топологии](#topology-map)
-  - [GET /api/map](#get-apimap)
-  - [POST /api/map](#post-apimap)
-- [Окружение](#environment)
-  - [GET /api/env](#get-apienv)
-  - [POST /api/env](#post-apienv)
+|- [Карта топологии](#topology-map)
+  - [GET /api/map/export](#get-apimapexport)
+  - [POST /api/map/import](#post-apimapimport)
+|- [Окружение](#environment)
+  - [GET /api/env/get](#get-apienvget)
+  - [POST /api/env/set](#post-apienvset)
+  - [GET /api/env/token-status](#get-apienvtoken-status)
 - [Бэкап, инвентарь и прочее](#backup-inventory--misc)
   - [POST /api/backup/create](#post-apibackupcreate)
   - [GET /api/backup/list](#get-apibackuplist)
   - [POST /api/backup/restore](#post-apibackuprestore)
-  - [GET /api/inventory](#get-apiinventory)
+  - [GET /api/ansible-inventory](#get-apiansible-inventory)
+  - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
 
 [English version](README-EN.md)
@@ -428,103 +430,6 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ---
 
 
-<details id="get-apideploy">
-<summary>GET `/api/deploy`</summary>
-
-
-Get deploy results (from last generate).
-
-```bash
-curl http://127.0.0.1:3000/api/deploy
-```
-
-**Response:**
-```json
-{
-  "lighthouses": ["RU"],
-  "hosts": ["ASUS"],
-  "errors": [],
-  "generated": true,
-  "deploy_sh": "/home/mamont/workspace/nebula-manager/deploy.sh"
-}
-```
-
----
-
-
-</details>
-
----
-
-
-<details id="post-apideploy">
-<summary>POST `/api/deploy`</summary>
-
-
-Generate configs + certificates and deploy to all reachable nodes (same as `POST /api/config/generate` + deploy).
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy   -H 'Content-Type: application/json'   -d '{"passphrase": "secret"}'
-```
-
-**Response:**
-```json
-{
-  "lighthouses": ["RU"],
-  "hosts": ["ASUS"],
-  "packed_no_ssh": ["Tel"],
-  "deploy_results": {
-    "RU": {"status": "success", "output": "deploy.sh copied, permissions set, deploy.sh executed"},
-    "ASUS": {"status": "success", "output": "..."}
-  },
-  "errors": []
-}
-```
-
-**Result:** configs, certs, deploy.sh created and deployed to SSH-able nodes. tar.gz packed for nodes without SSH target.
-
----
-
-
-</details>
-
----
-
-
-
-
-
-Generate deploy.sh and deploy to all reachable nodes.
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy \
-  -H 'Content-Type: application/json' \
-  -d '{"passphrase": "secret"}'
-```
-
-**Response:**
-```json
-{
-  "lighthouses": ["RU"],
-  "hosts": ["ASUS"],
-  "deploy_results": {
-    "RU": {"status": "success", "output": "deploy.sh copied, permissions set, deploy.sh executed"},
-    "ASUS": {"status": "success", "output": "..."}
-  },
-  "errors": []
-}
-```
-
-**Result:** deploy.sh created with configs, certs, and CA cert. Deployed to SSH-able nodes.
-
----
-
-
-</details>
-
----
-
-
 <details id="post-apideploydry-run">
 <summary>POST `/api/deploy/dry-run`</summary>
 
@@ -650,97 +555,118 @@ curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/
 ---
 
 
-<details id="get-apimap">
-<summary>GET `/api/map`</summary>
+<details id="get-apimapexport">
+<summary>GET `/api/map/export`</summary>
 
 
-Get topology map as JSON.
+Export `config-nebula.yaml` as topology map (nodes/links/cloud).
 
 ```bash
-curl http://127.0.0.1:3000/api/map
+curl http://127.0.0.1:3000/api/map/export
 ```
 
 **Response:**
 ```json
 {
-  "lighthouses": [{"name": "RU", "nebula_ip": "10.0.0.1/24", "groups": "home"}],
-  "hosts": [
-    {"name": "ASUS", "nebula_ip": "10.0.0.2/24", "groups": "home"},
-    {"name": "GPD-WIN-4", "nebula_ip": "10.0.0.3/24", "groups": "home"}
-  ]
+  "nodes": [
+    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", ...}
+  ],
+  "links": [{"source": "RU", "target": "ASUS", "type": "physical"}],
+  "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}
 }
 ```
 
-
-</details>
+**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 ---
 
 
-<details id="post-apimap">
-<summary>POST `/api/map`</summary>
+<details id="post-apimapimport">
+<summary>POST `/api/map/import`</summary>
 
 
-Generate topology map from config.
+Import topology map data into `config-nebula.yaml`.
+
+**Body:** `{"nodes": [...], "links": [...], "cloud": {...}}`
 
 ```bash
-curl -X POST http://127.0.0.1:3000/api/map -H 'Content-Type: application/json'
+curl -X POST http://127.0.0.1:3000/api/map/import \
+  -H 'Content-Type: application/json' \
+  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x"}], "links": []}'
 ```
 
-**Response:** same as GET `/api/map`.
+**Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
+**Response `400`:** `{"detail": "Имя узла содержит кириллицу: '...'..."}`
+**Response `400`:** `{"detail": "Validation error: ..."}`
+**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+
+---
 
 ---
 
 
-</details>
-
----
-
-
-<details id="get-apienv">
-<summary>GET `/api/env`</summary>
+<details id="get-apienvget">
+<summary>GET `/api/env/get`</summary>
 
 
-Get server environment (paths, config file location, etc.).
+Get value of a whitelisted env var from `.env` file.
+
+**Query param:** `key` (required)
 
 ```bash
-curl http://127.0.0.1:3000/api/env
+curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
+```
+
+**Response:** `{"is_set": true}` or `{"is_set": false}`
+
+---
+
+
+<details id="post-apienvset">
+<summary>POST `/api/env/set`</summary>
+
+
+Set CA passphrase in `.env` file.
+
+**Body:** `{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}`
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/env/set \
+  -H 'Content-Type: application/json' \
+  -d '{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}'
+```
+
+**Response:** `{"ok": true, "message": "NEBULA_CA_PASSPHRASE set in .env"}`
+**Response `400`:** `{"detail": "key and value required"}`
+**Response `403`:** `{"detail": "Unauthorized env key"}`
+
+---
+
+
+<details id="get-apienvtoken-status">
+<summary>GET `/api/env/token-status`</summary>
+
+
+Check API token expiration status.
+
+```bash
+curl http://127.0.0.1:3000/api/env/token-status
 ```
 
 **Response:**
 ```json
 {
-  "config_file": "/home/mamont/workspace/nebula-manager/config-nebula.yaml",
-  "config_dir": "/home/mamont/workspace/nebula-manager",
-  "output_dir": "/home/mamont/workspace/nebula-manager/output",
-  "certs_dir": "/home/mamont/workspace/nebula-manager/output/ca",
-  "nebula_cert_path": "/home/mamont/workspace/nebula-manager/for-all/nebula-cert",
-  "config_exists": true,
-  "ca_exists": true,
-  "config_nebula_exists": true
+  "has_token": true,
+  "expires_at": 1798964601,
+  "days_remaining": 29,
+  "expired": false
 }
 ```
 
-
-</details>
-
----
-
-
-<details id="post-apienv">
-<summary>POST `/api/env`</summary>
-
-
-Same as GET.
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
-```
+**Response (no token):** `{"has_token": false}`
+**Response (no expiry):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
 
 ---
-
-
-</details>
 
 ---
 
@@ -749,16 +675,13 @@ curl -X POST http://127.0.0.1:3000/api/env -H 'Content-Type: application/json'
 <summary>POST `/api/backup/create`</summary>
 
 
-Create backup of `config-nebula.yaml`.
+Create backup of `output/` + `config-nebula.yaml` as **tar.gz file**.
 
 ```bash
-curl -X POST http://127.0.0.1:3000/api/backup/create
+curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 ```
 
-**Response:**
-```json
-{"ok": true, "backup": "config-nebula.yaml.20240101_120000.bak", "path": "/home/mamont/workspace/nebula-manager/config-nebula.yaml.20240101_120000.bak"}
-```
+**Response:** `application/gzip` file `nebula-backup-YYYYMMDD-HHMMSS.tar.gz`
 
 ---
 
@@ -813,28 +736,47 @@ curl -X POST http://127.0.0.1:3000/api/backup/restore \
 ---
 
 
-<details id="get-apiinventory">
-<summary>GET `/api/inventory`</summary>
+<details id="get-apiansible-inventory">
+<summary>GET `/api/ansible-inventory`</summary>
 
 
-Get inventory of all nodes (hosts + lighthouses).
+Get Ansible dynamic inventory as JSON.
 
 ```bash
-curl http://127.0.0.1:3000/api/inventory
+curl http://127.0.0.1:3000/api/ansible-inventory
 ```
 
 **Response:**
 ```json
 {
-  "lighthouses": [{"name": "RU", "nebula_ip": "10.0.0.1/24", "groups": "home", "am_relay": false, "_deployable": true}],
-  "hosts": [{"name": "ASUS", "nebula_ip": "10.0.0.2/24", "groups": "home", "am_relay": false, "_deployable": true}]
+  "all": {
+    "children": {
+      "lighthouses": {"hosts": {"RU": {}}},
+      "hosts": {"hosts": {"ASUS": {}}}
+    }
+  }
 }
 ```
+
+**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 ---
 
 
-</details>
+<details id="get-apiansible-inventorydownload">
+<summary>GET `/api/ansible-inventory/download`</summary>
+
+
+Download Ansible inventory as `ansible_inventory.json` file.
+
+```bash
+curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
+```
+
+**Response:** `application/json` file `ansible_inventory.json`
+**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+
+---
 
 ---
 
