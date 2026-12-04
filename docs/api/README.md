@@ -502,6 +502,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 </details>
 
 ---
+</details>
 
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
@@ -526,6 +527,7 @@ curl http://127.0.0.1:3000/api/map/export
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 ---
+</details>
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
@@ -548,6 +550,7 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 ---
 
 ---
+</details>
 
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
@@ -567,6 +570,7 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 **Response:** `{"is_set": true}` or `{"is_set": false}`
 
 ---
+</details>
 
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
@@ -587,6 +591,7 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 **Response `403` (если ALLOW_ENV_EDIT=false):** `{"detail": "Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env"}`
 
 ---
+</details>
 
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
@@ -635,6 +640,7 @@ curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 </details>
 
 ---
+</details>
 
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
@@ -657,6 +663,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 ---
+</details>
 
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
