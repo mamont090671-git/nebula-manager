@@ -99,11 +99,11 @@ for pkg in fastapi uvicorn pyyaml python-multipart httpx opentelemetry-api opent
     fi
 done
 
-# Проверить opentelemetry-api >= 1.27.0
-OTEL_VER=$("$VENV_PIP" show opentelemetry-api 2>/dev/null | grep '^Version:' | awk '{print $2}') || true
+# Проверить opentelemetry-api >= 1.30.0 (FastAPI 0.115+ требует новый get_logger API)
+OTEL_VER=$( "$VENV_PIP" show opentelemetry-api 2>/dev/null | grep '^Version:' | awk '{print $2}' ) || true
 if [ -n "$OTEL_VER" ]; then
-    # Сравниваем версии: 1.27.0 = минимальная
-    if [ "$(printf '%s\n' "1.27.0" "$OTEL_VER" | sort -V | head -n1)" = "$OTEL_VER" ] && [ "$OTEL_VER" != "1.27.0" ]; then
+    # Сравниваем версии: 1.30.0 = минимальная
+    if [ "$(printf '%s\n' "1.30.0" "$OTEL_VER" | sort -V | head -n1)" = "$OTEL_VER" ] && [ "$OTEL_VER" != "1.30.0" ]; then
         OUTDATED="$OUTDATED opentelemetry-api opentelemetry-sdk"
     fi
 fi
@@ -114,16 +114,9 @@ if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
     if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
     echo "  Обновление: $NEEDS_INSTALL"
     
-    # PySocks — скачиваем напрямую (pip через SOCKS не может его установить)
-    PYSOCKS_WHL="$SCRIPT_DIR/.tmp/PySocks-1.7.1-py3-none-any.whl"
-    mkdir -p "$SCRIPT_DIR/.tmp"
-    if [ ! -f "$PYSOCKS_WHL" ]; then
-        echo "  Скачивание PySocks..."
-        curl -sL -o "$PYSOCKS_WHL" https://github.com/PySocks/PySocks/releases/download/1.7.1/pysocks-1.7.1-py3-none-any.whl
-    fi
-    "$VENV_PIP" install --no-cache-dir "$PYSOCKS_WHL"
+    # Прокси уже отключены выше — pip ставит pysocks с PyPI без проблем
+    "$VENV_PIP" install --no-cache-dir pysocks
     "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
-    rm -rf "$SCRIPT_DIR/.tmp"
     echo "  Готово"
 else
     echo "  Все зависимости уже установлены"
