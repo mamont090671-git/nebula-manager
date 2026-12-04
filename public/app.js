@@ -373,10 +373,10 @@ async function loadShutdownAllowed() {
     return;
   }
   try {
-    const res = await apiFetch('/api/env/get?key=ALLOW_SHUTDOWN');
+    const res = await apiFetch('/api/config/shutdown-status');
     const data = await res.json();
-    console.log('[nm] ALLOW_SHUTDOWN response:', data);
-    if (data.is_set) {
+    console.log('[nm] shutdown-status:', data);
+    if (data.allow_shutdown) {
       btn.style.display = '';
       console.log('[nm] Exit button shown');
     } else {

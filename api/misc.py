@@ -72,6 +72,13 @@ def ansible_inventory_download():
     return FileResponse(str(inv_path), media_type="application/json", filename="ansible_inventory.json")
 
 
+@router.get("/shutdown-status")
+def shutdown_status():
+    """Return current ALLOW_SHUTDOWN value."""
+    from config.server_config import allow_shutdown as _allow_shutdown
+    return {"allow_shutdown": _allow_shutdown()}
+
+
 @router.post("/shutdown")
 def shutdown():
     """Graceful shutdown. Requires ALLOW_SHUTDOWN=true."""
