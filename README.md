@@ -337,21 +337,18 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 15 | POST | `/api/deploy/dry-run` | Сухой деплой |
 | 16 | POST | `/api/deploy/push` | Деплой всех узлов |
 | 17 | POST | `/api/deploy/deploy-single` | Деплой одного узла |
-| 18 | GET | `/api/deploy/ssh` | Проверить SSH-соединения |
-| 19 | POST | `/api/deploy/ssh` | Проверить SSH (настройка) |
-| 20 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
-| 21 | GET | `/api/map/export` | Карта топологии (JSON) |
-| 22 | POST | `/api/map/import` | Импорт карты → config |
-| 23 | GET | `/api/env/get` | Окружение сервера (ключ из query) |
-| 24 | POST | `/api/env/set` | Обновить env-переменные |
-| 25 | POST | `/api/backup/create` | Создать бэкап |
-| 26 | GET | `/api/backup/list` | Список бэкапов |
-| 27 | POST | `/api/backup/restore` | Восстановить бэкап |
-| 28 | GET | `/api/ansible-inventory` | Инвентарь узлов |
-| 29 | GET | `/api/ansible-inventory/download` | Скачать инвентарь (JSON) |
-| 30 | GET | `/api/shutdown-status` | Проверить доступность shutdown |
-| 31 | POST | `/api/shutdown` | Остановить сервер |
-| 32 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
+| 18 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
+| 19 | GET | `/api/map/export` | Карта топологии (JSON) |
+| 20 | POST | `/api/map/import` | Импорт карты → config |
+| 21 | GET | `/api/env/get` | Окружение сервера (ключ из query) |
+| 22 | POST | `/api/env/set` | Обновить env-переменные |
+| 23 | GET | `/api/env/token-status` | Статус API-токена |
+| 24 | POST | `/api/backup/create` | Создать бэкап |
+| 25 | GET | `/api/ansible-inventory` | Инвентарь узлов |
+| 26 | GET | `/api/ansible-inventory/download` | Скачать инвентарь (JSON) |
+| 27 | GET | `/api/shutdown-status` | Проверить доступность shutdown |
+| 28 | POST | `/api/shutdown` | Остановить сервер |
+| 29 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
 
 ## Структура проекта
 
@@ -367,28 +364,33 @@ nebula-manager/
 │   ├── map.py                 # Карта топологии
 │   ├── env.py                 # Переменные окружения
 │   └── misc.py                # Backup, inventory, shutdown
-| ├── config/
+├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
 │   ├── validator.py           # Валидация config-nebula.yaml
 │   ├── inventory.py           # Динамический инвентарь Ansible
 │   ├── deployer.py            # Логика SSH-деплоя
 │   ├── security.py            # API-аутентификация + права файлов
-│   └── server_config.py       # get_host(), get_port() из .env
+│   ├── server_config.py       # get_host(), get_port() из .env
+│   ├── arch_map.py            # Маппинг архитектур (binary URLs)
+│   ├── ip_allocator.py        # Аллокатор IP-адресов
 ├── templates/
 │   ├── config.yaml            # Шаблон Nebula config
+│   ├── deploy.sh              # Шаблон deploy-скрипта
 │   └── nebula.service         # Шаблон systemd unit
 ├── public/                    # Веб-интерфейс
 ├── tests/
 │   ├── __init__.py
+│   ├── conftest.py
 │   ├── test_validator.py
 │   ├── test_generator.py
 │   ├── test_deployer.py
 │   ├── test_inventory.py
+│   ├── test_ip_allocator.py
 │   ├── test_api.py
 │   ├── test_api_integration.py
 │   └── test_config_mapping.py
-├── docs/                      # Планы и отчёты
+├── docs/                      # Документация (API)
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг (не в репо)

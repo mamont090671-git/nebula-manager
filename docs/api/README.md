@@ -23,21 +23,19 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/certs/renew-expiring](#get-apicerts-renew-expiring)
   - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
 - [Деплой](#deploy)
-  - [GET /api/deploy](#get-apideploy)
-  - [POST /api/deploy](#post-apideploy)
-  - [GET /api/deploy/ssh](#get-apideployssh)
-  - [POST /api/deploy/ssh](#post-apideployssh)
-|- [Карта топологии](#topology-map)
+  - [POST /api/deploy/dry-run](#post-apideploydry-run)
+  - [POST /api/deploy/push](#post-apideploypush)
+  - [POST /api/deploy/remove](#post-apideployremove)
+  - [POST /api/deploy/deploy-single](#post-apideploydeploy-single)
+- [Карта топологии](#topology-map)
   - [GET /api/map/export](#get-apimapexport)
   - [POST /api/map/import](#post-apimapimport)
-|- [Окружение](#environment)
+- [Окружение](#environment)
   - [GET /api/env/get](#get-apienvget)
   - [POST /api/env/set](#post-apienvset)
   - [GET /api/env/token-status](#get-apienvtoken-status)
-- [Бэкап, инвентарь и прочее](#backup-inventory--misc)
+- [Инвентарь и прочее](#inventory--misc)
   - [POST /api/backup/create](#post-apibackupcreate)
-  - [GET /api/backup/list](#get-apibackuplist)
-  - [POST /api/backup/restore](#post-apibackuprestore)
   - [GET /api/ansible-inventory](#get-apiansible-inventory)
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
@@ -58,7 +56,6 @@ curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 
 <details id="get-apiconfig">
 <summary>GET `/api/config`</summary>
-
 
 Get master config `config-nebula.yaml`.
 
@@ -100,15 +97,12 @@ curl http://127.0.0.1:3000/api/config
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apiconfig">
 <summary>POST `/api/config`</summary>
-
 
 Save master config. Auto-validates and creates backup.
 
@@ -123,35 +117,33 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
 
-
 Validate config. If body omitted, reads `config-nebula.yaml`.
 
+**Body:** optional — JSON config object. If omitted, reads from disk.
+
 ```bash
-curl -X POST http://127.0.0.1:3000/api/config/validate
+curl -X POST http://127.0.0.1:3000/api/config/validate \
+  -H 'Content-Type: application/json' \
+  -d '{"net-name": "test"}'
 ```
 
 **Response:** `{"valid": true, "error": null}` or `{"valid": false, "error": "..."}`
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apiconfigtemplate">
 <summary>GET `/api/config/template`</summary>
-
 
 Get config template (`templates/config.yaml`).
 
@@ -164,15 +156,12 @@ curl http://127.0.0.1:3000/api/config/template
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apiconfiggenerate">
 <summary>POST `/api/config/generate`</summary>
-
 
 Generate configs + certificates for all nodes.
 
@@ -205,37 +194,42 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-
 Download `config-nebula.yaml` as file.
+
+**Response headers:**
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/x-yaml` |
+| `Content-Disposition` | `attachment; filename="config-nebula.yaml"` |
 
 ```bash
 curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
 
-**Response headers:** `Content-Disposition: attachment; filename="config-nebula.yaml"`
-
 ---
-
 
 </details>
 
 ---
 
-
 <details id="get-apiconfigexport-node-name">
 <summary>GET `/api/config/export-node/{node_name}`</summary>
 
+Download deployment archive for a node without SSH target.
 
-Download deployment archive (`node_name.tar.gz`) for a node without SSH target.
+**Path param:**
+
+| Param | Description |
+|-------|-------------|
+| `node_name` | Node name (must match config-nebula.yaml host key) |
 
 ```bash
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
@@ -247,15 +241,12 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
-
 
 Upload `config-nebula.yaml` (multipart/form-data).
 
@@ -268,15 +259,12 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apicertsgenerate-ca">
 <summary>POST `/api/certs/generate-ca`</summary>
-
 
 Generate CA certificate.
 
@@ -298,15 +286,12 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apicertsgenerate-host-certs">
 <summary>POST `/api/certs/generate-host-certs`</summary>
-
 
 Sign certificates for all nodes (lighthouse + hosts).
 
@@ -328,15 +313,12 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apicertsstatus">
 <summary>GET `/api/certs/status`</summary>
-
 
 Status of all certificates (CA + host).
 
@@ -360,15 +342,12 @@ curl http://127.0.0.1:3000/api/certs/status
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apicertsca-key-status">
 <summary>GET `/api/certs/ca-key-status`</summary>
-
 
 Check if CA key is encrypted.
 
@@ -380,15 +359,12 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apicertsrenew-expiring">
 <summary>GET `/api/certs/renew-expiring`</summary>
-
 
 Certificates expiring within N days (default 30).
 
@@ -408,35 +384,36 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="get-apicertsdownload-ca">
 <summary>GET `/api/certs/download-ca`</summary>
 
-
 Download CA certificate only (ca.key stays on server).
+
+**Response headers:**
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/gzip` |
+| `Content-Disposition` | `attachment; filename="ca-certs.tar.gz"` |
 
 ```bash
 curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ```
 
-**Response:** archive `ca-certs.tar.gz` containing `ca.crt`
+**Archive contents:** `ca.crt`
 
 ---
-
 
 </details>
 
 ---
 
-
 <details id="post-apideploydry-run">
 <summary>POST `/api/deploy/dry-run`</summary>
-
 
 Dry-run deployment: show what would change without executing.
 
@@ -460,15 +437,12 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
-
 
 Deploy configs to all nodes with `ssh_target`.
 
@@ -480,22 +454,21 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apideploydeploy-single">
 <summary>POST `/api/deploy/deploy-single`</summary>
-
 
 Deploy Nebula configs to a single node.
 
 **Body:** `{"node": "FL-hysteria"}`
 
 ```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single   -H 'Content-Type: application/json'   -d '{"node": "FL-hysteria"}'
+curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
 ```
 
 **Response:** `{"ok": true, "message": "..."}`
@@ -503,65 +476,35 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single   -H 'Content-Type: 
 
 ---
 
-
 </details>
 
 ---
 
+<details id="post-apideployremove">
+<summary>POST `/api/deploy/remove`</summary>
 
-<details id="get-apideployssh">
-<summary>GET `/api/deploy/ssh`</summary>
+Remove Nebula from a node: stop → rm binaries/files/service → daemon-reload.
 
-
-Test SSH connectivity to all nodes.
+**Body:** `{"node": "FL-hysteria"}`
 
 ```bash
-curl http://127.0.0.1:3000/api/deploy/ssh
+curl -X POST http://127.0.0.1:3000/api/deploy/remove \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
 ```
 
-**Response:**
-```json
-{
-  "results": {
-    "RU": {"reachable": true, "output": "ssh connection ok", "elapsed": "0.05s"},
-    "ASUS": {"reachable": false, "output": "ssh: host unreachable", "elapsed": "30.00s"}
-  }
-}
-```
+**Response:** `{"ok": true, "message": "Nebula removed from FL-hysteria"}`
+
+Лог в консоль сервера: `print(f"Remove: node={node} result={ok} msg={msg[:100]}", flush=True)`
 
 ---
-
 
 </details>
 
 ---
-
-
-<details id="post-apideployssh">
-<summary>POST `/api/deploy/ssh`</summary>
-
-
-Test SSH connectivity.
-
-**Body (optional):** `{"timeout": 60}` — SSH timeout in seconds (default 30).
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/deploy/ssh -H 'Content-Type: application/json'
-```
-
-**Response:** same as GET `/api/deploy/ssh`.
-
----
-
-
-</details>
-
----
-
 
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
-
 
 Export `config-nebula.yaml` as topology map (nodes/links/cloud).
 
@@ -584,10 +527,8 @@ curl http://127.0.0.1:3000/api/map/export
 
 ---
 
-
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
-
 
 Import topology map data into `config-nebula.yaml`.
 
@@ -608,14 +549,16 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 
 ---
 
-
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
 
-
 Get value of a whitelisted env var from `.env` file.
 
-**Query param:** `key` (required)
+**Query param:**
+
+| Param | Required | Description |
+|-------|----------|-------------|
+| `key` | Yes | Env var name. Whitelisted: `NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN` |
 
 ```bash
 curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
@@ -625,10 +568,8 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 
 ---
 
-
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
-
 
 Set CA passphrase in `.env` file.
 
@@ -647,10 +588,8 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 
 ---
 
-
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
-
 
 Check API token expiration status.
 
@@ -675,75 +614,30 @@ curl http://127.0.0.1:3000/api/env/token-status
 
 ---
 
-
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-
 Create backup of `output/` + `config-nebula.yaml` as **tar.gz file**.
+
+**Response:**
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/gzip` |
+| `Content-Disposition` | `attachment; filename="nebula-backup-YYYYMMDD-HHMMSS.tar.gz"` |
 
 ```bash
 curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 ```
 
-**Response:** `application/gzip` file `nebula-backup-YYYYMMDD-HHMMSS.tar.gz`
-
 ---
-
 
 </details>
 
 ---
-
-
-<details id="get-apibackuplist">
-<summary>GET `/api/backup/list`</summary>
-
-
-List backups.
-
-```bash
-curl http://127.0.0.1:3000/api/backup/list
-```
-
-**Response:** `{"backups": ["config-nebula.yaml.20240101_120000.bak", ...]}` or `{"backups": []}`
-
----
-
-
-</details>
-
----
-
-
-<details id="post-apibackuprestore">
-<summary>POST `/api/backup/restore`</summary>
-
-
-Restore from backup.
-
-**Body:** `{"backup": "config-nebula.yaml.20240101_120000.bak"}`
-
-```bash
-curl -X POST http://127.0.0.1:3000/api/backup/restore \
-  -H 'Content-Type: application/json' \
-  -d '{"backup": "config-nebula.yaml.20240101_120000.bak"}'
-```
-
-**Response:** `{"ok": true, "message": "Backup restored"}`
-**Response:** `{"detail": "Backup not found"}`
-
----
-
-
-</details>
-
----
-
 
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
-
 
 Get Ansible dynamic inventory as JSON.
 
@@ -754,12 +648,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 **Response:**
 ```json
 {
-  "all": {
-    "children": {
-      "lighthouses": {"hosts": {"RU": {}}},
-      "hosts": {"hosts": {"ASUS": {}}}
-    }
-  }
+  "_meta": {"hostvars": {...}},
+  "Nebula": {"hosts": [...], "vars": {...}},
+  "all": {"children": ["Nebula"]}
 }
 ```
 
@@ -767,28 +658,29 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 
 ---
 
-
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
 
-
 Download Ansible inventory as `ansible_inventory.json` file.
+
+**Response headers:**
+
+| Header | Value |
+|--------|-------|
+| `Content-Type` | `application/json` |
+| `Content-Disposition` | `attachment; filename="ansible_inventory.json"` |
 
 ```bash
 curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
-
-**Response:** `application/json` file `ansible_inventory.json`
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 ---
 
 ---
 
-
 <details id="post-apishutdown">
 <summary>POST `/api/shutdown`</summary>
-
 
 Stop the server.
 
@@ -803,10 +695,8 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 ---
 
-
 <details id="get-apishutdown-status">
 <summary>GET `/api/shutdown-status`</summary>
-
 
 Check if shutdown button should be visible (reads `ALLOW_SHUTDOWN` from `.env`).
 
@@ -818,15 +708,12 @@ curl http://127.0.0.1:3000/api/shutdown-status
 
 ---
 
-
 </details>
 
 ---
 
-
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
-
 
 Rotate API token. Requires valid API token (authenticated).
 

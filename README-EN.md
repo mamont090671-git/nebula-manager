@@ -334,21 +334,18 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 15 | POST | `/api/deploy/dry-run` | Dry-run deploy |
 | 16 | POST | `/api/deploy/push` | Deploy all nodes |
 | 17 | POST | `/api/deploy/deploy-single` | Deploy single node |
-| 18 | GET | `/api/deploy/ssh` | Check SSH connections |
-| 19 | POST | `/api/deploy/ssh` | Check SSH (config) |
-| 20 | POST | `/api/deploy/remove` | Remove Nebula from node |
-| 21 | GET | `/api/map/export` | Topology map (JSON) |
-| 22 | POST | `/api/map/import` | Import map → config |
-| 23 | GET | `/api/env/get` | Server environment (key in query) |
-| 24 | POST | `/api/env/set` | Update env variables |
-| 25 | POST | `/api/backup/create` | Create backup |
-| 26 | GET | `/api/backup/list` | List backups |
-| 27 | POST | `/api/backup/restore` | Restore backup |
-| 28 | GET | `/api/ansible-inventory` | Node inventory |
-| 29 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
-| 30 | GET | `/api/shutdown-status` | Check shutdown availability |
-| 31 | POST | `/api/shutdown` | Shutdown server |
-| 32 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
+| 18 | POST | `/api/deploy/remove` | Remove Nebula from node |
+| 19 | GET | `/api/map/export` | Topology map (JSON) |
+| 20 | POST | `/api/map/import` | Import map → config |
+| 21 | GET | `/api/env/get` | Server environment (key in query) |
+| 22 | POST | `/api/env/set` | Update env variables |
+| 23 | GET | `/api/env/token-status` | API token expiration status |
+| 24 | POST | `/api/backup/create` | Create backup |
+| 25 | GET | `/api/ansible-inventory` | Node inventory |
+| 26 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
+| 27 | GET | `/api/shutdown-status` | Check shutdown availability |
+| 28 | POST | `/api/shutdown` | Shutdown server |
+| 29 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
 
 ## Project Structure
 
@@ -364,28 +361,33 @@ nebula-manager/
 │   ├── map.py                 # Topology map
 │   ├── env.py                 # Environment variables
 │   └── misc.py                # Backup, inventory, shutdown
-| ├── config/
+├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
 │   ├── validator.py           # config-nebula.yaml validation
 │   ├── inventory.py           # Ansible dynamic inventory
 │   ├── deployer.py            # SSH deploy logic
 │   ├── security.py            # API auth + file permissions
-│   └── server_config.py       # get_host(), get_port() from .env
+│   ├── server_config.py       # get_host(), get_port() from .env
+│   ├── arch_map.py            # Architecture mapping (binary URLs)
+│   ├── ip_allocator.py        # IP address allocator
 ├── templates/
 │   ├── config.yaml            # Nebula config template
+│   ├── deploy.sh              # Deploy script template
 │   └── nebula.service         # systemd unit template
 ├── public/                    # Web interface
 ├── tests/
 │   ├── __init__.py
+│   ├── conftest.py
 │   ├── test_validator.py
 │   ├── test_generator.py
 │   ├── test_deployer.py
 │   ├── test_inventory.py
+│   ├── test_ip_allocator.py
 │   ├── test_api.py
 │   ├── test_api_integration.py
 │   └── test_config_mapping.py
-├── docs/                      # Plans and reports
+├── docs/                      # API documentation
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config (not committed)
