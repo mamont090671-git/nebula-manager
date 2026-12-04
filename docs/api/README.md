@@ -97,8 +97,6 @@ curl http://127.0.0.1:3000/api/config
 
 </details>
 
----
-
 <details id="post-apiconfig">
 <summary>POST `/api/config`</summary>
 
@@ -114,8 +112,6 @@ curl -X POST http://127.0.0.1:3000/api/config \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 
 </details>
-
----
 
 <details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
@@ -134,8 +130,6 @@ curl -X POST http://127.0.0.1:3000/api/config/validate \
 
 </details>
 
----
-
 <details id="get-apiconfigtemplate">
 <summary>GET `/api/config/template`</summary>
 
@@ -149,8 +143,6 @@ curl http://127.0.0.1:3000/api/config/template
 **Response `404`:** `{"detail": "Template not found"}`
 
 </details>
-
----
 
 <details id="post-apiconfiggenerate">
 <summary>POST `/api/config/generate`</summary>
@@ -186,8 +178,6 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 
 </details>
 
----
-
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
@@ -205,8 +195,6 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
 
 </details>
-
----
 
 <details id="get-apiconfigexport-node-name">
 <summary>GET `/api/config/export-node/{node_name}`</summary>
@@ -229,8 +217,6 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 
 </details>
 
----
-
 <details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
 
@@ -244,8 +230,6 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 **Response `400`:** `{"detail": "Invalid YAML: ..."}` or `{"detail": "Validation error: ..."}`
 
 </details>
-
----
 
 <details id="post-apicertsgenerate-ca">
 <summary>POST `/api/certs/generate-ca`</summary>
@@ -270,8 +254,6 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 </details>
 
----
-
 <details id="post-apicertsgenerate-host-certs">
 <summary>POST `/api/certs/generate-host-certs`</summary>
 
@@ -294,8 +276,6 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 **Result:** for each node — `output/<NODE>/node.crt` and `output/<NODE>/node.key`
 
 </details>
-
----
 
 <details id="get-apicertsstatus">
 <summary>GET `/api/certs/status`</summary>
@@ -322,8 +302,6 @@ curl http://127.0.0.1:3000/api/certs/status
 
 </details>
 
----
-
 <details id="get-apicertsca-key-status">
 <summary>GET `/api/certs/ca-key-status`</summary>
 
@@ -336,8 +314,6 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 **Response:** `{"exists": true, "encrypted": true}` or `{"exists": true, "encrypted": false}` or `{"exists": false}`
 
 </details>
-
----
 
 <details id="get-apicertsrenew-expiring">
 <summary>GET `/api/certs/renew-expiring`</summary>
@@ -360,8 +336,6 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 
 </details>
 
----
-
 <details id="get-apicertsdownload-ca">
 <summary>GET `/api/certs/download-ca`</summary>
 
@@ -381,8 +355,6 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 **Archive contents:** `ca.crt`
 
 </details>
-
----
 
 <details id="post-apideploydry-run">
 <summary>POST `/api/deploy/dry-run`</summary>
@@ -409,8 +381,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 </details>
 
----
-
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
 
@@ -423,8 +393,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 **Response:** same as `POST /api/deploy` (generate + deploy).
 
 </details>
-
----
 
 <details id="post-apideploydeploy-single">
 <summary>POST `/api/deploy/deploy-single`</summary>
@@ -444,8 +412,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
 
 </details>
 
----
-
 <details id="post-apideployremove">
 <summary>POST `/api/deploy/remove`</summary>
 
@@ -464,8 +430,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 Лог в консоль сервера: `print(f"Remove: node={node} result={ok} msg={msg[:100]}", flush=True)`
 
 </details>
-
----
 
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
@@ -491,8 +455,6 @@ curl http://127.0.0.1:3000/api/map/export
 
 </details>
 
----
-
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
 
@@ -513,8 +475,6 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 
 </details>
 
----
-
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
 
@@ -533,8 +493,6 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 **Response:** `{"is_set": true}` or `{"is_set": false}`
 
 </details>
-
----
 
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
@@ -555,8 +513,6 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 **Response `403` (если ALLOW_ENV_EDIT=false):** `{"detail": "Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env"}`
 
 </details>
-
----
 
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
@@ -582,8 +538,6 @@ curl http://127.0.0.1:3000/api/env/token-status
 
 </details>
 
----
-
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
@@ -601,8 +555,6 @@ curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 ```
 
 </details>
-
----
 
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
@@ -626,8 +578,6 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 
 </details>
 
----
-
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
 
@@ -647,8 +597,6 @@ curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/downl
 
 </details>
 
----
-
 <details id="post-apishutdown">
 <summary>POST `/api/shutdown`</summary>
 
@@ -663,8 +611,6 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 </details>
 
----
-
 <details id="get-apishutdown-status">
 <summary>GET `/api/shutdown-status`</summary>
 
@@ -677,8 +623,6 @@ curl http://127.0.0.1:3000/api/shutdown-status
 **Response:** `{"allow_shutdown": true}` or `{"allow_shutdown": false}`
 
 </details>
-
----
 
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
