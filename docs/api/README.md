@@ -501,9 +501,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 
 </details>
 
----
-</details>
-
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
@@ -526,8 +523,9 @@ curl http://127.0.0.1:3000/api/map/export
 
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
 </details>
+
+---
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
@@ -549,7 +547,6 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 
 ---
 
----
 </details>
 
 <details id="get-apienvget">
@@ -615,8 +612,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 **Response (no token):** `{"has_token": false}`
 **Response (no expiry):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
 
----
-
+</details>
 ---
 
 <details id="post-apibackupcreate">
@@ -639,9 +635,6 @@ curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 
 </details>
 
----
-</details>
-
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
 
@@ -662,8 +655,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
 </details>
+
+---
 
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
@@ -682,8 +676,7 @@ curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/downl
 ```
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
-
+</details>
 ---
 
 <details id="post-apishutdown">
