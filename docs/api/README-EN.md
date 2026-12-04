@@ -524,8 +524,6 @@ curl http://127.0.0.1:3000/api/map/export
 ```
 
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
-
----
 </details>
 ---
 
@@ -548,8 +546,6 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
-
----
 </details>
 ---
 
@@ -570,8 +566,6 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 ```
 
 **Response:** `{"is_set": true}` or `{"is_set": false}`
-
----
 </details>
 ---
 
@@ -593,8 +587,6 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 **Response `400`:** `{"detail": "key and value required"}`
 **Response `403`:** `{"detail": "Unauthorized env key"}`
 **Response `403` (если ALLOW_ENV_EDIT=false):** `{"detail": "Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env"}`
-
----
 </details>
 ---
 
@@ -668,8 +660,6 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 ```
 
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
-
----
 </details>
 ---
 

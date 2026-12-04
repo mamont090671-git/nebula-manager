@@ -568,8 +568,8 @@ curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 
 **Response:** `{"is_set": true}` or `{"is_set": false}`
 
----
 </details>
+
 ---
 
 <details id="post-apienvset">
