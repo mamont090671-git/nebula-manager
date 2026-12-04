@@ -95,8 +95,6 @@ curl http://127.0.0.1:3000/api/config
 
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
----
-
 </details>
 
 ---
@@ -114,8 +112,6 @@ curl -X POST http://127.0.0.1:3000/api/config \
 
 **Response `200 OK`:** `{"ok": true, "message": "Config saved"}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
-
----
 
 </details>
 
@@ -136,8 +132,6 @@ curl -X POST http://127.0.0.1:3000/api/config/validate \
 
 **Response:** `{"valid": true, "error": null}` or `{"valid": false, "error": "..."}`
 
----
-
 </details>
 
 ---
@@ -153,8 +147,6 @@ curl http://127.0.0.1:3000/api/config/template
 
 **Response:** `{"template": "..."}`
 **Response `404`:** `{"detail": "Template not found"}`
-
----
 
 </details>
 
@@ -192,8 +184,6 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 }
 ```
 
----
-
 </details>
 
 ---
@@ -213,8 +203,6 @@ Download `config-nebula.yaml` as file.
 ```bash
 curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
-
----
 
 </details>
 
@@ -239,8 +227,6 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 
 **Response `404`:** `{"detail": "Archive for 'NODE_NAME' not found. Run /api/config/generate first."}`
 
----
-
 </details>
 
 ---
@@ -256,8 +242,6 @@ curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yam
 
 **Response `200 OK`:** `{"ok": true, "message": "Config imported"}`
 **Response `400`:** `{"detail": "Invalid YAML: ..."}` or `{"detail": "Validation error: ..."}`
-
----
 
 </details>
 
@@ -284,8 +268,6 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 **Result:** `output/ca/ca.crt` and `output/ca/ca.key`
 
----
-
 </details>
 
 ---
@@ -310,8 +292,6 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 ```
 
 **Result:** for each node — `output/<NODE>/node.crt` and `output/<NODE>/node.key`
-
----
 
 </details>
 
@@ -340,8 +320,6 @@ curl http://127.0.0.1:3000/api/certs/status
 
 **Response `404`:** `{"detail": "CA not found"}`
 
----
-
 </details>
 
 ---
@@ -356,8 +334,6 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 ```
 
 **Response:** `{"exists": true, "encrypted": true}` or `{"exists": true, "encrypted": false}` or `{"exists": false}`
-
----
 
 </details>
 
@@ -382,8 +358,6 @@ curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
 }
 ```
 
----
-
 </details>
 
 ---
@@ -405,8 +379,6 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ```
 
 **Archive contents:** `ca.crt`
-
----
 
 </details>
 
@@ -435,8 +407,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 }
 ```
 
----
-
 </details>
 
 ---
@@ -451,8 +421,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
 **Response:** same as `POST /api/deploy` (generate + deploy).
-
----
 
 </details>
 
@@ -474,8 +442,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
 **Response:** `{"ok": true, "message": "..."}`
 **Response `400`:** `{"detail": "no ssh_target"}` or `{"detail": "invalid ssh_target"}`
 
----
-
 </details>
 
 ---
@@ -496,8 +462,6 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 **Response:** `{"ok": true, "message": "Nebula removed from FL-hysteria"}`
 
 Лог в консоль сервера: `print(f"Remove: node={node} result={ok} msg={msg[:100]}", flush=True)`
-
----
 
 </details>
 
