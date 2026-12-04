@@ -41,6 +41,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/ansible-inventory](#get-apiansible-inventory)
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
+  - [POST /api/auth/rotate](#post-apiauthrotate)
 
 ---
 
@@ -796,6 +797,34 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 
 **Response:** `{"ok": true, "message": "Shutting down..."}`
 **Response `403` (если ALLOW_SHUTDOWN=false):** `{"detail": "Shutdown is disabled. Set ALLOW_SHUTDOWN=true in .env"}`
+
+</details>
+
+---
+
+---
+
+
+<details id="post-apiauthrotate">
+<summary>POST `/api/auth/rotate`</summary>
+
+
+Rotate API token. Requires `ALLOW_SHUTDOWN=true` (admin only).
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/auth/rotate
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "message": "Token rotated",
+  "new_token": "generated-token-string"
+}
+```
+
+**Response `403` (если ALLOW_SHUTDOWN=false):** `{"detail": "Token rotation is disabled. Set ALLOW_SHUTDOWN=true in .env"}`
 
 </details>
 
