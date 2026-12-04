@@ -373,7 +373,7 @@ async function loadShutdownAllowed() {
     return;
   }
   try {
-    const res = await apiFetch('/api/config/shutdown-status');
+    const res = await apiFetch('/api/shutdown-status');
     const data = await res.json();
     console.log('[nm] shutdown-status:', data);
     if (data.allow_shutdown) {
