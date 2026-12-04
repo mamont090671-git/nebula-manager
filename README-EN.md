@@ -345,6 +345,7 @@ curl http://127.0.0.1:3000/api/inventory
 | 28 | POST | `/api/backup/restore` | Restore backup |
 | 29 | GET | `/api/inventory` | Node inventory |
 | 30 | POST | `/api/shutdown` | Shutdown server |
+| 31 | POST | `/api/auth/rotate` | Rotate API token (requires ALLOW_SHUTDOWN=true) |
 
 ## Project Structure
 

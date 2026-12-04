@@ -345,9 +345,9 @@ async function loadTokenExpiry() {
     if (data.expired) {
       text = 'Token истёк';
       color = 'var(--red)';
-    } else if (days <= 7) {
+    } else if (days <= 5) {
       text = `Token истекает: ${dateStr} (${days}д)`;
-      color = 'var(--red)';
+      color = 'var(--yellow)';
     } else if (days <= 14) {
       color = 'var(--yellow)';
     } else if (days <= 30) {
@@ -355,10 +355,33 @@ async function loadTokenExpiry() {
     }
 
     el.textContent = text;
-    el.style.fontWeight = (data.expired || days <= 7) ? '600' : '400';
+    el.style.fontWeight = (data.expired || days <= 5) ? '600' : '400';
     el.style.color = color;
   } catch {
     el.textContent = '';
+  }
+}
+
+// ═══════════════════════════════════════════
+//  TOKEN ROTATION
+// ═══════════════════════════════════════════
+async function rotateApiToken() {
+  if (!await showConfirm('Rotate API Token', 'This will generate a new token. You will need to re-enter it in the browser.')) {
+    return;
+  }
+  showStatus('Rotating token...', false);
+  try {
+    const res = await apiFetch('/api/auth/rotate', { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      showStatus('Token rotated ✓ — new token saved', true);
+      loadTokenExpiry();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + (err.detail || 'unknown'), false);
+    }
+  } catch (e) {
+    showStatus('Error: ' + e.message, false);
   }
 }
 

@@ -79,3 +79,13 @@ def shutdown():
         raise HTTPException(status_code=403, detail="Shutdown is disabled. Set ALLOW_SHUTDOWN=true in .env")
     os.kill(os.getpid(), signal.SIGTERM)
     return {"ok": True, "message": "Shutting down..."}
+
+
+@router.post("/auth/rotate")
+def auth_rotate():
+    """Rotate API token. Requires ALLOW_SHUTDOWN=true (admin only)."""
+    if not allow_shutdown():
+        raise HTTPException(status_code=403, detail="Token rotation is disabled. Set ALLOW_SHUTDOWN=true in .env")
+    from config.security import rotate_token
+    new_token = rotate_token()
+    return {"ok": True, "message": "Token rotated", "new_token": new_token}

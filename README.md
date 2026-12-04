@@ -348,6 +348,7 @@ curl http://127.0.0.1:3000/api/inventory
 | 28 | POST | `/api/backup/restore` | Восстановить бэкап |
 | 29 | GET | `/api/inventory` | Инвентарь узлов |
 | 30 | POST | `/api/shutdown` | Остановить сервер |
+| 31 | POST | `/api/auth/rotate` | Ротация API-токена (требует ALLOW_SHUTDOWN=true) |
 
 ## Структура проекта
 
