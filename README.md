@@ -81,6 +81,7 @@ flowchart LR
 - **Права файлов:** `output/` → 0700, `*.key` → 0600, конфиги → 0644
 - **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
 - **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
+- **Защитные флаги:** `ALLOW_ENV_EDIT=false` — запретить POST `/api/env/set` (только SSH); `ALLOW_SHUTDOWN=false` — запретить POST `/api/shutdown` (только SSH)
 
 ### UI
 - Отображение срока действия CA-сертификата в тулбаре (дата, дней осталось, цветовая индикация)
@@ -140,6 +141,8 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 | `NEBULA_MANAGER_PORT` | `3000` | Порт сервера |
 | `NEBULA_MANAGER_API_TOKEN` | (пусто) | API-токен (автогенерация при первом запуске) |
 | `NEBULA_CA_PASSPHRASE` | (пусто) | Пароль CA-сертификата |
+| `ALLOW_ENV_EDIT` | `false` | Разрешить POST `/api/env/set` |
+| `ALLOW_SHUTDOWN` | `false` | Разрешить POST `/api/shutdown` |
 
 Шаблон: `.env.example`
 

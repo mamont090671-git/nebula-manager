@@ -83,6 +83,7 @@ flowchart LR
 - **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
 - **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
 - **Config backup:** auto-backup before writes, auto-restore on startup
+- **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
 
 ### UI
 - CA certificate expiry display in toolbar (date, days remaining, color coding)
@@ -142,6 +143,8 @@ Server on `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (default `127.0.0.1
 | `NEBULA_MANAGER_PORT` | `3000` | Server port |
 | `NEBULA_MANAGER_API_TOKEN` | (empty) | API token (auto-generated on first run) |
 | `NEBULA_CA_PASSPHRASE` | (empty) | CA certificate passphrase |
+| `ALLOW_ENV_EDIT` | `false` | Allow POST `/api/env/set` |
+| `ALLOW_SHUTDOWN` | `false` | Allow POST `/api/shutdown` |
 
 Template: `.env.example`
 
