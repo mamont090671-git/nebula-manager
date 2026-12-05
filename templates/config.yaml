@@ -79,8 +79,4 @@ firewall:
       proto: any
       host: any
 
-  inbound:
-    - port: any
-      proto: any
-      host: any
-  # FIREWALL
+  # FIREWALL_INBOUND

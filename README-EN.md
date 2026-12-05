@@ -85,6 +85,23 @@ flowchart LR
 - **Config backup:** auto-backup before writes, auto-restore on startup
 - **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
 
+#### Group-based access control (ACL)
+
+The generator builds `firewall.inbound` for each node's config from its Groups (Groups field in the UI):
+
+| Node role | Inbound rules |
+|-----------|------------------|
+| Regular node (groups: `home`) | any port from peers with group `home` + from group `admin` |
+| Admin node (groups contains `admin`) | any port from peers with its groups (`admin`, …) |
+| Lighthouse | any port only from group `admin`; from everyone else — only 80/443 tcp |
+
+- **Admin** = a node whose Groups contain `admin`. It has access to all nodes in the network (any port); inbound to it is allowed only from peers with its permitted groups.
+- **Regular↔regular** access requires at least one shared group (any port). Nodes with disjoint groups are isolated (Nebula firewall: default deny).
+- **Lighthouse:** SSH (22) is admin-only; HTTP/HTTPS (80/443) is open to all network nodes; other ports are closed to everyone except admin.
+- **Outbound is not filtered** (allow-any) — access control happens on the receiving side.
+- ⚠️ **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
+- Default: a node without groups gets its certificate signed with group `home` — all groupless nodes see each other. Set explicit unique groups for isolation.
+
 ### UI
 - CA certificate expiry display in toolbar (date, days remaining, color coding)
 - Separate Lighthouse and Relay checkboxes per node

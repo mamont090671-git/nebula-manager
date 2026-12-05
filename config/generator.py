@@ -10,6 +10,19 @@ from pathlib import Path
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
 TEMPLATE_PATH = TEMPLATE_DIR / "config.yaml"
 
+# Группа-маркер администраторов: узел с этой группой имеет доступ ко всем (any port),
+# и все узлы сети принимают от него входящие.
+ADMIN_GROUP = "admin"
+
+
+def _norm_groups(groups) -> list[str]:
+    """groups из мастер-конфига: строка 'a,b' или список -> список имён."""
+    if isinstance(groups, str):
+        return [g.strip() for g in groups.split(",") if g.strip()]
+    if isinstance(groups, list):
+        return [str(g).strip() for g in groups if str(g).strip()]
+    return []
+
 
 class ConfigGenerator:
     """Генератор конфигов Nebula из templates/config.yaml."""
@@ -114,21 +127,36 @@ class ConfigGenerator:
             lines.append(f"  {line}")
         return "\n".join(lines)
 
-    def build_firewall_rules(self, firewall_inbound: list) -> str:
-        """Строит firewall inbound rules из конфига."""
-        if not firewall_inbound:
-            return ""
-        lines = []
-        for rule in firewall_inbound:
-            port = rule.get("port", "any")
-            proto = rule.get("proto", "any")
-            host = rule.get("host", "any")
-            action = rule.get("action", "accept")
-            lines.append(f"    - port: {port}")
-            lines.append(f"      proto: {proto}")
-            lines.append(f"      host: {host}")
-            lines.append(f"      action: {action}")
+    def build_firewall_rules(self, rules: list) -> str:
+        """Строит блок firewall.inbound. Пустой список -> 'inbound: []' (deny all)."""
+        if not rules:
+            return "  inbound: []"
+        lines = ["  inbound:"]
+        for rule in rules:
+            lines.append(f"    - port: {rule.get('port', 'any')}")
+            lines.append(f"      proto: {rule.get('proto', 'any')}")
+            if rule.get("group"):
+                lines.append(f"      group: {rule['group']}")
+            if rule.get("host"):
+                lines.append(f"      host: {rule['host']}")
         return "\n".join(lines)
+
+    def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool) -> list:
+        """Inbound-правила по модели ACL:
+        - обычный узел: по правилу на каждую свою группу + универсальное group: admin;
+        - маяк: admin -> any port; все остальные -> только 80/443 tcp.
+        """
+        groups = _norm_groups(node_data.get("groups", []))
+        if is_lighthouse:
+            return [
+                {"port": "any", "proto": "any", "group": ADMIN_GROUP},
+                {"port": "80", "proto": "tcp", "host": "any"},
+                {"port": "443", "proto": "tcp", "host": "any"},
+            ]
+        rules = [{"port": "any", "proto": "any", "group": g} for g in groups]
+        if ADMIN_GROUP not in groups:
+            rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        return rules
 
     def build_blocklist(self, blocklist: list) -> str:
         """Строит blocklist из конфига (внутри pki:)."""
@@ -222,7 +250,10 @@ class ConfigGenerator:
             result = result.replace("    # RELAYS", relays_val)
         result = result.replace("{{LISTEN_HOST}}", listen_host)
         result = result.replace("{{LISTEN_PORT}}", listen_port)
-        result = result.replace("  # FIREWALL", self.build_firewall_rules([]))
+        result = result.replace(
+            "  # FIREWALL_INBOUND",
+            self.build_firewall_rules(self.build_inbound_rules_for_node(node_data, is_lighthouse)),
+        )
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
         result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")

@@ -183,20 +183,83 @@ class TestConfigGenerator:
         assert "fd00:1234:5678:a::101" in result
 
     def test_build_firewall_rules(self, generator):
-        """Рендеринг firewall rules."""
+        """Рендеринг firewall inbound rules (новый формат: port/proto/host/group)."""
         rules = [
-            {"port": 22, "proto": "tcp", "host": "home", "action": "accept"},
-            {"port": "any", "proto": "udp", "host": "any", "action": "drop"},
+            {"port": 22, "proto": "tcp", "host": "home"},
+            {"port": "any", "proto": "udp", "group": "admin"},
         ]
         result = generator.build_firewall_rules(rules)
-        assert "22" in result
-        assert "tcp" in result
-        assert "accept" in result
-        assert "drop" in result
+        assert "inbound:" in result
+        assert "port: 22" in result
+        assert "proto: tcp" in result
+        assert "host: home" in result
+        assert "group: admin" in result
+        # поля action в Nebula нет — не должно эмититься
+        assert "action" not in result
 
     def test_build_firewall_empty(self, generator):
         result = generator.build_firewall_rules([])
-        assert result == ""
+        assert result == "  inbound: []"
+
+    def test_norm_groups(self):
+        """Нормализация groups: строка, список, None."""
+        from config.generator import _norm_groups
+
+        assert _norm_groups("home,admin") == ["home", "admin"]
+        assert _norm_groups(["home", " admin "]) == ["home", "admin"]
+        assert _norm_groups(None) == []
+        assert _norm_groups("") == []
+
+    def test_inbound_rules_regular_node(self, generator):
+        """Обычный узел: правило на каждую свою группу + универсальное admin."""
+        rules = generator.build_inbound_rules_for_node({"groups": "home,ssh"}, is_lighthouse=False)
+        groups = [r["group"] for r in rules]
+        assert groups == ["home", "ssh", "admin"]
+        assert all(r["port"] == "any" and r["proto"] == "any" for r in rules)
+
+    def test_inbound_rules_admin_node(self, generator):
+        """Узел с группой admin: admin не дублируется."""
+        rules = generator.build_inbound_rules_for_node({"groups": ["admin", "home"]}, is_lighthouse=False)
+        groups = [r["group"] for r in rules]
+        assert groups == ["admin", "home"]
+
+    def test_inbound_rules_no_groups(self, generator):
+        """Узел без групп: только универсальное admin."""
+        rules = generator.build_inbound_rules_for_node({}, is_lighthouse=False)
+        assert [r["group"] for r in rules] == ["admin"]
+
+    def test_inbound_rules_lighthouse(self, generator):
+        """Маяк: admin -> any; остальные -> только 80/443 tcp."""
+        rules = generator.build_inbound_rules_for_node({"groups": "home,admin"}, is_lighthouse=True)
+        assert rules == [
+            {"port": "any", "proto": "any", "group": "admin"},
+            {"port": "80", "proto": "tcp", "host": "any"},
+            {"port": "443", "proto": "tcp", "host": "any"},
+        ]
+
+    def test_render_config_inbound_acl(self, generator, template, lighthouses, hosts):
+        """Интеграция: сгенерированный YAML парсится, firewall.inbound содержит ACL-правила."""
+        import yaml
+
+        # обычный узел
+        out = generator.render_config(template, "server-1", hosts["server-1"], "host", lighthouses, [], [])
+        parsed = yaml.safe_load(out)
+        inbound = [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
+        assert {"port": "any", "proto": "any", "group": "home"} in inbound
+        assert {"port": "any", "proto": "any", "group": "ssh"} in inbound
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound
+        # outbound не тронут (allow-any)
+        assert parsed["firewall"]["outbound"] == [{"port": "any", "proto": "any", "host": "any"}]
+
+        # маяк
+        out = generator.render_config(template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [])
+        parsed = yaml.safe_load(out)
+        inbound = [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound
+        assert {"port": "80", "proto": "tcp", "host": "any"} in inbound
+        assert {"port": "443", "proto": "tcp", "host": "any"} in inbound
+        # групп маяка в inbound нет (строгая портовая модель)
+        assert not any("group" in r and r["group"] == "home" for r in inbound)
 
     def test_build_blocklist_empty(self, generator):
         result = generator.build_blocklist([])
