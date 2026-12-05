@@ -48,6 +48,8 @@ Server: `http://127.0.0.1:3000`
 
 All endpoints require API token (if enabled via `NEBULA_MANAGER_API_TOKEN`):
 
+Exception: `GET /api/env/token-status` is public — no token required.
+
 ```bash
 curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 ```
@@ -485,7 +487,7 @@ Get value of a whitelisted env var from `.env` file.
 
 | Param | Required | Description |
 |-------|----------|-------------|
-| `key` | Yes | Env var name. Whitelisted: `NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN` |
+| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN` |
 
 ```bash
 curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
