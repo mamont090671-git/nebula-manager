@@ -210,6 +210,28 @@ const NODE_COLORS = {
 const LINK_COLORS = { physical: '#27ae60', wifi: '#2980b9', virtual: '#8e44ad', cellular: '#d29922' };
 
 // ═══════════════════════════════════════════
+//  THEME
+// ═══════════════════════════════════════════
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function updateThemeButton() {
+  const btn = document.getElementById('btn-theme');
+  if (btn) btn.textContent = document.documentElement.dataset.theme === 'light' ? 'Dark' : 'Light';
+}
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('nm-theme', next); } catch {}
+  updateThemeButton();
+  renderAll();
+}
+
+updateThemeButton();
+
+// ═══════════════════════════════════════════
 //  UTILS
 // ═══════════════════════════════════════════
 function snap(v) { return Math.round(v / 10) * 10; }
@@ -603,7 +625,7 @@ function renderNodes() {
         linkMode = true;
         linkSourceNode = n.id;
         linkSourceSide = dot.dataset.side;
-        dot.style.background = '#fff';
+        dot.style.background = cssVar('--dot-active');
         dot.style.transform = 'scale(2)';
         showStatus('Drag to target node...', false);
       });
@@ -741,29 +763,29 @@ function renderLinks() {
     delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
     delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
     delBtn.setAttribute('rx', '4');
-    delBtn.setAttribute('fill', '#161b22');
-    delBtn.setAttribute('stroke', '#30363d');
+    delBtn.setAttribute('fill', cssVar('--surface'));
+    delBtn.setAttribute('stroke', cssVar('--border'));
     delBtn.setAttribute('stroke-width', '1');
     delBtn.setAttribute('pointer-events', 'all');
 
     const delText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
     delText.setAttribute('text-anchor', 'middle');
-    delText.setAttribute('fill', '#8b949e');
+    delText.setAttribute('fill', cssVar('--text-dim'));
     delText.setAttribute('font-size', '12');
     delText.setAttribute('font-weight', '600');
     delText.setAttribute('pointer-events', 'none');
     delText.textContent = '✕';
 
     delGroup.addEventListener('mouseenter', () => {
-      delBtn.setAttribute('fill', '#1c2333');
-      delBtn.setAttribute('stroke', '#484f58');
-      delText.setAttribute('fill', '#f85149');
+      delBtn.setAttribute('fill', cssVar('--surface-hover'));
+      delBtn.setAttribute('stroke', cssVar('--border-light'));
+      delText.setAttribute('fill', cssVar('--red'));
     });
     delGroup.addEventListener('mouseleave', () => {
-      delBtn.setAttribute('fill', '#161b22');
-      delBtn.setAttribute('stroke', '#30363d');
-      delText.setAttribute('fill', '#8b949e');
+      delBtn.setAttribute('fill', cssVar('--surface'));
+      delBtn.setAttribute('stroke', cssVar('--border'));
+      delText.setAttribute('fill', cssVar('--text-dim'));
     });
     delGroup.addEventListener('click', e => {
       e.stopPropagation();
@@ -786,29 +808,29 @@ function renderLinks() {
     editBtn.setAttribute('x', '0'); editBtn.setAttribute('y', '0');
     editBtn.setAttribute('width', '20'); editBtn.setAttribute('height', '20');
     editBtn.setAttribute('rx', '4');
-    editBtn.setAttribute('fill', '#161b22');
-    editBtn.setAttribute('stroke', '#30363d');
+    editBtn.setAttribute('fill', cssVar('--surface'));
+    editBtn.setAttribute('stroke', cssVar('--border'));
     editBtn.setAttribute('stroke-width', '1');
     editBtn.setAttribute('pointer-events', 'all');
 
     const editText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     editText.setAttribute('x', '10'); editText.setAttribute('y', '14');
     editText.setAttribute('text-anchor', 'middle');
-    editText.setAttribute('fill', '#8b949e');
+    editText.setAttribute('fill', cssVar('--text-dim'));
     editText.setAttribute('font-size', '11');
     editText.setAttribute('font-weight', '600');
     editText.setAttribute('pointer-events', 'none');
     editText.textContent = '✎';
 
     editGroup.addEventListener('mouseenter', () => {
-      editBtn.setAttribute('fill', '#1c2333');
-      editBtn.setAttribute('stroke', '#484f58');
-      editText.setAttribute('fill', '#58a6ff');
+      editBtn.setAttribute('fill', cssVar('--surface-hover'));
+      editBtn.setAttribute('stroke', cssVar('--border-light'));
+      editText.setAttribute('fill', cssVar('--accent'));
     });
     editGroup.addEventListener('mouseleave', () => {
-      editBtn.setAttribute('fill', '#161b22');
-      editBtn.setAttribute('stroke', '#30363d');
-      editText.setAttribute('fill', '#8b949e');
+      editBtn.setAttribute('fill', cssVar('--surface'));
+      editBtn.setAttribute('stroke', cssVar('--border'));
+      editText.setAttribute('fill', cssVar('--text-dim'));
     });
     editGroup.addEventListener('click', e => {
       e.stopPropagation();
@@ -907,9 +929,9 @@ function updateMinimap() {
   // Облако в миникарте
   if (cloud.visible) {
     const p = toMM(cloud.x, cloud.y);
-    minimapCtx.fillStyle = '#161b22';
+    minimapCtx.fillStyle = cssVar('--mm-cloud');
     minimapCtx.fillRect(p.x, p.y, Math.max(4, 160 * scale), Math.max(2, 120 * scale));
-    minimapCtx.fillStyle = '#8b949e';
+    minimapCtx.fillStyle = cssVar('--text-dim');
     minimapCtx.font = `${Math.max(8, 10 * scale)}px sans-serif`;
     minimapCtx.textAlign = 'center';
     minimapCtx.fillText('Internet', p.x + 80 * scale, p.y + 60 * scale);
@@ -1705,9 +1727,9 @@ async function shutdownApp() {
   if (!await showConfirm('Shutdown', 'Shutdown server?')) return;
   try {
     await apiFetch('/api/shutdown', { method: 'POST' });
-    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Server stopped</h1>';
+    document.body.innerHTML = '<h1 style="color:var(--text);text-align:center;margin-top:40vh">Server stopped</h1>';
   } catch {
-    document.body.innerHTML = '<h1 style="color:#eee;text-align:center;margin-top:40vh">Server stopped</h1>';
+    document.body.innerHTML = '<h1 style="color:var(--text);text-align:center;margin-top:40vh">Server stopped</h1>';
   }
 }
 
@@ -1797,9 +1819,9 @@ function renderCloud() {
 
   el.innerHTML = `\
     <svg width="160" height="120" viewBox="0 0 160 120" fill="none" xmlns="http://www.w3.org/2000/svg" style="pointer-events: none;">
-      <path d="M40 80 Q40 55 65 55 Q70 30 100 30 Q130 30 135 55 Q160 55 160 80 Q160 105 135 105 L40 105 Q15 105 15 80 Q15 55 40 55Z" fill="#161b22" stroke="#30363d" stroke-width="2"/>
-      <text x="80" y="68" text-anchor="middle" fill="#8b949e" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
-      <text x="80" y="86" text-anchor="middle" fill="#e6edf3" font-size="10" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="700">${esc(cloud.name)}</text>
+      <path d="M40 80 Q40 55 65 55 Q70 30 100 30 Q130 30 135 55 Q160 55 160 80 Q160 105 135 105 L40 105 Q15 105 15 80 Q15 55 40 55Z" fill="${cssVar('--surface')}" stroke="${cssVar('--border')}" stroke-width="2"/>
+      <text x="80" y="68" text-anchor="middle" fill="${cssVar('--text-dim')}" font-size="14" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="600">INTERNET</text>
+      <text x="80" y="86" text-anchor="middle" fill="${cssVar('--text')}" font-size="10" font-family="-apple-system, BlinkSystemFont, sans-serif" font-weight="700">${esc(cloud.name)}</text>
     </svg>
     <div class="cloud-actions">
       <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); editCloudName()" data-tooltip="Rename">✏</button>
@@ -1830,7 +1852,7 @@ function renderCloud() {
       linkMode = true;
       linkSourceNode = '__cloud__';
       linkSourceSide = dot.dataset.side;
-      dot.style.background = '#fff';
+      dot.style.background = cssVar('--dot-active');
       dot.style.transform = 'scale(2)';
       showStatus('Drag to target node...', false);
     });

@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('nm-theme')||'dark';}catch(e){}</script>
     <title>nebula-manager — Nebula Network Map</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <style>
@@ -27,6 +28,33 @@
         --node-w: 280px;
         --node-h: 100px;
         --grid: 24px;
+        --grid-line: rgba(255, 255, 255, 0.04);
+        --panel-bg: rgba(13, 17, 23, 0.9);
+        --dot-active: #fff;
+        --mm-cloud: #161b22;
+      }
+      html[data-theme="light"] {
+        --bg: #ffffff;
+        --bg2: #f6f8fa;
+        --surface: #f6f8fa;
+        --surface-hover: #eaeef2;
+        --border: #d0d7de;
+        --border-light: #afb8c1;
+        --accent: #0969da;
+        --accent-hover: #0550ae;
+        --green: #1a7f37;
+        --green-hover: #1f883d;
+        --red: #cf222e;
+        --red-hover: #a40e26;
+        --yellow: #9a6700;
+        --purple: #8250df;
+        --text: #1f2328;
+        --text-dim: #656d76;
+        --text-muted: #8c959f;
+        --grid-line: rgba(31, 35, 40, 0.06);
+        --panel-bg: rgba(255, 255, 255, 0.92);
+        --dot-active: #1f2328;
+        --mm-cloud: #d0d7de;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
@@ -102,6 +130,7 @@
         filter: brightness(0.85) saturate(0.9);
       }
       .gh-link:hover img { filter: brightness(1) saturate(1); }
+      html[data-theme="light"] .gh-link img[src="mark-dark.CXUHhvs3.svg"] { filter: brightness(0.4) saturate(1.3); }
 
       /* ── Canvas ── */
       #canvas-wrap {
@@ -115,8 +144,8 @@
         position: absolute;
         inset: 0;
         background-image:
-          linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
-          linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+          linear-gradient(var(--grid-line) 1px, transparent 1px),
+          linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
         background-size: var(--grid) var(--grid);
         pointer-events: none;
         z-index: 0;
@@ -423,7 +452,7 @@
       .modal .btns button.primary {
         background: var(--accent);
         border-color: var(--accent);
-        color: #0d1117;
+        color: var(--bg);
         font-weight: 600;
       }
       .modal .btns button.primary:hover { background: var(--accent-hover); }
@@ -465,7 +494,7 @@
         right: 12px;
         width: 160px;
         height: 110px;
-        background: rgba(13, 17, 23, 0.9);
+        background: var(--panel-bg);
         border: 1px solid var(--border);
         border-radius: 8px;
         overflow: hidden;
@@ -506,7 +535,7 @@
         bottom: 12px;
         left: 50%;
         transform: translateX(-50%);
-        background: rgba(22, 27, 34, 0.9);
+        background: var(--panel-bg);
         border: 1px solid var(--border);
         border-radius: 6px;
         padding: 6px 14px;
@@ -642,6 +671,7 @@
         <button onclick="deployNebula()">Deploy</button>
         <div class="sep"></div>
         <button id="btn-exit" onclick="shutdownApp()">Exit</button>
+        <button id="btn-theme" onclick="toggleTheme()">Light</button>
         <div class="sep"></div>
         <span id="ca-expiry" style="font-size:12px;color:var(--text-dim);white-space:nowrap"></span>
         <span style="margin:0 8px;color:var(--text-muted)">|</span>
@@ -828,6 +858,6 @@
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=9"></script>
+    <script src="app.js?v=10"></script>
   </body>
 </html>
