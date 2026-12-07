@@ -230,11 +230,6 @@ class ConfigGenerator:
         else:
             listen_port = str(node_port or "4242")
 
-        # Inline CA
-        if isinstance(node_data, dict):
-            # Look for ca_pem in root config (not node_data)
-            pass
-
         # Заменяем плейсхолдеры
         result = template
         result = result.replace("{{HOST_NAME}}", node_name)
