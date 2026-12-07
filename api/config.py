@@ -1,6 +1,9 @@
 """Config CRUD, generate, template, export/import endpoints."""
 
+import asyncio
+import json
 import os
+import shlex
 import shutil
 import subprocess
 from pathlib import Path
@@ -66,13 +69,19 @@ def get_template():
 @router.post("/generate")
 async def generate_configs(request: Request):
     """Generate configs + certs + binaries for all nodes."""
-    if not shared.CONFIG_PATH.exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     body_text = await request.body()
     body = {}
     if body_text:
-        body = __import__("json").loads(body_text)
+        body = json.loads(body_text)
+    # Весь генератор (download CA-бинарника, subprocess nebula-cert, рендер) — в thread,
+    # чтобы не блокировать event loop на время генерации.
+    return await asyncio.to_thread(_generate_configs_impl, body)
+
+
+def _generate_configs_impl(body: dict) -> dict:
+    """Синхронная часть генерации — выполняется в thread pool."""
+    if not shared.CONFIG_PATH.exists():
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
     if config is None:
@@ -279,8 +288,8 @@ async def generate_configs(request: Request):
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
         remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
-        remote_base_q = __import__("shlex").quote(remote_base)
-        ssh_target_q = __import__("shlex").quote(ssh_target)
+        remote_base_q = shlex.quote(remote_base)
+        ssh_target_q = shlex.quote(ssh_target)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{SSH_TARGET}}", ssh_target_q)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
