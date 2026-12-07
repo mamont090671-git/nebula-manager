@@ -37,6 +37,18 @@ class TestIPAllocatorAllocate:
         assert result["ipv6"] == "fd00:1234:5678:a::101/64"
         assert result["warning"] is None
 
+    def test_allocate_ipv6_sparse_compressed(self):
+        """Edge-кейс: /64 с разреженной свёрнутой формой (fd00::) — валидный адрес."""
+        lh = {"lh1": {"nebula_ip": {"ipv6": "fd00::100/64"}}}
+        result = IPAllocator.allocate({"ip_suffix": 101}, lh, {})
+        # Раньше давало невалидный fd00::::101
+        assert result["ipv6"] is not None
+        addr = result["ipv6"].split("/")[0]
+        import ipaddress
+
+        ipaddress.IPv6Address(addr)  # не бросает — адрес валиден
+        assert result["warning"] is None
+
     def test_allocate_no_lighthouse(self):
         """Нет lighthouse — warning, IP не вычисляется."""
         result = IPAllocator.allocate({"ip_suffix": 101}, {}, {})

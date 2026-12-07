@@ -37,27 +37,28 @@ def _extract_prefix_ipv6(cidr: str) -> tuple[ipaddress.IPv6Network, int]:
     return net, net.prefixlen
 
 
+def _expand_compressed(compressed: str) -> list[str]:
+    """Разворачивает свёрнутый IPv6-адрес в 8 групп (string-уровень, без потери вида)."""
+    head, sep, tail = compressed.partition("::")
+    left = head.split(":") if head else []
+    right = tail.split(":") if tail else []
+    missing = 8 - len(left) - len(right)
+    return left + ["0"] * missing + right
+
+
 def _replace_last_segment_ipv6(network: ipaddress.IPv6Network, suffix: int) -> str:
-    """Заменяет последний сегмент IPv6 на десятичный suffix, возвращает CIDR-строку.
+    """Заменяет последний сегмент сетевого префикса на десятичный suffix.
 
     IPv6: fd00:1234:5678:a::100/64 → fd00:1234:5678:a::101/64
     suffix сохраняется в десятичном виде (не hex).
+
+    Развёртывание в 8 групп — через string-парсинг свёрнутой формы,
+    независимо от числа нулевых групп (чинит fd00::/64 → fd00::::101).
     """
     net_segments = network.prefixlen // 16
-    # Берём первые (prefix_len/16) сегментов из network address
-    net_segments = network.prefixlen // 16
-    # Получаем network address (compressed form, e.g. fd00:1234:5678:abcd::)
-    lh_addr = str(network.network_address)
-    lh_parts = lh_addr.split(":")
-    # Считаем сколько сегментов уже в compressed форме
-    expanded_count = 8 - lh_parts.count("")
-    needed = net_segments - expanded_count
-    if needed > 0:
-        # Нужно добавить сегменты нуля
-        lh_parts = lh_parts + ["0"] * needed
-    network_str = ":".join(lh_parts[:net_segments])
-    # Подставляем suffix как последний сегмент
-    return f"{network_str}::{suffix}/{network.prefixlen}"
+    groups = _expand_compressed(str(network.network_address))
+    head = ":".join(groups[:net_segments])
+    return f"{head}::{suffix}/{network.prefixlen}"
 
 
 def _find_first_lighthouse(lighthouses: dict, hosts: dict):
