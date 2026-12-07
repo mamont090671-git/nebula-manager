@@ -7,16 +7,16 @@ FROM python:3.14-slim AS builder
 
 WORKDIR /build
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
-
+# pyproject.toml — единственный источник истины по зависимостям
 COPY pyproject.toml .
-COPY main.py .
 COPY api/ api/
 COPY config/ config/
+COPY tests/ tests/
+RUN pip install --no-cache-dir --prefix=/install .
+
+COPY main.py .
 COPY templates/ templates/
 COPY public/ public/
-COPY tests/ tests/
 
 # ── Runtime stage ──
 FROM python:3.14-slim
@@ -55,7 +55,6 @@ COPY --from=builder /build/config/ config/
 COPY --from=builder /build/templates/ templates/
 COPY --from=builder /build/public/ public/
 COPY --from=builder /build/tests/ tests/
-COPY --from=builder /build/requirements.txt .
 COPY --from=builder /build/pyproject.toml .
 COPY enable-auth.sh .
 

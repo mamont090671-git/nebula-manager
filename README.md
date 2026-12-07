@@ -127,7 +127,7 @@ chmod +x install.sh
 ./install.sh
 
 # Или вручную
-pip install -r requirements.txt
+pip install -e .
 cp .env.example .env
 # Заполнить .env, затем:
 ./run.sh
@@ -419,7 +419,6 @@ nebula-manager/
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Исключения Docker
 ├── pyproject.toml             # зависимости + ruff + pytest
-├── requirements.txt
 ├── README.md
 ├── README-EN.md
 └── LICENSE

@@ -112,10 +112,9 @@ if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
     if [ -n "$MISSING" ]; then NEEDS_INSTALL="$MISSING"; fi
     if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
     echo "  Обновление: $NEEDS_INSTALL"
-    
-    # Прокси уже отключены выше — pip ставит pysocks с PyPI без проблем
-    "$VENV_PIP" install --no-cache-dir pysocks
-    "$VENV_PIP" install --no-cache-dir --upgrade -r "$SCRIPT_DIR/requirements.txt"
+
+    # pyproject.toml — единственный источник истины по зависимостям
+    "$VENV_PIP" install --no-cache-dir --upgrade -e "$SCRIPT_DIR"
     echo "  Готово"
 else
     echo "  Все зависимости уже установлены"
