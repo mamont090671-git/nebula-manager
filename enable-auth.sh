@@ -102,7 +102,11 @@ if [ "$1" = "--enable" ]; then
         rotate_token
     fi
 elif [ "$1" = "--disable" ]; then
-    rm -f "$ENV_FILE"
+    if [ -f "$ENV_FILE" ]; then
+        # Удаляем ТОЛЬКО строки токена — host/port, CA-passphrase и защитные флаги остаются
+        sed -i '/^NEBULA_MANAGER_API_TOKEN=/d' "$ENV_FILE"
+        sed -i '/^NEBULA_MANAGER_TOKEN_EXPIRES_AT=/d' "$ENV_FILE"
+    fi
     echo "API токен выключен. Перезапуск сервера..."
     pkill -f "uvicorn main:app" 2>/dev/null || true
     sleep 1
