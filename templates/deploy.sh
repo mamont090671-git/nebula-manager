@@ -37,12 +37,12 @@ tar xzf "$ARCHIVE" -C "$TMP"
 #    Маркер "$NEBULA_DIR/.version" хранит "v<версия> <платформа>".
 URL="https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NA}.tar.gz"
 fetch() {
-    if command -v curl >/dev/null 2>&1 && \
-       curl -fsSL --connect-timeout 15 --max-time 600 --retry 3 --retry-delay 2 "$URL" -o "$1"; then
-        return 0
-    fi
     if command -v wget >/dev/null 2>&1 && \
        wget -q --timeout=30 --tries=3 -O "$1" "$URL"; then
+        return 0
+    fi
+    if command -v curl >/dev/null 2>&1 && \
+       curl -fsSL --connect-timeout 15 --max-time 600 --retry 3 --retry-delay 2 "$URL" -o "$1"; then
         return 0
     fi
     return 1
