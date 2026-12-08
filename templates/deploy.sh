@@ -33,20 +33,31 @@ esac
 [[ -f "$ARCHIVE" ]] || fail "archive not found: $ARCHIVE"
 tar xzf "$ARCHIVE" -C "$TMP"
 
-# 3. Остановить и отключить старый сервис (A4) — здесь тунель может умереть, это норма
+# 3. Скачать бинарники v${NEBULA_VERSION} для своей архитектуры ДО удаления старого:
+#    сетевой сбой не должен стирать узел. curl с таймаутами, при провале — wget.
+URL="https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NA}.tar.gz"
+fetch() {
+    if command -v curl >/dev/null 2>&1 && \
+       curl -fsSL --connect-timeout 15 --max-time 600 --retry 3 --retry-delay 2 "$URL" -o "$1"; then
+        return 0
+    fi
+    if command -v wget >/dev/null 2>&1 && \
+       wget -q --timeout=30 --tries=3 -O "$1" "$URL"; then
+        return 0
+    fi
+    return 1
+}
+fetch "$TMP/n.tgz" || fail "download failed: $URL"
+tar xzf "$TMP/n.tgz" -C "$TMP"
+
+# 4. Остановить и отключить старый сервис (A4) — здесь тунель может умереть, это норма
 systemctl stop nebula 2>/dev/null || true
 systemctl disable nebula 2>/dev/null || true
 
-# 4. Чистое удаление старого (A5, D3) — guard от пустой переменной
+# 5. Чистое удаление старого и установка бинарников (A5, D3) — guard от пустой переменной
 [[ -n "$NEBULA_DIR" ]] || fail "empty NEBULA_DIR"
 mkdir -p "$NEBULA_DIR"
 rm -rf "${NEBULA_DIR:?}"/*
-
-# 5. Бинарники nebula/nebula-cert v${NEBULA_VERSION} для своей архитектуры (A6)
-curl -fsSL --retry 3 --retry-delay 2 \
-    "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NA}.tar.gz" \
-    -o "$TMP/n.tgz"
-tar xzf "$TMP/n.tgz" -C "$TMP"
 install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
 
 # 6. Новые config/ca/crt/key из архива (A6)
