@@ -33,8 +33,8 @@ esac
 [[ -f "$ARCHIVE" ]] || fail "archive not found: $ARCHIVE"
 tar xzf "$ARCHIVE" -C "$TMP"
 
-# 3. Бинарники: скачивать только если нужной версии НЕТ на узле.
-#    Маркер "$NEBULA_DIR/.version" хранит "v<версия> <платформа>".
+# 3. Бинарники: скачивать только если на узле НЕТ версии ${NEBULA_VERSION}.
+#    Источник истины — сам бинарник: "./nebula -version" → "Version: 1.12.0".
 URL="https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-${NA}.tar.gz"
 fetch() {
     if command -v wget >/dev/null 2>&1 && \
@@ -48,10 +48,12 @@ fetch() {
     return 1
 }
 SKIP_DL=0
-if [[ -x "$NEBULA_DIR/nebula" && -x "$NEBULA_DIR/nebula-cert" ]] && \
-   grep -qxF "v${NEBULA_VERSION} ${NA}" "$NEBULA_DIR/.version" 2>/dev/null; then
-    SKIP_DL=1
-    log "binaries v${NEBULA_VERSION} ${NA} already present — skip download"
+if [[ -x "$NEBULA_DIR/nebula" && -x "$NEBULA_DIR/nebula-cert" ]]; then
+    LOCAL_VER=$("$NEBULA_DIR/nebula" -version 2>/dev/null | awk '{print $NF}' | head -1)
+    if [[ "$LOCAL_VER" == "$NEBULA_VERSION" ]]; then
+        SKIP_DL=1
+        log "nebula ${NEBULA_VERSION} already installed — skip download"
+    fi
 fi
 if [[ "$SKIP_DL" == 0 ]]; then
     fetch "$TMP/n.tgz" || fail "download failed: $URL"
@@ -69,7 +71,6 @@ mkdir -p "$NEBULA_DIR"
 if [[ "$SKIP_DL" == 0 ]]; then
     rm -rf "${NEBULA_DIR:?}"/*
     install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
-    echo "v${NEBULA_VERSION} ${NA}" > "$NEBULA_DIR/.version"
 fi
 
 # 6. Новые config/ca/crt/key из архива (A6)
