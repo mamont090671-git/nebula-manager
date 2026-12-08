@@ -160,7 +160,7 @@ Generate configs + certificates for all nodes.
 6. Render `config.yaml` for each node via template
 7. Create `deploy.sh` for nodes with `ssh_target`
 8. Copy `ca.crt` to nodes
-9. Pack `output/<node>/<node>.tar.gz` for nodes without `ssh_target`
+9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key)
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate \
@@ -177,6 +177,8 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
   "errors": []
 }
 ```
+
+Note: `packed_no_ssh` now lists all nodes for which an archive was built (the key is kept for backward compatibility).
 
 </details>
 
@@ -213,7 +215,7 @@ Download deployment archive for a node without SSH target.
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 ```
 
-**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `node.crt`, `node.key`, `ca.crt`, `deploy.sh`
+**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `ca.crt`, `node.crt`, `node.key`
 
 **Response `404`:** `{"detail": "Archive for 'NODE_NAME' not found. Run /api/config/generate first."}`
 
@@ -386,20 +388,29 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
 
-Deploy configs to all nodes with `ssh_target`.
+Deploy configs to all nodes with `ssh_target`. Wave deploy (plan B): wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel.
+
+Fire-and-forget (D4): the manager scp's the archive + script to the node's `/tmp`, launches it detached (`setsid nohup ... &`) and forgets about it. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```
 
-**Response:** same as `POST /api/deploy` (generate + deploy).
-
+**Response:**
+```json
+{
+  "deployed": [{"node": "ASUS", "launched": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}],
+  "failed": [{"node": "RU", "error": "scp /tmp/nebula-RU.tar.gz: ..."}],
+  "skipped": [{"node": "Tel", "reason": "no ssh_target"}],
+  "waves": [{"wave": 1, "nodes": ["ASUS"]}, {"wave": 3, "nodes": ["RU"]}]
+}
+```
 </details>
 
 <details id="post-apideploydeploy-single">
 <summary>POST `/api/deploy/deploy-single`</summary>
 
-Deploy Nebula configs to a single node.
+Deploy Nebula configs to a single node (button "D"). Fire-and-forget (D4/D5): scp archive + script to the node's `/tmp`, launch detached. The response `ok: true` means **launched**, not verified.
 
 **Body:** `{"node": "FL-hysteria"}`
 
@@ -409,9 +420,9 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
   -d '{"node": "FL-hysteria"}'
 ```
 
-**Response:** `{"ok": true, "message": "..."}`
+**Response:** `{"ok": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}`
 **Response `400`:** `{"detail": "no ssh_target"}` or `{"detail": "invalid ssh_target"}`
-
+**Response `500`:** `{"detail": "scp ...: ..."}` (node unavailable)
 </details>
 
 <details id="post-apideployremove">

@@ -1,6 +1,9 @@
 """
 Deployment logic for nebula-manager.
 Based on deploy logic from generate_configs.py in nebula-config.
+
+Деплой по плану task_plan.md (2026-12-08): fire-and-forget (D4),
+архив+скрипт кладутся в /tmp узла, запуск detached, волны 1→2→3.
 """
 
 import shlex
@@ -9,9 +12,22 @@ import sys
 from pathlib import Path
 
 from config.arch_map import NEBULA_ARCH_MAP
+from config.generator import ADMIN_GROUP, _norm_groups
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = PROJECT_DIR / "templates"
+
+SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
+
+
+def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
+    """Волна деплоя (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1: admin — последний)."""
+    groups = _norm_groups(node_data.get("groups", []))
+    if ADMIN_GROUP in groups:
+        return 3
+    if is_lighthouse:
+        return 2
+    return 1
 
 
 class Deployer:
@@ -206,17 +222,21 @@ systemctl enable nebula
         dry_run: bool = False,
         max_workers: int = 5,
     ) -> dict:
-        """Деплой конфигов на удалённые сервера (параллельно через ThreadPoolExecutor).
+        """Волновой деплой (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1).
 
-        Возвращает: {"deployed": [...], "failed": [...], "skipped": [...]}
+        Волны запускаются строго последовательно, внутри волны — параллельно.
+        Fire-and-forget (D4): менеджер scp-ит архив+скрипт в /tmp узла,
+        запускает detached и забывает.
+        Возвращает: {"deployed": [...], "failed": [...], "skipped": [...], "waves": [...]}
         """
         import concurrent.futures
 
         all_nodes = {**lighthouses, **hosts}
-        results = {"deployed": [], "failed": [], "skipped": []}
+        lh_names = set(lighthouses)
+        results: dict = {"deployed": [], "failed": [], "skipped": [], "waves": []}
 
-        # 1. Валидация и сбор списка задач (серийно — быстро)
-        tasks = []
+        # 1. Валидация и раскладка по волнам (серийно — быстро)
+        waves: dict[int, list[tuple]] = {1: [], 2: [], 3: []}
         for node_name, node_data in all_nodes.items():
             ssh_target = node_data.get("ssh_target", "")
             if not ssh_target:
@@ -225,8 +245,7 @@ systemctl enable nebula
 
             parts = ssh_target.rsplit(":", 1)
             if len(parts) != 2:
-                err = f"invalid ssh_target: {ssh_target}"
-                results["failed"].append({"node": node_name, "error": err})
+                results["failed"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
                 continue
 
             remote_host, remote_base = parts
@@ -235,46 +254,93 @@ systemctl enable nebula
                 results["failed"].append({"node": node_name, "error": f"output dir not found: {node_dir}"})
                 continue
 
-            tasks.append((node_name, remote_host, remote_base, dry_run))
+            waves[_wave_of(node_name, node_data, node_name in lh_names)].append((node_name, remote_host, remote_base))
 
-        if not tasks:
-            return results
-
-        # 2. Параллельный деплой
-        def _deploy_one(args):
-            node_name, remote_host, remote_base, dry_run_flag = args
-            sys.stderr.write(f"Deploy: processing node={node_name}\n")
+        # 2. Волны: запуск последовательный, внутри волны параллельный
+        for wave_num in (1, 2, 3):
+            wave_tasks = waves[wave_num]
+            if not wave_tasks:
+                continue
+            results["waves"].append({"wave": wave_num, "nodes": [t[0] for t in wave_tasks]})
+            if dry_run:
+                for node_name, remote_host, remote_base in wave_tasks:
+                    results["deployed"].append(
+                        {"node": node_name, "host": remote_host, "remote_path": remote_base, "dry_run": True}
+                    )
+                continue
+            sys.stderr.write(f"Deploy wave {wave_num}: {len(wave_tasks)} node(s)\n")
             sys.stderr.flush()
-            return self.deploy_single_node(remote_host, remote_base, node_name, dry_run=dry_run_flag)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
-            futures = {pool.submit(_deploy_one, t): t[0] for t in tasks}
-            for future in concurrent.futures.as_completed(futures):
-                node_name = futures[future]
-                try:
-                    res = future.result()
-                except Exception as e:
-                    results["failed"].append({"node": node_name, "error": str(e)})
-                    continue
-                if res["ok"]:
-                    if dry_run and res.get("dry_run"):
-                        results["deployed"].append(
-                            {
-                                "node": node_name,
-                                "host": next((t[1] for t in tasks if t[0] == node_name), ""),
-                                "files": res.get("files", []),
-                                "remote_path": res.get("remote_path"),
-                                "dry_run": True,
-                            }
-                        )
+            def _deploy_one(task):
+                node_name, remote_host, remote_base = task
+                return self.stage_and_launch(remote_host, remote_base, node_name)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = {pool.submit(_deploy_one, t): t[0] for t in wave_tasks}
+                for future in concurrent.futures.as_completed(futures):
+                    node_name = futures[future]
+                    try:
+                        res = future.result()
+                    except Exception as e:
+                        results["failed"].append({"node": node_name, "error": str(e)})
+                        continue
+                    if res["launched"]:
+                        results["deployed"].append({"node": node_name, "launched": True, "message": res["message"]})
                     else:
-                        results["deployed"].append({"node": node_name, "output": res.get("message", "")})
-                else:
-                    sys.stderr.write(f"Deploy: ERROR {node_name}: {res['message']}\n")
-                    sys.stderr.flush()
-                    results["failed"].append({"node": node_name, "error": res["message"]})
+                        sys.stderr.write(f"Deploy: ERROR {node_name}: {res['message']}\n")
+                        sys.stderr.flush()
+                        results["failed"].append({"node": node_name, "error": res["message"]})
 
         return results
+
+    def stage_and_launch(self, host: str, remote_base: str, node_name: str, dry_run: bool = False) -> dict:
+        """Fire-and-forget деплой (D4/D5): scp архив+скрипт в /tmp узла, запуск detached.
+
+        Возвращает {"node", "launched": bool, "message"}.
+        Ошибка scp (узел недоступен) → launched=False.
+        Ошибка запуска (тунель умер вместе с командой) → по D4 НЕ провал.
+        """
+        if dry_run:
+            return {"node": node_name, "launched": False, "dry_run": True, "message": "dry run"}
+
+        node_dir = PROJECT_DIR / "output" / node_name
+        archive = node_dir / f"{node_name}.tar.gz"
+        script = node_dir / "deploy.sh"
+        if not archive.is_file() or not script.is_file():
+            return {
+                "node": node_name,
+                "launched": False,
+                "message": f"archive or deploy.sh not found in {node_dir} — run generate first",
+            }
+
+        remote_archive = f"/tmp/nebula-{node_name}.tar.gz"
+        remote_script = f"/tmp/nebula-deploy-{node_name}.sh"
+
+        # 1. scp архива и скрипта в /tmp узла (пока тунель жив)
+        for local, remote in ((archive, remote_archive), (script, remote_script)):
+            r = subprocess.run(
+                ["scp", *SSH_BASE, str(local), f"{host}:{remote}"],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if r.returncode != 0:
+                return {"node": node_name, "launched": False, "message": f"scp {remote}: {r.stderr.strip()[:300]}"}
+
+        # 2. Запуск detached — D4: ошибку запуска (тунель умер) не считаем провалом
+        launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
+        try:
+            subprocess.run(
+                ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, launch_cmd],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+        except (subprocess.TimeoutExpired, OSError) as e:
+            sys.stderr.write(f"Deploy launch note {node_name}: {e}\n")
+            sys.stderr.flush()
+
+        return {"node": node_name, "launched": True, "message": f"launched on {host} (fire-and-forget)"}
 
     def remove_nebula(self, host: str, remote_base: str, node_name: str = "unknown") -> tuple[bool, str]:
         """Удаляет Nebula с удалённого сервера."""
@@ -312,124 +378,3 @@ systemctl enable nebula
                 return False, err
         print(f"Remove: OK {node_name}", flush=True)
         return True, "Nebula removed"
-
-    def deploy_single_node(self, host: str, remote_base: str, node_name: str, dry_run: bool = False) -> dict:
-        """Деплой Nebula на один узел. Возвращает {ok, message, dry_run?, files?, remote_path?}."""
-        node_dir = PROJECT_DIR / "output" / node_name
-        if not node_dir.exists():
-            return {"ok": False, "message": f"output dir not found: {node_dir}"}
-
-        all_files = [f for f in node_dir.iterdir() if f.is_file()]
-
-        if dry_run:
-            return {
-                "ok": True,
-                "message": "dry run",
-                "dry_run": True,
-                "files": [f.name for f in all_files],
-                "remote_path": remote_base,
-            }
-
-        # 1. Binaries
-        ok, msg = self.deploy_binaries(host, remote_base)
-        if not ok:
-            return {"ok": False, "message": f"binaries: {msg}"}
-
-        # 2. Service
-        ok, msg = self.deploy_service(host, remote_base)
-        if not ok:
-            return {"ok": False, "message": f"service: {msg}"}
-
-        # 3. Backup config
-        rb = shlex.quote(remote_base)
-        subprocess.run(
-            [
-                "ssh",
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/tmp/nebula_known_hosts",
-                host,
-                f"cp -f {rb}/config.yaml {rb}/config.yaml.bak 2>/dev/null || true",
-            ],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
-
-        # 4. SCP
-        scp_args = (
-            ["scp", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
-            + [str(f) for f in all_files]
-            + [f"{shlex.quote(host)}:{shlex.quote(remote_base)}/"]
-        )
-        scp_result = subprocess.run(scp_args, capture_output=True, text=True, timeout=120)
-        if scp_result.returncode != 0:
-            return {"ok": False, "message": f"scp: {scp_result.stderr[:300]}"}
-
-        # 5. Test config
-        test_args = [
-            "ssh",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/tmp/nebula_known_hosts",
-            host,
-            f"{shlex.quote(remote_base)}/nebula -test -config {shlex.quote(remote_base)}/config.yaml",
-        ]
-        test_result = subprocess.run(test_args, capture_output=True, text=True, timeout=30)
-        if test_result.returncode != 0:
-            # Rollback
-            subprocess.run(
-                [
-                    "ssh",
-                    "-o",
-                    "StrictHostKeyChecking=no",
-                    "-o",
-                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
-                    host,
-                    f"test -f {shlex.quote(remote_base)}/config.yaml.bak && "
-                    f"cp -f {shlex.quote(remote_base)}/config.yaml.bak {shlex.quote(remote_base)}/config.yaml",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            err_msg = f"config test failed (rc={test_result.returncode}): "
-            stderr_out = test_result.stderr.strip()
-            stdout_out = test_result.stdout.strip()
-            if stderr_out:
-                err_msg += stderr_out[:500]
-            if stdout_out:
-                err_msg += stdout_out[-500:]
-            if not (stderr_out or stdout_out):
-                err_msg += "(no output)"
-            return {"ok": False, "message": err_msg}
-
-        # 6. Restart
-        stop_cmd = (
-            "systemctl stop nebula 2>/dev/null; "
-            "sleep 1; systemctl start nebula && "
-            "sleep 2 && systemctl status nebula --no-pager | head -5"
-        )
-        stop = subprocess.run(
-            [
-                "ssh",
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/tmp/nebula_known_hosts",
-                host,
-                stop_cmd,
-            ],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if stop.returncode == 0:
-            msg = f"Deploy OK: {stop.stdout[:500]}"
-            print(f"Deploy: OK {node_name}", flush=True)
-            return {"ok": True, "message": msg}
-        err = f"restart failed: {stop.stderr[:300]}"
-        print(f"Deploy: ERROR {node_name}: {err}", flush=True)
-        return {"ok": False, "message": err}

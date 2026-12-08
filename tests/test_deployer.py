@@ -153,6 +153,89 @@ class TestDeployerDeployConfigs:
             assert len(result["failed"]) == 1
 
 
+class TestStageAndLaunch:
+    """Тесты fire-and-forget деплоя (D4/D5)."""
+
+    @pytest.fixture
+    def deployer(self):
+        return Deployer()
+
+    @pytest.fixture
+    def node_files(self, tmp_path):
+        node_dir = tmp_path / "output" / "n1"
+        node_dir.mkdir(parents=True)
+        (node_dir / "n1.tar.gz").write_text("fake")
+        (node_dir / "deploy.sh").write_text("fake")
+        return tmp_path
+
+    def test_scp_fail_not_launched(self, deployer, node_files):
+        """Ошибка scp (узел недоступен) → launched=False."""
+        with (
+            patch("config.deployer.PROJECT_DIR", node_files),
+            patch("subprocess.run") as mock_run,
+        ):
+            mock_run.return_value = MagicMock(returncode=1, stderr="Connection refused")
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is False
+            assert "scp" in res["message"].lower()
+
+    def test_launch_timeout_still_launched(self, deployer, node_files):
+        """D4: обрыв тунеля при запуске НЕ провал → launched=True."""
+        with (
+            patch("config.deployer.PROJECT_DIR", node_files),
+            patch("subprocess.run") as mock_run,
+        ):
+            mock_run.side_effect = [
+                MagicMock(returncode=0),  # scp archive
+                MagicMock(returncode=0),  # scp script
+                subprocess.TimeoutExpired(cmd="ssh", timeout=15),  # launch
+            ]
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is True
+
+    def test_missing_archive_not_launched(self, deployer, tmp_path):
+        """Нет архива/скрипта → launched=False без вызова ssh/scp."""
+        empty = tmp_path / "output" / "n1"
+        empty.mkdir(parents=True)
+        with patch("config.deployer.PROJECT_DIR", tmp_path), patch("subprocess.run") as mock_run:
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is False
+            mock_run.assert_not_called()
+
+
+class TestWaveOrder:
+    """Тесты порядка волн: 1=обычные, 2=маяки, 3=admin (D1)."""
+
+    def test_waves_run_in_order(self, tmp_path):
+        deployer = Deployer()
+        for name in ("plain", "lh", "admin-node"):
+            (tmp_path / "output" / name).mkdir(parents=True)
+
+        calls: list[str] = []
+
+        def fake_stage(host, remote_base, node_name):
+            calls.append(node_name)
+            return {"node": node_name, "launched": True, "message": "ok"}
+
+        config = {
+            "lighthouse": {"lh": {"groups": "home", "ssh_target": "root@lh-h:/etc/nebula"}},
+            "hosts": {
+                "plain": {"groups": "home", "ssh_target": "root@plain-h:/etc/nebula"},
+                "admin-node": {"groups": "home,admin", "ssh_target": "root@admin-h:/etc/nebula"},
+            },
+        }
+        with (
+            patch("config.deployer.PROJECT_DIR", tmp_path),
+            patch.object(Deployer, "stage_and_launch", side_effect=fake_stage),
+        ):
+            result = deployer.deploy_configs(config, config["lighthouse"], config["hosts"])
+
+        assert [w["wave"] for w in result["waves"]] == [1, 2, 3]
+        assert calls == ["plain", "lh", "admin-node"]
+        assert len(result["deployed"]) == 3
+        assert not result["failed"]
+
+
 class TestDeployerRemoveNebula:
     """Тесты удаления Nebula."""
 

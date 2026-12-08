@@ -160,8 +160,8 @@ async def deploy_single(request: Request):
     remote_host, remote_base = parts
 
     def _blocking_work():
-        res = shared.dep.deploy_single_node(remote_host, remote_base, node_name)
-        return res["ok"], res["message"]
+        res = shared.dep.stage_and_launch(remote_host, remote_base, node_name)
+        return res["launched"], res["message"]
 
     ok, msg = await asyncio.to_thread(_blocking_work)
     print(f"Deploy single: node={node_name} result={ok} msg={msg[:100]}", flush=True)

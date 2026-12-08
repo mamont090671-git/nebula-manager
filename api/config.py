@@ -16,6 +16,9 @@ from . import shared
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
+# D2: версия nebula фиксируется (task_plan.md)
+NEBULA_VERSION = "1.12.0"
+
 
 @router.get("")
 def get_config():
@@ -133,7 +136,7 @@ def _generate_configs_impl(body: dict) -> dict:
                 status_code=500,
                 detail=(f"Neizvestnaya arkhitektura: {os.uname().machine}. Podderzhivaemye: {SUPPORTED_PLATFORMS}"),
             )
-        url = f"https://github.com/slackhq/nebula/releases/download/v1.12.0/nebula-linux-{arch}.tar.gz"
+        url = f"https://github.com/slackhq/nebula/releases/download/v{NEBULA_VERSION}/nebula-linux-{arch}.tar.gz"
         try:
             req = urllib.request.Request(url)
             ssl_ctx = ssl.create_default_context()
@@ -289,11 +292,9 @@ def _generate_configs_impl(body: dict) -> dict:
         node_dir.mkdir(parents=True, exist_ok=True)
         remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
         remote_base_q = shlex.quote(remote_base)
-        ssh_target_q = shlex.quote(ssh_target)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
-        script = script.replace("{{SSH_TARGET}}", ssh_target_q)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
-        script = script.replace("{{CERT_NAME}}", node_name)
+        script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
@@ -310,28 +311,28 @@ def _generate_configs_impl(body: dict) -> dict:
     if warnings_list:
         generated["warnings"] = warnings_list
 
-    # ── Pack tar.gz for nodes without SSH target ──
+    # ── Pack tar.gz для ВСЕХ узлов (Фаза 1 плана: архив едет на узел при деплое) ──
     import tarfile as _tf
 
     packed = []
-    for node_name, node_data in {**lighthouses, **hosts}.items():
-        ssh_target = node_data.get("ssh_target", "")
-        if ssh_target:
-            continue
+    for node_name in {**lighthouses, **hosts}:
         node_dir = shared.OUTPUT_DIR / node_name
         if not node_dir.is_dir():
             continue
-        # Skip if nothing was generated (no cert/config for this node)
-        has_config = node_dir.joinpath("config.yaml").exists()
-        has_crt = bool(list(node_dir.glob("*.crt")))
-        has_key = bool(list(node_dir.glob("*.key")))
-        if not (has_config or has_crt or has_key):
+        # Явный список: только то, что нужно узлу (plan A1/A6)
+        members = [
+            node_dir / "config.yaml",
+            node_dir / "ca.crt",
+            node_dir / f"{node_name}.crt",
+            node_dir / f"{node_name}.key",
+        ]
+        members = [m for m in members if m.is_file()]
+        if not members:
             continue
         archive_path = node_dir / f"{node_name}.tar.gz"
         with _tf.open(str(archive_path), "w:gz", compresslevel=9) as tar:
-            for f in node_dir.iterdir():
-                if f.is_file():
-                    tar.add(f, arcname=f.name)
+            for m in members:
+                tar.add(m, arcname=m.name)
         packed.append(node_name)
 
     generated["packed_no_ssh"] = packed

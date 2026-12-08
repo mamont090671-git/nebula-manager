@@ -65,8 +65,7 @@ flowchart LR
 - Config validation (CIDR, port, ssh_target, blocklist)
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
-- SSH config deployment to servers with `nebula -test` validation
-- Nebula binary deploy (auto arch detection, download from GitHub Releases)
+- SSH config deployment: fire-and-forget — the manager puts archive+script in the node's `/tmp` and launches it detached; the node itself detects arch and installs nebula v1.12.0 binaries
 - systemd service creation (`nebula.service`)
 - Config auto-backup before writes
 - Deploy to all nodes (`POST /api/deploy`) or single node
@@ -74,7 +73,7 @@ flowchart LR
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
-|- Auto-pack `output/<node>/<node>.tar.gz` for nodes without `ssh_target` (config + certs + deploy.sh)
+|- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs)
 |- Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
 |- Deploy single node (`POST /api/deploy/deploy-single`)
 

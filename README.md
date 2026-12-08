@@ -65,8 +65,7 @@ flowchart LR
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
 - Генерация CA-сертификата с шифрованием ключа (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
-- Деплой конфига на серверы (SSH) с валидацией `nebula -test`
-- Деплой бинарников Nebula (автоопределение архитектуры, скачивание с GitHub Releases)
+- Деплой конфига на серверы (SSH): fire-and-forget — менеджер кладёт архив+скрипт в `/tmp` узла и запускает detached; архитектуру и бинарники v1.12.0 ставит сам узел
 - Создание systemd сервиса (`nebula.service`)
 - Автобэкап конфига перед записью
 - Деплой на все узлы (`POST /api/deploy`) или на один узел
@@ -74,7 +73,7 @@ flowchart LR
 - Динамический инвентарь Ansible
 - Relay-серверы автоподтягиваются из узлов с `am_relay: true`
 - Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
-- Авто-упаковка `output/<node>/<node>.tar.gz` для узлов без `ssh_target` (конфиг + сертификаты + deploy.sh)
+- Авто-упаковка `output/<node>/<node>.tar.gz` для всех узлов (конфиг + ca.crt + сертификаты)
 
 ### Безопасность
 - **API-токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token

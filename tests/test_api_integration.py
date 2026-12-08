@@ -273,12 +273,12 @@ class TestDeployPush:
         output_dir = tmp_path / "output"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
-        for f in ["config.yaml", "lh-1.crt", "lh-1.key"]:
+        for f in ["config.yaml", "lh-1.crt", "lh-1.key", "lh-1.tar.gz", "deploy.sh"]:
             (lh_dir / f).write_text("fake")
 
         server_dir = output_dir / "server-1"
         server_dir.mkdir(parents=True)
-        for f in ["config.yaml", "server-1.crt", "server-1.key"]:
+        for f in ["config.yaml", "server-1.crt", "server-1.key", "server-1.tar.gz", "deploy.sh"]:
             (server_dir / f).write_text("fake")
 
         call_count = [0]
