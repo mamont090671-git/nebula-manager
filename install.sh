@@ -143,7 +143,8 @@ ensure_gcc() {
     command -v gcc >/dev/null 2>&1
 }
 if ensure_gcc && [ -f "$SCRIPT_DIR/fast_ping.c" ]; then
-    if gcc -O2 -pthread -o "$SCRIPT_DIR/fast_ping" "$SCRIPT_DIR/fast_ping.c"; then
+    # -lm обязателен: sqrt() на ARM64 эмитится как вызов libm (на x86-64 встраивается в sqrtsd)
+    if gcc -O2 -pthread -o "$SCRIPT_DIR/fast_ping" "$SCRIPT_DIR/fast_ping.c" -lm; then
         echo "  fast_ping собран"
         if [ "$(id -u)" -eq 0 ] && command -v setcap >/dev/null 2>&1; then
             setcap cap_net_raw+ep "$SCRIPT_DIR/fast_ping"
