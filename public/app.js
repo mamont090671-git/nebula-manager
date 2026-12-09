@@ -95,6 +95,7 @@ let _tooltipTimer = null;
 function showTooltip(text, el) {
   if (!tooltipEl) return;
   tooltipEl.textContent = text;
+  tooltipEl.classList.toggle('multiline', text.includes('\n'));
   tooltipEl.classList.add('visible');
   const rect = el.getBoundingClientRect();
   const w = tooltipEl.offsetWidth || 100;
@@ -591,6 +592,11 @@ function renderNodes() {
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Download deployment package">S</button>` : '';
+    const ips = [];
+    if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
+    if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);
+    if (n.ip_public) ips.push('public: ' + n.ip_public);
+    if (n.ip_local) ips.push('local: ' + n.ip_local);
     el.innerHTML = `
       <div class='node-header'>
         <span class='icon'>${icon}</span>
@@ -619,6 +625,7 @@ function renderNodes() {
       <div class="conn-dot br" data-side="bottom" data-node="${n.id}"></div>
     `;
     el.addEventListener('mousedown', e => onNodeMouseDown(e, n));
+    if (ips.length) el.setAttribute('data-tooltip', ips.join('\n'));
     el.querySelectorAll('.conn-dot').forEach(dot => {
       dot.addEventListener('mousedown', e => {
         e.stopPropagation();
