@@ -65,7 +65,7 @@ flowchart LR
 - Config validation (CIDR, port, ssh_target, blocklist)
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
-- SSH config deployment: fire-and-forget — the manager puts archive+script in the node's `/tmp` and launches it detached; the node itself detects arch and installs nebula v1.12.0 binaries
+- SSH config deployment: fire-and-forget — the manager puts archive+script in the node's `/tmp` and launches it detached; the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
 - systemd service creation (`nebula.service`)
 - Config auto-backup before writes
 - Deploy to all nodes (`POST /api/deploy`) or single node
@@ -73,9 +73,9 @@ flowchart LR
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
-|- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs)
-|- Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
-|- Deploy single node (`POST /api/deploy/deploy-single`)
+- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs)
+- Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
+- Deploy single node (`POST /api/deploy/deploy-single`)
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -112,10 +112,12 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
 - Archive download button (S) on node cards without SSH target
+- Tooltip with all node IPs on card hover (nebula v4, nebula v6, public, local)
+- Node ping every minute via fast_ping: reachable IPv4 addresses highlighted green (`GET /api/ping`)
 
 ### Configuration
 - **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` from `.env` (no hardcoded values)
-- **Auto-install:** `install.sh` — Python, pip, venv, .env, token
+- **Auto-install:** `install.sh` — Python, pip, venv, .env, token, fast_ping build (gcc + -lm)
 - **Run:** `run.sh` — source .env + activate venv + uvicorn
 - **Template:** `.env.example` — all variables with defaults
 - **server_config.py:** `get_host()`, `get_port()` — read .env
@@ -219,6 +221,8 @@ volumes:
 The container will automatically pick up `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
 Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read-only volume).
 
+> **Note:** `GET /api/ping` returns 503 in the Docker container — the image has no gcc and does not build `fast_ping`. Build it inside the container or mount the binary.
+
 ## Authentication
 
 **Default — enabled.** On first run, if `NEBULA_MANAGER_API_TOKEN` is not set — a random token is auto-generated with 30-day expiry, written to `.env` (0600 permissions).
@@ -238,6 +242,12 @@ After that, a token modal will appear in the browser on login — enter the same
 
 Renew: `./enable-auth.sh --rotate`
 
+## Usage
+
+> **Order:** first node → export → other nodes → auto.
+
+### Step 1: First Node (Lighthouse)
+
 Click `+ Node` → fill:
 
 1. **Name** → `mh`
@@ -255,8 +265,6 @@ Click `+ Node` → fill:
 **DO NOT check:** Use relays (a relay node doesn't need relay itself).
 
 Click `Save`.
-
-### Step 1: First Node (Lighthouse)
 
 > **Note:** config-nebula.yaml is created automatically when saving the first node.
 
@@ -311,7 +319,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 # Push
 curl -X POST http://127.0.0.1:3000/api/deploy/push
-
+```
 
 #### Remove Nebula from a node
 ```bash
@@ -377,7 +385,8 @@ nebula-manager/
 │   ├── deploy.py              # Deploy
 │   ├── map.py                 # Topology map
 │   ├── env.py                 # Environment variables
-│   └── misc.py                # Backup, inventory, shutdown
+│   ├── misc.py                # Backup, inventory, shutdown
+│   └── ping.py                # Node ping (fast_ping)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
@@ -403,8 +412,10 @@ nebula-manager/
 │   ├── test_ip_allocator.py
 │   ├── test_api.py
 │   ├── test_api_integration.py
+│   ├── test_api_ping.py
 │   └── test_config_mapping.py
 ├── docs/                      # API documentation
+├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config (not committed)
@@ -416,6 +427,8 @@ nebula-manager/
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Docker exclusions
 ├── pyproject.toml             # deps + ruff + pytest
+├── uv.lock                    # locked dependencies
+├── fast_ping.c                # fast_ping source (binary is gitignored)
 ├── README.md
 ├── README-EN.md
 └── LICENSE

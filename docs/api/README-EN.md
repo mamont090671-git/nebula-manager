@@ -20,7 +20,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
   - [GET /api/certs/status](#get-apicertsstatus)
   - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
-  - [GET /api/certs/renew-expiring](#get-apicerts-renew-expiring)
+  - [GET /api/certs/renew-expiring](#get-apicertsrenew-expiring)
   - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
 - [Deploy](#deploy)
   - [POST /api/deploy/dry-run](#post-apideploydry-run)
@@ -41,7 +41,6 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
-- [Node Ping](#ping)
 - [GET /api/ping](#get-apiping)
 
 ---

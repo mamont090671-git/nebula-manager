@@ -65,7 +65,7 @@ flowchart LR
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
 - Генерация CA-сертификата с шифрованием ключа (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
-- Деплой конфига на серверы (SSH): fire-and-forget — менеджер кладёт архив+скрипт в `/tmp` узла и запускает detached; архитектуру и бинарники v1.12.0 ставит сам узел
+- Деплой конфига на серверы (SSH): fire-and-forget — менеджер кладёт архив+скрипт в `/tmp` узла и запускает detached; архитектуру и бинарники v1.12.0 ставит сам узел; узел проверяет версию бинарников (`nebula -version`) и пропускает скачивание, если уже стоит нужная
 - Создание systemd сервиса (`nebula.service`)
 - Автобэкап конфига перед записью
 - Деплой на все узлы (`POST /api/deploy`) или на один узел
@@ -110,10 +110,12 @@ flowchart LR
 - 9 точек подключения на карточках (4 края + 4 угла)
 - Логирование деплоя/удаления в консоль сервера (print+flush)
 - Кнопка скачивания архива (S) на карточках узлов без SSH target
+- Тултип со всеми IP узла при наведении на карточку (nebula v4, nebula v6, public, local)
+- Пинг всех IPv4-адресов узлов раз в минуту (fast_ping): доступные адреса подсвечиваются зелёным (`GET /api/ping`)
 
 ### Конфигурация
 - **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` из `.env` (не хардкод)
-- **Автоустановка:** `install.sh` — Python, pip, venv, .env, токен
+- **Автоустановка:** `install.sh` — Python, pip, venv, .env, токен, компиляция fast_ping (gcc + -lm)
 - **Запуск:** `run.sh` — source .env + activate venv + uvicorn
 - **Шаблон:** `.env.example` — все переменные с дефолтами
 - **server_config.py:** `get_host()`, `get_port()` — чтение .env
@@ -217,6 +219,8 @@ volumes:
 
 Контейнер автоматически подхватит `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
 Отпечатки новых серверов пишутся в `/tmp/nebula_known_hosts` (не в read-only том).
+
+> **Примечание:** `GET /api/ping` в Docker-контейнере вернёт 503 — в образе нет gcc и бинарник `fast_ping` не собирается. Соберите его внутри контейнера или примонтируйте бинарник.
 
 ## Аутентификация
 
@@ -380,7 +384,8 @@ nebula-manager/
 │   ├── deploy.py              # Деплой
 │   ├── map.py                 # Карта топологии
 │   ├── env.py                 # Переменные окружения
-│   └── misc.py                # Backup, inventory, shutdown
+│   ├── misc.py                # Backup, inventory, shutdown
+│   └── ping.py                # Пинг узлов (fast_ping)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
@@ -406,8 +411,10 @@ nebula-manager/
 │   ├── test_ip_allocator.py
 │   ├── test_api.py
 │   ├── test_api_integration.py
+│   ├── test_api_ping.py
 │   └── test_config_mapping.py
 ├── docs/                      # Документация (API)
+├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг (не в репо)
@@ -419,6 +426,8 @@ nebula-manager/
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Исключения Docker
 ├── pyproject.toml             # зависимости + ruff + pytest
+├── uv.lock                    # зафиксированные зависимости
+├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
 ├── README.md
 ├── README-EN.md
 └── LICENSE
