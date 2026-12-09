@@ -41,6 +41,8 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
+- [Node Ping](#ping)
+- [GET /api/ping](#get-apiping)
 
 ---
 
@@ -660,6 +662,28 @@ curl -X POST http://127.0.0.1:3000/api/auth/rotate
 ```
 
 **Response `403`:** `{"detail": "Unauthorized"}` (если токен невалиден)
+
+</details>
+
+<details id="get-apiping">
+<summary>GET `/api/ping`</summary>
+
+Pings all IPv4 addresses from node cards (nebula ipv4, public, local) via the `fast_ping` binary in the project root. The binary is built by the installer (`install.sh`) from `fast_ping.c`.
+
+```bash
+curl http://127.0.0.1:3000/api/ping
+```
+
+**Response:**
+```json
+{"results": {"192.168.10.105": "up", "203.0.113.10": "down"}}
+```
+
+`up` — address reachable (ONLINE), `down` — unreachable (OFFLINE/ERROR). Empty object — no addresses in config or fast_ping not built.
+
+**Response `503`:** `{"detail": "fast_ping not built — run install.sh"}` (binary missing)
+
+Total fast_ping call timeout is 5 seconds; on expiry returns `{"results": {}, "error": "fast_ping timeout"}`.
 
 </details>
 

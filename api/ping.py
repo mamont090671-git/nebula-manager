@@ -1,0 +1,94 @@
+"""Ping endpoints: fast_ping по всем IPv4-адресам карточек узлов."""
+
+import re
+import subprocess
+
+import yaml
+from fastapi import APIRouter, HTTPException
+
+from . import shared
+
+router = APIRouter(prefix="/api/ping", tags=["ping"])
+
+FAST_PING = shared.PROJECT_DIR / "fast_ping"
+PING_TIMEOUT = 5  # секунд на весь вызов (D6)
+
+_STATUS_RE = re.compile(r"\[\s*(ONLINE|OFFLINE|ERROR)\s*\]\s*(\S+)")
+_ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def collect_ping_targets(config: dict) -> list[str]:
+    """Собрать все IPv4-адреса из карточек узлов.
+
+    Источники на каждый узел: nebula_ip.ipv4 (dict или строка),
+    public_ip / ip_public, ip_local. Пустые пропускаются, CIDR-префикс
+    срезается, дубли убираются с сохранением порядка.
+    """
+    targets: list[str] = []
+    seen: set[str] = set()
+    nodes = {**(config.get("lighthouse") or {}), **(config.get("hosts") or {})}
+    for node in nodes.values():
+        if not isinstance(node, dict):
+            continue
+        candidates = []
+        nebula_ip = node.get("nebula_ip")
+        if isinstance(nebula_ip, dict):
+            candidates.append(nebula_ip.get("ipv4", ""))
+        elif isinstance(nebula_ip, str):
+            candidates.append(nebula_ip)
+        candidates.append(node.get("public_ip", "") or node.get("ip_public", ""))
+        candidates.append(node.get("ip_local", ""))
+        for raw in candidates:
+            addr = str(raw or "").strip().split("/")[0]
+            if addr and addr not in seen:
+                seen.add(addr)
+                targets.append(addr)
+    return targets
+
+
+def parse_ping_output(stdout: str) -> dict[str, str]:
+    """Разобрать вывод fast_ping: ONLINE → up, OFFLINE/ERROR → down."""
+    stdout = _ANSI_RE.sub("", stdout)
+    results: dict[str, str] = {}
+    for line in stdout.splitlines():
+        m = _STATUS_RE.search(line)
+        if not m:
+            continue
+        status, addr = m.group(1), m.group(2)
+        results[addr] = "up" if status == "ONLINE" else "down"
+    return results
+
+
+def _load_config() -> dict | None:
+    """Читать конфиг по актуальному shared.CONFIG_PATH (учитывает monkeypatch в тестах)."""
+    path = shared.CONFIG_PATH
+    if not path.exists():
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            return yaml.safe_load(f) or {}
+    except (OSError, yaml.YAMLError):
+        return None
+
+
+@router.get("")
+def ping_all():
+    """GET /api/ping — пинг всех IPv4-адресов узлов через fast_ping."""
+    if not FAST_PING.is_file():
+        raise HTTPException(status_code=503, detail="fast_ping not built — run install.sh")
+    config = _load_config()
+    targets = collect_ping_targets(config) if config else []
+    if not targets:
+        return {"results": {}}
+    try:
+        proc = subprocess.run(
+            [str(FAST_PING), "-c", "1", *targets],
+            capture_output=True,
+            text=True,
+            timeout=PING_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return {"results": {}, "error": "fast_ping timeout"}
+    except OSError as e:
+        return {"results": {}, "error": str(e)}
+    return {"results": parse_ping_output(proc.stdout)}

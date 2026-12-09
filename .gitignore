@@ -16,6 +16,7 @@ config-nebula.yaml
 output/
 output/ca/
 for-all/
+/fast_ping
 *.log
 server.log
 

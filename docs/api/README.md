@@ -41,6 +41,8 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
+- [Пинг узлов](#ping)
+- [GET /api/ping](#get-apiping)
 
 ---
 
@@ -656,6 +658,28 @@ curl -X POST http://127.0.0.1:3000/api/auth/rotate
 ```
 
 **Response `403`:** `{"detail": "Unauthorized"}` (если токен невалиден)
+
+</details>
+
+<details id="get-apiping">
+<summary>GET `/api/ping`</summary>
+
+Пингует все IPv4-адреса из карточек узлов (nebula ipv4, public, local) через бинарник `fast_ping` в корне проекта. Бинарник собирается установщиком (`install.sh`) из `fast_ping.c`.
+
+```bash
+curl http://127.0.0.1:3000/api/ping
+```
+
+**Response:**
+```json
+{"results": {"192.168.10.105": "up", "203.0.113.10": "down"}}
+```
+
+`up` — адрес доступен (ONLINE), `down` — недоступен (OFFLINE/ERROR). Пустой объект — нет адресов в конфиге или fast_ping не собран.
+
+**Response `503`:** `{"detail": "fast_ping not built — run install.sh"}` (бинарник отсутствует)
+
+Таймаут всего вызова fast_ping — 5 секунд; при превышении возвращается `{"results": {}, "error": "fast_ping timeout"}`.
 
 </details>
 

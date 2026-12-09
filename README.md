@@ -365,6 +365,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 27 | GET | `/api/shutdown-status` | Проверить доступность shutdown |
 | 28 | POST | `/api/shutdown` | Остановить сервер |
 | 29 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
+| 30 | GET | `/api/ping` | Пинг всех IPv4-адресов узлов (fast_ping) |
 
 ## Структура проекта
 

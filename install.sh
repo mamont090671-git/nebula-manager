@@ -120,6 +120,45 @@ else
     echo "  Все зависимости уже установлены"
 fi
 
+# ── 3b. fast_ping: gcc при отсутствии ставим пакетным менеджером, затем компиляция + права ICMP ──
+echo "Проверка fast_ping (gcc)..."
+ensure_gcc() {
+    command -v gcc >/dev/null 2>&1 && return 0
+    echo "  gcc не найден — устанавливаю..."
+    SUDO=""
+    if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then SUDO="sudo"; fi
+    if command -v apt-get >/dev/null 2>&1; then
+        $SUDO apt-get update -qq && $SUDO apt-get install -y gcc
+    elif command -v dnf >/dev/null 2>&1; then
+        $SUDO dnf install -y gcc
+    elif command -v yum >/dev/null 2>&1; then
+        $SUDO yum install -y gcc
+    elif command -v pacman >/dev/null 2>&1; then
+        $SUDO pacman -S --noconfirm gcc
+    elif command -v apk >/dev/null 2>&1; then
+        $SUDO apk add gcc
+    else
+        return 1
+    fi
+    command -v gcc >/dev/null 2>&1
+}
+if ensure_gcc && [ -f "$SCRIPT_DIR/fast_ping.c" ]; then
+    if gcc -O2 -pthread -o "$SCRIPT_DIR/fast_ping" "$SCRIPT_DIR/fast_ping.c"; then
+        echo "  fast_ping собран"
+        if [ "$(id -u)" -eq 0 ] && command -v setcap >/dev/null 2>&1; then
+            setcap cap_net_raw+ep "$SCRIPT_DIR/fast_ping"
+            echo "  setcap cap_net_raw+ep применён"
+        else
+            echo "  Для пинга без root выполните от root: setcap cap_net_raw+ep $SCRIPT_DIR/fast_ping"
+            echo "  или: sysctl net.ipv4.ping_group_range='0 2147483647'"
+        fi
+    else
+        echo "  Предупреждение: компиляция fast_ping не удалась — /api/ping вернёт 503"
+    fi
+else
+    echo "  gcc недоступен или fast_ping.c не найден — fast_ping пропущен, /api/ping вернёт 503"
+fi
+
 # ── 4. Создание/обновление .env ──
 if [ -f "$ENV_FILE" ]; then
     echo ".env уже существует — проверяю флаги..."

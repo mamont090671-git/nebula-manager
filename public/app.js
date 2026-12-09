@@ -80,12 +80,34 @@ function confirmYes() {
 
 document.getElementById('confirm-confirm-btn')?.addEventListener('click', confirmYes);
 
+// ── Ping status (fast_ping через /api/ping) ──
+let _pingTimer = null;
+async function refreshPingStatus() {
+  try {
+    const res = await apiFetch('/api/ping');
+    if (!res.ok) return;
+    const data = await res.json();
+    applyPingStatus(data.results || {});
+  } catch {
+    // тихо: пинг — декоративная подсветка, ошибки не показываем
+  }
+}
+function applyPingStatus(results) {
+  document.querySelectorAll('.node-card [data-ip]').forEach(el => {
+    const ip = el.getAttribute('data-ip');
+    el.classList.toggle('ip-alive', results[ip] === 'up');
+  });
+}
+
 window.addEventListener('load', () => {
   resizeCanvas();
   loadMap();
   loadCaExpiry();
   loadTokenExpiry();
   loadShutdownAllowed();
+  refreshPingStatus();
+  if (_pingTimer) clearInterval(_pingTimer);
+  _pingTimer = setInterval(refreshPingStatus, 60000);
 });
 
 // ── Tooltip via event delegation ──
@@ -582,10 +604,13 @@ function renderNodes() {
     el.style.borderColor = NODE_COLORS[n.type] || '#4a90d9';
     const has_nebula = n.has_nebula ?? (n.ip_nebula || n.ipv6_nebula);
     const icon = ICONS[n.type] || ICONS.other;
+    const v4_attr = n.ip_nebula ? ` data-ip="${String(n.ip_nebula).split('/')[0]}"` : '';
+    const lan_attr = n.ip_local ? ` data-ip="${String(n.ip_local).split('/')[0]}"` : '';
+    const pub_attr = n.ip_public ? ` data-ip="${String(n.ip_public).split('/')[0]}"` : '';
     const nebula_rows = has_nebula ? `
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
-      <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span>${n.ip_local || '—'}</span></span></div>`;
+      <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${n.ip_local || '—'}</span></span></div>`;
     const deploy_buttons = has_nebula ? `
         <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
@@ -607,7 +632,7 @@ function renderNodes() {
         ${has_nebula ? '' : '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">Net device</span>'}
       </div>
       ${nebula_rows}
-      <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span>${n.ip_public || '—'}</span></span></div>
+      <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span${pub_attr}>${n.ip_public || '—'}</span></span></div>
       ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${n.groups.join(', ')}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
