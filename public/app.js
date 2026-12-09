@@ -611,7 +611,8 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${n.ip_local || '—'}</span></span></div>`;
-    const deploy_buttons = has_nebula ? `
+    const can_deploy = has_nebula && (n.ssh_target || n.is_local);
+    const deploy_buttons = can_deploy ? `
         <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
     const ssh_target = n.ssh_target || '';

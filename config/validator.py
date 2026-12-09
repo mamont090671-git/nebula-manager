@@ -6,7 +6,12 @@ Wraps validators.py logic from nebula-config.
 import ipaddress
 import re
 
-from api.shared import CONFIG_PATH
+from api import shared
+
+
+def _config_path():
+    """Динамическое чтение: monkeypatch api.shared.CONFIG_PATH должен работать."""
+    return shared.CONFIG_PATH
 
 
 def _validate_fingerprint(fp: str) -> bool:
@@ -97,12 +102,13 @@ class ConfigValidator:
     @staticmethod
     def load_config() -> dict | None:
         """Загрузить и валидировать config-nebula.yaml."""
-        if not CONFIG_PATH.exists():
+        config_path = _config_path()
+        if not config_path.exists():
             return None
         try:
             import yaml
 
-            with open(CONFIG_PATH, encoding="utf-8") as f:
+            with open(config_path, encoding="utf-8") as f:
                 data = yaml.safe_load(f)
             if not isinstance(data, dict):
                 return None

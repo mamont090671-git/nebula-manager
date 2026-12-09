@@ -458,7 +458,7 @@ curl http://127.0.0.1:3000/api/map/export
 ```json
 {
   "nodes": [
-    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", ...}
+    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, ...}
   ],
   "links": [{"source": "RU", "target": "ASUS", "type": "physical"}],
   "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}

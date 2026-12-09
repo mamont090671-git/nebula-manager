@@ -112,6 +112,7 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
 - Archive download button (S) on node cards without SSH target
+- D/R buttons hidden on node cards without SSH target (except the local node — the machine running the manager; detected automatically by its IPv4)
 - Tooltip with all node IPs on card hover (nebula v4, nebula v6, public, local)
 - Node ping every minute via fast_ping: reachable IPv4 addresses highlighted green (`GET /api/ping`)
 

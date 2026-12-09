@@ -1,6 +1,9 @@
 """Map import/export endpoints (network-map ↔ config-nebula.yaml)."""
 
 import contextlib
+import re
+import socket
+import subprocess
 
 import yaml
 from fastapi import APIRouter, HTTPException
@@ -8,6 +11,45 @@ from fastapi import APIRouter, HTTPException
 from . import shared
 
 router = APIRouter(prefix="/api/map", tags=["map"])
+
+
+def _interface_ipv4() -> set[str]:
+    """Все IPv4 всех интерфейсов: ip(8) на Linux, UDP-connect как фолбэк."""
+    ips: set[str] = set()
+    try:
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True, timeout=5)
+        if out.returncode == 0:
+            for m in re.finditer(r"inet (\d+(?:\.\d+){3})/", out.stdout):
+                ips.add(m.group(1))
+            if ips:
+                return ips
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    # Фолбэк: основной адрес маршрута до наружного сети (connect без отправки пакетов)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        with contextlib.suppress(OSError):
+            s.connect(("8.8.8.8", 80))
+            ips.add(str(s.getsockname()[0]))
+        s.close()
+    except OSError:
+        pass
+    return ips
+
+
+def _local_ipv4_set() -> set[str]:
+    """IPv4-адреса машины, на которой запущен менеджер."""
+    ips: set[str] = set()
+    hostname = socket.gethostname()
+    try:
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            ips.add(str(info[4][0]))
+    except OSError:
+        pass
+    with contextlib.suppress(OSError):
+        ips.add(socket.gethostbyname(hostname))
+    ips |= _interface_ipv4()
+    return ips
 
 
 @router.post("/import")
@@ -147,6 +189,16 @@ def export_map():
 
     nodes = []
     links = list(config.get("_links", []) or [])
+    local_ips = _local_ipv4_set()
+
+    def _is_local(data: dict) -> bool:
+        """Узел локальный, если его IP совпадает с IP машины менеджера."""
+        candidates = (
+            data.get("nebula_ip", {}).get("ipv4", ""),
+            data.get("public_ip", ""),
+            data.get("ip_local", ""),
+        )
+        return any(str(ip).split("/")[0] in local_ips for ip in candidates if ip)
 
     # Читаем позицию облака из конфига
     internet = config.get("internet")
@@ -182,6 +234,7 @@ def export_map():
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
                 "has_nebula": has_nebula,
+                "is_local": _is_local(data),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "ip_suffix": data.get("ip_suffix"),
@@ -213,6 +266,7 @@ def export_map():
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
                 "has_nebula": has_nebula,
+                "is_local": _is_local(data),
                 "x": data.get("_map_x", 0),
                 "y": data.get("_map_y", 0),
                 "deployable": data.get("_deployable", True),

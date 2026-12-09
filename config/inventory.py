@@ -6,15 +6,16 @@ Based on nebula_inventory.py from nebula-config.
 import json
 from typing import Any
 
-from api.shared import CONFIG_PATH
+from api import shared
 
 
 def load_config() -> dict | None:
-    if not CONFIG_PATH.exists():
+    config_path = shared.CONFIG_PATH
+    if not config_path.exists():
         return None
     import yaml
 
-    with open(CONFIG_PATH, encoding="utf-8") as f:
+    with open(config_path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
