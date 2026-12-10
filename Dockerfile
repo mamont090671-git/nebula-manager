@@ -18,14 +18,20 @@ COPY main.py .
 COPY templates/ templates/
 COPY public/ public/
 
+# fast_ping: компиляция из C-источника (gcc только в builder-стадии)
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev && \
+    rm -rf /var/lib/apt/lists/*
+COPY fast_ping.c .
+RUN gcc -O2 -pthread -o fast_ping fast_ping.c -lm
+
 # ── Runtime stage ──
 FROM python:3.14-slim
 
 ARG NEBULA_VERSION=1.12.0
 ARG TARGETARCH
 
-# Установить зависимости
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates ssh-client && \
+# Установить зависимости (libcap2-bin — setcap для fast_ping)
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates ssh-client libcap2-bin && \
     rm -rf /var/lib/apt/lists/*
 
 # Скачать nebula-cert
@@ -57,11 +63,15 @@ COPY --from=builder /build/public/ public/
 COPY --from=builder /build/tests/ tests/
 COPY --from=builder /build/pyproject.toml .
 COPY enable-auth.sh .
+COPY --from=builder /build/fast_ping fast_ping
 
 # Директории для монтирования
 RUN mkdir -p /app/output /app/for-all /app/templates && \
     chown -R nebula:nebula /app && \
     chmod 0700 /app/output
+
+# fast_ping: file caps для non-root ICMP (после chown — он может сбрасывать xattr)
+RUN setcap cap_net_raw+ep /app/fast_ping
 
 USER nebula
 

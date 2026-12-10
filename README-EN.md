@@ -222,8 +222,6 @@ volumes:
 The container will automatically pick up `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
 Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read-only volume).
 
-> **Note:** `GET /api/ping` returns 503 in the Docker container — the image has no gcc and does not build `fast_ping`. Build it inside the container or mount the binary.
-
 ## Authentication
 
 **Default — enabled.** On first run, if `NEBULA_MANAGER_API_TOKEN` is not set — a random token is auto-generated with 30-day expiry, written to `.env` (0600 permissions).
