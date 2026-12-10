@@ -82,6 +82,7 @@ document.getElementById('confirm-confirm-btn')?.addEventListener('click', confir
 
 // ── Ping status (fast_ping через /api/ping) ──
 let _pingTimer = null;
+let pingResults = {};  // ip → 'up' | 'down' — снимок последнего пинга
 async function refreshPingStatus() {
   try {
     const res = await apiFetch('/api/ping');
@@ -93,9 +94,40 @@ async function refreshPingStatus() {
   }
 }
 function applyPingStatus(results) {
+  pingResults = results || {};
   document.querySelectorAll('.node-card [data-ip]').forEach(el => {
     const ip = el.getAttribute('data-ip');
     el.classList.toggle('ip-alive', results[ip] === 'up');
+  });
+  updateLinkDashStyles();
+}
+
+// Узел онлайн, если хотя бы один его IPv4 в статусе 'up' (D4).
+// '__cloud__' → всегда онлайн (D3). Узел без пингуемых IP → офлайн (D2).
+function isNodeOnline(nodeId) {
+  if (nodeId === '__cloud__') return true;
+  const n = nodes.find(x => x.id === nodeId);
+  if (!n) return false;  // висячая ссылка на удалённый узел → статус неизвестен → D2
+  const ips = [n.ip_nebula, n.ip_public, n.ip_local]
+    .map(s => String(s || '').split('/')[0])
+    .filter(Boolean);
+  if (!ips.length) return false;  // D2: нет пингуемых IP → офлайн (пунктир)
+  return ips.some(ip => pingResults[ip] === 'up');
+}
+
+// Линия пунктирна, если хотя бы один конец офлайн (D1).
+function isLinkDashed(link) {
+  return !isNodeOnline(link.source) || !isNodeOnline(link.target);
+}
+
+// Точечное обновление стиля линий на каждом цикле пинга (без полного
+// перерендера SVG): группы .link-group несут data-link-id, путь — .link-path.
+function updateLinkDashStyles() {
+  svgLayer.querySelectorAll('.link-group').forEach(g => {
+    const link = links.find(l => l.id === g.dataset.linkId);
+    if (!link) return;
+    const path = g.querySelector('.link-path');
+    if (path) path.setAttribute('stroke-dasharray', isLinkDashed(link) ? '8,6' : 'none');
   });
 }
 
@@ -673,7 +705,7 @@ function renderLinks() {
     const { sourceSide, targetSide } = getClosestSides(link.source, link.target);
     const src = getConnPoint(link.source, sourceSide);
     const tgt = getConnPoint(link.target, targetSide);
-    const isDashed = link.type === 'wifi' || link.type === 'virtual' || link.type === 'cellular';
+    const isDashed = isLinkDashed(link);
     const color = LINK_COLORS[link.type] || '#27ae60';
     const dx = tgt.x - src.x, dy = tgt.y - src.y;
     const absDx = Math.abs(dx), absDy = Math.abs(dy);
