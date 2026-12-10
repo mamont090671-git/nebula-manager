@@ -253,7 +253,7 @@ Click `+ Node` → fill:
 2. **Type** → `Server`
 3. **Nebula Port** → `1194`
 4. **IP Suffix** → `101` (required! validator requires 1-254)
-5. **Public IP** → `85.140.x.x` (required! for relay validation)
+5. **Public IP** → `85.140.x.x` (if available — needed for lighthouse/relay static_hosts; the validator does not require it)
 6. **Groups** → `home,ssh,ssh_lan`
 7. **Lighthouse** → ✓
 8. **Relay** → ✓
@@ -272,8 +272,8 @@ Click `Save`.
 Click `+ Node` → fill:
 
 1. **Name** → `fl-hysteria`
-2. **Public IP** → `85.140.y.y`
-3. **SSH target** → `root@85.140.y.y`
+2. **Public IP** → `85.140.y.y` (if available — not all nodes have a public IP)
+3. **SSH target** → `root@85.140.y.y` (optional but recommended)
 4. **Lighthouse** → ✓ (if also lighthouse)
 5. **Relay** → ✓ (if relay)
 

@@ -252,7 +252,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 2. **Type** → `Server`
 3. **Nebula Port** → `1194`
 4. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
-5. **Public IP** → `85.140.x.x` (обязательно! для relay-валидации)
+5. **Public IP** → `85.140.x.x` (если есть — нужен для static_hosts маяка/ретрансляции; валидатор его не требует)
 6. **Groups** → `home,ssh,ssh_lan`
 7. **Lighthouse** → ✓
 8. **Relay** → ✓
@@ -271,8 +271,8 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 Нажать `+ Node` → заполнить:
 
 1. **Name** → `fl-hysteria`
-2. **Public IP** → `85.140.y.y`
-3. **SSH target** → `root@85.140.y.y`
+2. **Public IP** → `85.140.y.y` (если есть — не у всех узлов публичный IP)
+3. **SSH target** → `root@85.140.y.y` (не обязательно, но желательно)
 4. **Lighthouse** → ✓ (если тоже lighthouse)
 5. **Relay** → ✓ (если relay)
 
