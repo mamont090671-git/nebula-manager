@@ -1,6 +1,7 @@
 """Config CRUD, generate, template, export/import endpoints."""
 
 import asyncio
+import ipaddress
 import json
 import os
 import shlex
@@ -18,6 +19,34 @@ router = APIRouter(prefix="/api/config", tags=["config"])
 
 # D2: версия nebula фиксируется (task_plan.md)
 NEBULA_VERSION = "1.12.0"
+
+
+def render_gateway_setup(
+    template: str | None, node_name: str, node_data: dict, network_dev: str, network_subnet: str
+) -> str | None:
+    """Рендер templates/gateway-setup.sh для узла-шлюза (advertised_routes).
+
+    Возвращает готовый bash-скрипт или None, если узел не шлюз (нет advertised_routes)
+    или шаблон отсутствует. Плейсхолдеры: {{NODE_NAME}}, {{NEBULA_DEV}},
+    {{OVERLAY_SUBNET}}, {{ADVERTISED_ROUTES}} (кавычченный пробельный список CIDR
+    для bash-массива). CIDR нормализуются через ip_network(strict=False) (D4).
+    """
+    if template is None:
+        return None
+    adv = node_data.get("advertised_routes") or []
+    nets = []
+    for raw in adv:
+        try:
+            nets.append(f'"{ipaddress.ip_network(str(raw), strict=False)}"')
+        except ValueError:
+            continue
+    if not nets:
+        return None
+    script = template.replace("{{NODE_NAME}}", node_name)
+    script = script.replace("{{NEBULA_DEV}}", network_dev)
+    script = script.replace("{{OVERLAY_SUBNET}}", network_subnet)
+    script = script.replace("{{ADVERTISED_ROUTES}}", " ".join(nets))
+    return script
 
 
 @router.get("")
@@ -213,14 +242,13 @@ def _generate_configs_impl(body: dict) -> dict:
     for _name, data in {**lighthouses, **hosts}.items():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
-            import ipaddress
-
             if "/" not in nebula_ip:
                 nebula_ip = f"{nebula_ip}/24"
             network_subnet = str(ipaddress.ip_network(nebula_ip, strict=False))
             break
 
     generated = {"lighthouses": [], "hosts": [], "errors": []}
+    all_nodes = {**lighthouses, **hosts}
 
     for lh_name, lh_data in lighthouses.items():
         try:
@@ -235,6 +263,7 @@ def _generate_configs_impl(body: dict) -> dict:
                 blocklist,
                 network_dev=network_dev,
                 network_subnet=network_subnet,
+                all_nodes=all_nodes,
             )
             node_dir = shared.OUTPUT_DIR / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -263,6 +292,7 @@ def _generate_configs_impl(body: dict) -> dict:
                 blocklist,
                 network_dev=network_dev,
                 network_subnet=network_subnet,
+                all_nodes=all_nodes,
             )
             node_dir = shared.OUTPUT_DIR / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -298,6 +328,27 @@ def _generate_configs_impl(body: dict) -> dict:
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
+    # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — Фаза 7.
+    # Генерируется для ВСЕХ узлов с advertised_routes (включая без ssh_target —
+    # для офлайн-архива).
+    gw_template_path = shared.TEMPLATES_DIR / "gateway-setup.sh"
+    gw_template = gw_template_path.read_text(encoding="utf-8") if gw_template_path.exists() else None
+    if gw_template is None:
+        generated["errors"].append("gateway-setup.sh template not found")
+    for node_name, node_data in {**lighthouses, **hosts}.items():
+        node_dir = shared.OUTPUT_DIR / node_name
+        script = render_gateway_setup(gw_template, node_name, node_data, network_dev, network_subnet)
+        if script is None:
+            # Убрать устаревший gateway-setup.sh, если маршруты больше не объявлены
+            stale = node_dir / "gateway-setup.sh"
+            if stale.exists():
+                stale.unlink()
+            continue
+        node_dir.mkdir(parents=True, exist_ok=True)
+        (node_dir / "gateway-setup.sh").write_text(script, encoding="utf-8")
+        node_dir.joinpath("gateway-setup.sh").chmod(0o755)
+        generated.setdefault("gateway_setup", []).append(node_name)
+
     # Copy ca.crt
     for node_name, node_data in {**lighthouses, **hosts}.items():
         if not node_data.get("_deployable", False):
@@ -325,6 +376,7 @@ def _generate_configs_impl(body: dict) -> dict:
             node_dir / "ca.crt",
             node_dir / f"{node_name}.crt",
             node_dir / f"{node_name}.key",
+            node_dir / "gateway-setup.sh",
         ]
         members = [m for m in members if m.is_file()]
         if not members:

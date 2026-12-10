@@ -55,7 +55,7 @@ tun:
   tx_queue: 5000
   mtu: 1300
   routes:
-  unsafe_routes:
+  # UNSAFE_ROUTES
 
 # Tunnel management
 tunnels:

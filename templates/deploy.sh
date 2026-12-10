@@ -79,6 +79,13 @@ install -m 0644 "$TMP/ca.crt" "$NEBULA_DIR/ca.crt"
 install -m 0600 "$TMP/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
 install -m 0600 "$TMP/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
 
+# 6.5. Автоматическая ОС-настройка узла-шлюза (Фаза 7 unsafe_routes):
+#      ip_forward + автодетект firewall-менеджера (ufw/nftables/iptables) + persistence.
+#      Файл есть в архиве ТОЛЬКО у узлов с advertised_routes. Идемпотентен.
+if [[ -f "$TMP/gateway-setup.sh" ]]; then
+    bash "$TMP/gateway-setup.sh" || log "WARN gateway OS setup failed (см. вывод выше)"
+fi
+
 # 7. Юнит + запуск (A7) — содержимое как templates/nebula.service
 cat > /etc/systemd/system/nebula.service <<'SVCEOF'
 [Unit]

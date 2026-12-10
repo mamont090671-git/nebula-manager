@@ -1206,6 +1206,7 @@ function openAddNode() {
   document.getElementById('nm-base-ipv4').title = '';
   document.getElementById('nm-base-ipv6').title = '';
   document.getElementById('nm-groups').value = '';
+  document.getElementById('nm-adv-routes').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
   document.getElementById('nm-is-relay').checked = false;
@@ -1296,6 +1297,7 @@ function openEditNode(id) {
   document.getElementById('nm-base-ipv6').value = n.base_ipv6 || '';
   document.getElementById('nm-ip-suffix').value = n.ip_suffix || '';
   document.getElementById('nm-groups').value = (n.groups || []).join(',');
+  document.getElementById('nm-adv-routes').value = (n.advertised_routes || []).join(', ');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
   document.getElementById('nm-is-relay').checked = !!n.is_relay;
@@ -1351,6 +1353,8 @@ function saveNodeModal() {
   const hasNebula = !!(ip_nebula || ipv6_nebula);
   const finalSuffix = hasNebula ? (ip_suffix || 1) : ip_suffix;
   const groups_str = document.getElementById('nm-groups').value.trim();
+  const adv_routes = document.getElementById('nm-adv-routes').value
+    .split(',').map(s => s.trim()).filter(Boolean);
   const is_lh = document.getElementById('nm-is-lh').checked;
   const is_relay = document.getElementById('nm-is-relay').checked;
   const use_relays = document.getElementById('nm-use-relays').checked;
@@ -1416,6 +1420,7 @@ function saveNodeModal() {
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
     editingNode.ip_suffix = netDevices.has(type) ? null : finalSuffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
+    editingNode.advertised_routes = adv_routes;
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
     editingNode.use_relays = use_relays;
@@ -1434,6 +1439,7 @@ function saveNodeModal() {
       ip_suffix: netDevices.has(type) ? null : finalSuffix,
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
+      advertised_routes: adv_routes,
       port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
       _node_type: type,
       x: snap(cx), y: snap(cy),

@@ -1,6 +1,7 @@
 """Map import/export endpoints (network-map ↔ config-nebula.yaml)."""
 
 import contextlib
+import ipaddress
 import re
 import socket
 import subprocess
@@ -119,6 +120,16 @@ def import_map(data: dict):
             entry["base_ipv4"] = node["base_ipv4"]
         if node.get("base_ipv6"):
             entry["base_ipv6"] = node["base_ipv6"]
+        # Advertised Routes (D1/D4): список CIDR, нормализация через ip_network(strict=False)
+        adv_raw = node.get("advertised_routes") or []
+        if isinstance(adv_raw, str):
+            adv_raw = [s.strip() for s in adv_raw.split(",") if s.strip()]
+        adv_norm = []
+        for raw in adv_raw:
+            with contextlib.suppress(ValueError):
+                adv_norm.append(str(ipaddress.ip_network(str(raw), strict=False)))
+        if adv_norm:
+            entry["advertised_routes"] = adv_norm
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             entry["am_lighthouse"] = True
@@ -233,6 +244,7 @@ def export_map():
                 "ssh_target": data.get("ssh_target", ""),
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
+                "advertised_routes": data.get("advertised_routes", []) or [],
                 "has_nebula": has_nebula,
                 "is_local": _is_local(data),
                 "x": data.get("_map_x", 0),
@@ -265,6 +277,7 @@ def export_map():
                 "ssh_target": data.get("ssh_target", ""),
                 "ip_local": data.get("ip_local", ""),
                 "desc": data.get("desc", ""),
+                "advertised_routes": data.get("advertised_routes", []) or [],
                 "has_nebula": has_nebula,
                 "is_local": _is_local(data),
                 "x": data.get("_map_x", 0),

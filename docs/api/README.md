@@ -476,10 +476,12 @@ Import topology map data into `config-nebula.yaml`.
 
 **Body:** `{"nodes": [...], "links": [...], "cloud": {...}}`
 
+Поле узла `advertised_routes` — список CIDR подсетей за узлом-шлюзом (unsafe_routes). Нормализуется через `ip_network(strict=False)`; валидатор требует `nebula_ip` у узла с advertised_routes.
+
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
-  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x"}], "links": []}'
+  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "links": []}'
 ```
 
 **Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`

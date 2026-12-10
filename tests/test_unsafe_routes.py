@@ -1,0 +1,469 @@
+"""Tests for unsafe_routes / advertised_routes (task_plan.md Rev.4, Фазы 1-8).
+
+Покрыто:
+- Валидатор advertised_routes (D3/D5): невалидный CIDR, отсутствие nebula_ip, v6 без ipv6.
+- Генератор: build_unsafe_routes (D2 self-exclusion), render_config с all_nodes,
+  local_cidr-правила firewall (D6), -unsafe-networks в cmd сертификатов (C1).
+- Round-trip import_map → export_map (PyYAML-питфолл с CIDR).
+- render_gateway_setup + bash -n синтаксис сгенерированного скрипта.
+- Интеграция: /api/config/generate создаёт gateway-setup.sh только у шлюзов,
+  tar.gz содержит его только у шлюзов, deploy.sh содержит шаг 6.5.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import api.shared  # noqa: E402
+from config.generator import ConfigGenerator  # noqa: E402
+from config.validator import ConfigValidator  # noqa: E402
+from main import app  # noqa: E402
+
+# ── Фикстуры ──────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    """TestClient с конфигом в tmp_path (CONFIG_PATH НЕ в PROJECT_DIR)."""
+    cfg = tmp_path / "config-nebula.yaml"
+    cfg.write_text(
+        yaml.dump(
+            {
+                "net-name": "test-net",
+                "dev": "nebula1",
+                "lighthouse": {},
+                "hosts": {},
+                "blocklist": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+    monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
+    yield TestClient(app)
+
+
+@pytest.fixture
+def generator():
+    return ConfigGenerator()
+
+
+@pytest.fixture
+def template(generator):
+    return generator.load_template()
+
+
+# ── Фаза 1: валидатор ────────────────────────────────────────────────────
+
+
+class TestValidatorAdvertisedRoutes:
+    def _base(self, node):
+        node = dict(node)
+        node.setdefault("ip_suffix", 102)
+        return {
+            "net-name": "test",
+            "lighthouse": {"lh-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.101/24"}, "ip_suffix": 1}},
+            "hosts": {"gw-1": node},
+        }
+
+    def test_valid_list_passes(self):
+        node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["192.168.1.0/24"]}
+        is_valid, error = ConfigValidator.validate(self._base(node))
+        assert is_valid is True, error
+
+    def test_invalid_cidr_rejected(self):
+        node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["not-a-cidr"]}
+        is_valid, error = ConfigValidator.validate(self._base(node))
+        assert is_valid is False
+        assert "advertised_routes" in error
+
+    def test_v4_route_without_nebula_ipv4_rejected(self):
+        """D3: advertised_routes (v4) требует nebula_ip.ipv4."""
+        node = {"groups": "home", "nebula_ip": {"ipv6": "fd00::102/64"}, "advertised_routes": ["192.168.1.0/24"]}
+        is_valid, error = ConfigValidator.validate(self._base(node))
+        assert is_valid is False
+        assert "nebula_ip.ipv4" in error
+
+    def test_v6_route_without_nebula_ipv6_rejected(self):
+        """D5: v6 route требует nebula_ip.ipv6."""
+        node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["fd00:1234::/64"]}
+        is_valid, error = ConfigValidator.validate(self._base(node))
+        assert is_valid is False
+        assert "nebula_ip.ipv6" in error
+
+    def test_non_list_rejected(self):
+        node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": "192.168.1.0/24"}
+        is_valid, error = ConfigValidator.validate(self._base(node))
+        assert is_valid is False
+        assert "списком" in error
+
+    def test_no_advertised_routes_passes(self):
+        """Старые конфиги без advertised_routes проходят как раньше."""
+        is_valid, error = ConfigValidator.validate(
+            self._base({"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}})
+        )
+        assert is_valid is True, error
+
+
+# ── Фаза 3: build_unsafe_routes (D2) ─────────────────────────────────────
+
+
+class TestBuildUnsafeRoutes:
+    def test_two_gateways_self_exclusion(self, generator):
+        """D2: узел получает маршруты ДРУГИХ шлюзов, но не свои."""
+        all_nodes = {
+            "gw-a": {"nebula_ip": {"ipv4": "192.168.10.101/24"}, "advertised_routes": ["192.168.1.0/24"]},
+            "gw-b": {"nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["10.0.0.0/8"]},
+            "client": {"nebula_ip": {"ipv4": "192.168.10.103/24"}},
+        }
+        out_a = generator.build_unsafe_routes(all_nodes, "gw-a")
+        assert out_a is not None
+        assert 'route: "10.0.0.0/8"' in out_a
+        assert "192.168.1.0/24" not in out_a  # self-exclusion
+        assert "via: 192.168.10.102" in out_a
+
+        out_client = generator.build_unsafe_routes(all_nodes, "client")
+        assert out_client is not None
+        assert 'route: "192.168.1.0/24"' in out_client
+        assert 'route: "10.0.0.0/8"' in out_client
+        assert "via: 192.168.10.101" in out_client
+        assert "via: 192.168.10.102" in out_client
+
+    def test_empty_returns_none(self, generator):
+        assert generator.build_unsafe_routes({"a": {"nebula_ip": {"ipv4": "1.1.1.1/24"}}}, "a") is None
+
+    def test_v6_via_uses_ipv6(self, generator):
+        all_nodes = {
+            "gw-a": {"nebula_ip": {"ipv6": "fd00::101/64"}, "advertised_routes": ["fd00:abcd::/64"]},
+        }
+        out = generator.build_unsafe_routes(all_nodes, "other")
+        assert out is not None
+        assert 'route: "fd00:abcd::/64"' in out
+        assert "via: fd00::101" in out
+
+    def test_render_config_with_all_nodes(self, generator, template):
+        all_nodes = {
+            "gw-a": {
+                "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                "advertised_routes": ["192.168.1.0/24"],
+                "am_lighthouse": True,
+            },
+            "client": {"nebula_ip": {"ipv4": "192.168.10.103/24"}, "port": "0"},
+        }
+        rendered = generator.render_config(
+            template,
+            "client",
+            all_nodes["client"],
+            "host",
+            {"gw-a": all_nodes["gw-a"]},
+            [],
+            [],
+            all_nodes=all_nodes,
+        )
+        assert "  unsafe_routes:" in rendered
+        assert '    - route: "192.168.1.0/24"' in rendered
+        assert "      via: 192.168.10.101" in rendered
+
+    def test_render_config_without_all_nodes(self, generator, template):
+        """Обратная совместимость: без all_nodes ключ закомментирован."""
+        node = {"nebula_ip": {"ipv4": "192.168.10.103/24"}, "port": "0"}
+        rendered = generator.render_config(template, "client", node, "host", {}, [], [])
+        assert "#unsafe_routes:" in rendered
+        assert "  unsafe_routes:\n" not in rendered
+
+
+# ── Фаза 5: firewall local_cidr (D6) ─────────────────────────────────────
+
+
+class TestFirewallLocalCidr:
+    def test_gateway_rules_have_local_cidr(self, generator):
+        node = {"groups": "home,ssh", "advertised_routes": ["192.168.1.0/24"]}
+        rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
+        lc_rules = [r for r in rules if r.get("local_cidr")]
+        assert len(lc_rules) == 2  # по одному на каждую группу (D6)
+        assert {r["group"] for r in lc_rules} == {"home", "ssh"}
+        assert all(r["local_cidr"] == "192.168.1.0/24" for r in lc_rules)
+
+    def test_no_advertised_routes_no_local_cidr(self, generator):
+        rules = generator.build_inbound_rules_for_node({"groups": "home"}, is_lighthouse=False)
+        assert not any(r.get("local_cidr") for r in rules)
+
+    def test_build_firewall_rules_renders_local_cidr(self, generator):
+        rules = [{"port": "any", "proto": "any", "group": "home", "local_cidr": "192.168.1.0/24"}]
+        out = generator.build_firewall_rules(rules)
+        assert '      local_cidr: "192.168.1.0/24"' in out
+
+    def test_render_config_firewall_block_has_local_cidr(self, generator, template):
+        node = {
+            "groups": "home",
+            "nebula_ip": {"ipv4": "192.168.10.102/24"},
+            "port": "0",
+            "advertised_routes": ["192.168.1.0/24"],
+        }
+        rendered = generator.render_config(template, "gw-1", node, "host", {}, [], [])
+        assert 'local_cidr: "192.168.1.0/24"' in rendered
+
+
+# ── Фаза 4: сертификаты -unsafe-networks (C1) ────────────────────────────
+
+
+class TestCertsUnsafeNetworks:
+    def _setup(self, tmp_path):
+        ca_dir = tmp_path / "ca"
+        ca_dir.mkdir(parents=True)
+        (ca_dir / "ca.crt").write_text("FAKE CA")
+        (ca_dir / "ca.key").write_text("FAKE KEY\nsecond line\n")
+        return tmp_path
+
+    def test_unsafe_networks_flag_added(self, tmp_path):
+        out = self._setup(tmp_path)
+        config = {
+            "lighthouse": {},
+            "hosts": {
+                "gw-1": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                    "advertised_routes": ["192.168.1.0/24", "10.0.0.0/8"],
+                }
+            },
+        }
+        gen = ConfigGenerator()
+        mock_result = MagicMock(returncode=0)
+        with patch("subprocess.run", return_value=mock_result) as mrun:
+            gen.generate_host_certs(
+                config, output_dir=out, find_nebula_cert=lambda: "/usr/bin/true", output_dir_cls=type(out)
+            )
+        assert mrun.called
+        cmd = mrun.call_args[0][0]
+        assert "-unsafe-networks" in cmd
+        idx = cmd.index("-unsafe-networks")
+        assert cmd[idx + 1] == "192.168.1.0/24,10.0.0.0/8"
+
+    def test_no_flag_without_advertised_routes(self, tmp_path):
+        out = self._setup(tmp_path)
+        config = {"lighthouse": {}, "hosts": {"n-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}}}}
+        gen = ConfigGenerator()
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)) as mrun:
+            gen.generate_host_certs(
+                config, output_dir=out, find_nebula_cert=lambda: "/usr/bin/true", output_dir_cls=type(out)
+            )
+        cmd = mrun.call_args[0][0]
+        assert "-unsafe-networks" not in cmd
+
+
+# ── Фаза 2+8: round-trip import → export ─────────────────────────────────
+
+
+class TestRoundTrip:
+    def test_import_export_roundtrip(self, client):
+        nodes = [
+            {
+                "id": "lh-1",
+                "label": "lh-1",
+                "type": "lighthouse",
+                "ip_nebula": "192.168.10.101/24",
+                "groups": ["home"],
+                "ip_suffix": 101,
+                "is_lh": True,
+            },
+            {
+                "id": "gw-1",
+                "label": "gw-1",
+                "type": "server",
+                "ip_nebula": "192.168.10.102/24",
+                "groups": ["home"],
+                "ip_suffix": 102,
+                "advertised_routes": ["192.168.1.5/24"],
+            },
+            {
+                "id": "cli-1",
+                "label": "cli-1",
+                "type": "server",
+                "ip_nebula": "192.168.10.103/24",
+                "groups": ["home"],
+                "ip_suffix": 103,
+            },
+        ]
+        r = client.post("/api/map/import", json={"nodes": nodes, "links": []})
+        assert r.status_code == 200, r.text
+        r = client.get("/api/map/export")
+        assert r.status_code == 200
+        exported = {n["label"]: n for n in r.json()["nodes"]}
+        # D4: нормализация host-адреса в сеть (192.168.1.5/24 → 192.168.1.0/24)
+        assert exported["gw-1"]["advertised_routes"] == ["192.168.1.0/24"]
+        assert exported["cli-1"]["advertised_routes"] == []
+
+    def test_yaml_file_roundtrip(self, client, tmp_path, monkeypatch):
+        """PyYAML dump/load сохраняет CIDR-строки (питфолл 10.0.0.1/24 → float)."""
+        cfg = api.shared.CONFIG_PATH
+        nodes = [
+            {
+                "id": "lh-1",
+                "label": "lh-1",
+                "type": "lighthouse",
+                "ip_nebula": "192.168.10.101/24",
+                "groups": "home",
+                "ip_suffix": 101,
+                "is_lh": True,
+            },
+            {
+                "id": "gw-1",
+                "label": "gw-1",
+                "type": "server",
+                "ip_nebula": "192.168.10.102/24",
+                "groups": "home",
+                "ip_suffix": 102,
+                "advertised_routes": ["192.168.1.0/24", "10.0.0.0/8"],
+            },
+        ]
+        r = client.post("/api/map/import", json={"nodes": nodes, "links": []})
+        assert r.status_code == 200
+        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        stored = data["hosts"]["gw-1"]["advertised_routes"]
+        assert stored == ["192.168.1.0/24", "10.0.0.0/8"]
+        assert all(isinstance(s, str) for s in stored)
+
+
+# ── Фаза 7: render_gateway_setup + bash -n ───────────────────────────────
+
+
+class TestRenderGatewaySetup:
+    TEMPLATE = Path(__file__).resolve().parent.parent / "templates" / "gateway-setup.sh"
+
+    def test_template_exists(self):
+        assert self.TEMPLATE.exists()
+
+    def test_render_replaces_placeholders(self):
+        from api.config import render_gateway_setup
+
+        template = self.TEMPLATE.read_text(encoding="utf-8")
+        node = {"advertised_routes": ["192.168.1.5/24", "10.0.0.0/8"]}
+        out = render_gateway_setup(template, "gw-1", node, "nebula1", "192.168.10.0/24")
+        assert out is not None
+        assert "{{" not in out and "}}" not in out
+        assert '"192.168.1.0/24"' in out  # D4 нормализация
+        assert '"10.0.0.0/8"' in out
+        assert 'NEBULA_DEV="nebula1"' in out
+        assert 'OVERLAY_SUBNET="192.168.10.0/24"' in out
+        assert "gw-1" in out
+
+    def test_render_none_without_routes(self):
+        from api.config import render_gateway_setup
+
+        template = self.TEMPLATE.read_text(encoding="utf-8")
+        assert render_gateway_setup(template, "n", {"groups": "home"}, "nebula1", "x") is None
+        assert render_gateway_setup(None, "n", {"advertised_routes": ["1.0.0.0/8"]}, "d", "s") is None
+
+    def test_rendered_script_bash_syntax(self, tmp_path):
+        """Сгенерированный скрипт проходит bash -n (синтаксис)."""
+        from api.config import render_gateway_setup
+
+        template = self.TEMPLATE.read_text(encoding="utf-8")
+        node = {"advertised_routes": ["192.168.1.0/24", "10.0.0.0/8", "fd00:abcd::/64"]}
+        out = render_gateway_setup(template, "gw-1", node, "nebula1", "192.168.10.0/24")
+        script = tmp_path / "gateway-setup.sh"
+        script.write_text(out, encoding="utf-8")
+        r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+    def test_deploy_sh_template_has_step_65(self):
+        deploy = (Path(__file__).resolve().parent.parent / "templates" / "deploy.sh").read_text(encoding="utf-8")
+        assert "gateway-setup.sh" in deploy
+        assert "6.5" in deploy
+
+
+# ── Фаза 7+8: интеграция /api/config/generate ────────────────────────────
+
+
+class TestGenerateIntegration:
+    def _config(self, tmp_path):
+        cfg = tmp_path / "config-nebula.yaml"
+        cfg.write_text(
+            yaml.dump(
+                {
+                    "net-name": "test-net",
+                    "dev": "nebula1",
+                    "lighthouse": {
+                        "lh-1": {
+                            "groups": "home,admin",
+                            "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                            "port": "4242",
+                            "am_lighthouse": True,
+                            "ip_suffix": 101,
+                            "advertised_routes": ["192.168.1.0/24"],
+                        }
+                    },
+                    "hosts": {
+                        "server-1": {
+                            "groups": "home",
+                            "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                            "port": "1194",
+                            "ip_suffix": 102,
+                        }
+                    },
+                    "blocklist": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return cfg
+
+    def test_generate_creates_gateway_setup_only_for_gateways(self, client, tmp_path, monkeypatch):
+        cfg = self._config(tmp_path)
+        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
+        out = tmp_path / "output"
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+            r = client.post("/api/config/generate", content=b"")
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body.get("gateway_setup") == ["lh-1"]
+
+        # gateway-setup.sh есть только у шлюза
+        assert (out / "lh-1" / "gateway-setup.sh").exists()
+        assert not (out / "server-1" / "gateway-setup.sh").exists()
+
+        # содержимое: CIDR в кавычках, без плейсхолдеров
+        content = (out / "lh-1" / "gateway-setup.sh").read_text(encoding="utf-8")
+        assert '"192.168.1.0/24"' in content
+        assert "{{" not in content
+
+        # конфиг клиента получил unsafe_routes на подсеть шлюза (D2)
+        client_cfg = (out / "server-1" / "config.yaml").read_text(encoding="utf-8")
+        assert "  unsafe_routes:" in client_cfg
+        assert 'route: "192.168.1.0/24"' in client_cfg
+        assert "via: 192.168.10.101" in client_cfg
+        # шлюз свои маршруты не дублирует (D2 self-exclusion)
+        gw_cfg = (out / "lh-1" / "config.yaml").read_text(encoding="utf-8")
+        assert "#unsafe_routes:" in gw_cfg
+
+    def test_tar_gz_contains_gateway_setup_only_for_gateways(self, client, tmp_path, monkeypatch):
+        import tarfile
+
+        cfg = self._config(tmp_path)
+        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
+        out = tmp_path / "output"
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+            r = client.post("/api/config/generate", content=b"")
+        assert r.status_code == 200
+
+        def members(node):
+            arc = out / node / f"{node}.tar.gz"
+            assert arc.exists(), f"archive missing for {node}"
+            with tarfile.open(arc) as tf:
+                return set(tf.getnames())
+
+        assert "gateway-setup.sh" in members("lh-1")
+        assert "gateway-setup.sh" not in members("server-1")

@@ -89,6 +89,21 @@ class ConfigValidator:
                                     return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
                             except (ValueError, TypeError):
                                 return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
+                        # advertised_routes: список CIDR; требует nebula_ip у узла-шлюза (D3/D5)
+                        adv = data.get("advertised_routes") or []
+                        if not isinstance(adv, list):
+                            return False, f"{label} '{name}': advertised_routes должен быть списком CIDR"
+                        nebula_v4 = str((data.get("nebula_ip") or {}).get("ipv4", "")).split("/")[0]
+                        nebula_v6 = str((data.get("nebula_ip") or {}).get("ipv6", "")).split("/")[0]
+                        for raw in adv:
+                            try:
+                                net = ipaddress.ip_network(str(raw), strict=False)
+                            except ValueError:
+                                return False, f"{label} '{name}': невалидный CIDR в advertised_routes: {raw}"
+                            if net.version == 4 and not nebula_v4:
+                                return False, f"{label} '{name}': advertised_routes {raw} (v4) требует nebula_ip.ipv4"
+                            if net.version == 6 and not nebula_v6:
+                                return False, f"{label} '{name}': advertised_routes {raw} (v6) требует nebula_ip.ipv6"
 
             # blocklist fingerprint validation
             for fp in config_dict.get("blocklist", []) or []:

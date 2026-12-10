@@ -3,6 +3,7 @@ Config generator for nebula-manager.
 Wraps generate_configs.py logic from nebula-config.
 """
 
+import ipaddress
 import os
 import subprocess
 from pathlib import Path
@@ -139,24 +140,63 @@ class ConfigGenerator:
                 lines.append(f"      group: {rule['group']}")
             if rule.get("host"):
                 lines.append(f"      host: {rule['host']}")
+            if rule.get("local_cidr"):
+                lines.append(f'      local_cidr: "{rule["local_cidr"]}"')
         return "\n".join(lines)
 
     def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool) -> list:
         """Inbound-правила по модели ACL:
         - обычный узел: по правилу на каждую свою группу + универсальное group: admin;
         - маяк: admin -> any port; все остальные -> только 80/443 tcp.
+        + C2/D6: local_cidr-правила для объявленных подсетей узла-шлюза.
         """
         groups = _norm_groups(node_data.get("groups", []))
         if is_lighthouse:
-            return [
+            rules = [
                 {"port": "any", "proto": "any", "group": ADMIN_GROUP},
                 {"port": "80", "proto": "tcp", "host": "any"},
                 {"port": "443", "proto": "tcp", "host": "any"},
             ]
-        rules = [{"port": "any", "proto": "any", "group": g} for g in groups]
-        if ADMIN_GROUP not in groups:
-            rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        else:
+            rules = [{"port": "any", "proto": "any", "group": g} for g in groups]
+            if ADMIN_GROUP not in groups:
+                rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        # C2/D6: с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
+        # применяются только к собственным overlay-адресам узла; для маршрутизации
+        # к подсетям за шлюзом нужны правила с local_cidr.
+        for raw in node_data.get("advertised_routes") or []:
+            try:
+                net = str(ipaddress.ip_network(str(raw), strict=False))
+            except ValueError:
+                continue
+            for g in groups:
+                rules.append({"port": "any", "proto": "any", "group": g, "local_cidr": net})
         return rules
+
+    def build_unsafe_routes(self, all_nodes: dict, current_name: str) -> str | None:
+        """tun.unsafe_routes для current_name: маршруты ДРУГИХ узлов-шлюзов (D2).
+        via = nebula-IP шлюза того же семейства. Готовый блок с ключом или None."""
+        entries = []
+        for name, data in all_nodes.items():
+            if name == current_name:
+                continue
+            adv = data.get("advertised_routes") or []
+            if not adv:
+                continue
+            nebula = data.get("nebula_ip") or {}
+            for raw in adv:
+                try:
+                    net = ipaddress.ip_network(str(raw), strict=False)
+                except ValueError:
+                    continue
+                via = nebula.get("ipv4") if net.version == 4 else nebula.get("ipv6")
+                via = str(via or "").split("/")[0]
+                if not via:
+                    continue
+                entries.append(f'    - route: "{net}"\n      via: {via}')
+        if not entries:
+            return None
+        return "  unsafe_routes:\n" + "\n".join(entries)
 
     def build_blocklist(self, blocklist: list) -> str:
         """Строит blocklist из конфига (внутри pki:)."""
@@ -178,6 +218,7 @@ class ConfigGenerator:
         blocklist: list,
         network_dev: str = "nebula1",
         network_subnet: str = "192.168.10.0/24",
+        all_nodes: dict | None = None,
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
@@ -251,6 +292,9 @@ class ConfigGenerator:
         )
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
+        # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов (D2); пусто -> ключ закомментирован
+        unsafe_routes_val = self.build_unsafe_routes(all_nodes or {}, node_name)
+        result = result.replace("  # UNSAFE_ROUTES", unsafe_routes_val or "  #unsafe_routes:")
         result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")
 
         # Blocklist
@@ -353,6 +397,18 @@ class ConfigGenerator:
                 "-ca-key",
                 str(ca_key),
             ]
+            # C1: сертификат via-узла ОБЯЗАН нести свои подсети в unsafeNetworks,
+            # иначе Nebula молча отказывается маршрутизировать через него
+            adv = node_data.get("advertised_routes") or []
+            if adv:
+                nets = []
+                for raw in adv:
+                    try:
+                        nets.append(str(ipaddress.ip_network(str(raw), strict=False)))
+                    except ValueError:
+                        continue
+                if nets:
+                    cmd.extend(["-unsafe-networks", ",".join(nets)])
             if in_pub:
                 in_pub_path = output_dir / in_pub if not in_pub.startswith("/") else _Path(in_pub)
                 if in_pub_path.exists():

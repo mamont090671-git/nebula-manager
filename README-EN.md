@@ -76,6 +76,20 @@ flowchart LR
 - Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs)
 - Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
 - Deploy single node (`POST /api/deploy/deploy-single`)
+- **Advertised Routes (unsafe_routes):** node modal field — CIDR list of subnets behind the gateway node. The generator automatically: inserts them into `tun.unsafe_routes` of ALL other nodes' configs (via = gateway nebula-IP), adds `-unsafe-networks` to the gateway certificate and `local_cidr` firewall rules (required since Nebula v1.10.0)
+
+### Gateway node: what happens automatically on deploy
+When deploying a node with Advertised Routes filled in, **full OS configuration happens with zero manual steps** (`gateway-setup.sh`, packed into the node archive, run from `deploy.sh` step 6.5 as root):
+1. **IP forwarding:** `net.ipv4.ip_forward=1` immediately + persistence via `/etc/sysctl.d/99-nebula-gateway.conf`
+2. **Firewall manager auto-detection ON THE TARGET NODE** (order: ufw → nftables → iptables → warning): the script detects what is installed on the node and applies rules for that variant:
+   - **ufw:** `ufw route allow in on <dev> out on <wan> from <overlay> to <CIDR>` + `ufw reload`
+   - **nftables:** declarative `/etc/nftables-nebula.conf` (table `nebula_routing`: nat postrouting masquerade + filter forward accept) → `nft -f`
+   - **iptables:** `-t nat POSTROUTING MASQUERADE` + `FORWARD` conntrack/accept rules
+3. **WAN interface auto-detected** (node's default route)
+4. **Idempotency:** re-deploy does not duplicate rules (`ufw status` / `iptables -C` checks / nft table flush+rewrite)
+5. **Persistence:** systemd oneshot unit `nebula-gateway-os.service` (self-install to `/usr/local/sbin/nebula-gateway-os.sh`) — rules survive reboot
+
+Limitations: OS automation works only for nodes with `ssh_target` (without SSH access automation is physically impossible — `gateway-setup.sh` is in the offline archive, run manually); OS automation is IPv4-only (v6 unsafe_routes work at the nebula level, v6 OS forwarding is configured separately); subnet→overlay direction (subnet device initiates connection into overlay) requires additional rules on subnet devices — out of scope.
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
