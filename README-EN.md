@@ -422,7 +422,8 @@ nebula-manager/
 │   ├── ip_allocator.py        # IP address allocator
 ├── templates/
 │   ├── config.yaml            # Nebula config template
-│   ├── deploy.sh              # Deploy script template
+│   ├── deploy.sh              # Deploy script template (dual-mode: manual/push)
+│   ├── gateway-setup.sh       # Gateway node OS-setup template (ip_forward + firewall)
 │   └── nebula.service         # systemd unit template
 ├── public/                    # Web interface
 ├── tests/
@@ -436,7 +437,9 @@ nebula-manager/
 │   ├── test_api.py
 │   ├── test_api_integration.py
 │   ├── test_api_ping.py
-│   └── test_config_mapping.py
+│   ├── test_config_mapping.py
+│   ├── test_map_local.py
+│   └── test_unsafe_routes.py
 ├── docs/                      # API documentation
 ├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
