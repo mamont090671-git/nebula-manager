@@ -108,7 +108,8 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 - Edit/Delete buttons on node cards (hover)
 - Edit button on link line (hover)
 - Two link labels — one at each end of the line
-- Cellular link type — 4th type (yellow dashed line)
+- Cellular link type — 4th type (yellow line)
+- Link line style follows node online status: both endpoints online — solid line, any endpoint offline — dashed (refreshed every 60s via `GET /api/ping`; link type affects color only)
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
 - Archive download button (S) on node cards without SSH target
