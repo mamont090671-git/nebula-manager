@@ -6,6 +6,10 @@ services:
       args:
         TARGETARCH: ${TARGETARCH:-amd64}
     container_name: nebula-manager
+    # NET_RAW: контейнер работает от непривилегированного пользователя nebula,
+    # без NET_RAW raw-сокеты для ICMP не откроются (fast_ping fallback-путь)
+    cap_add:
+      - NET_RAW
     ports:
       - "${NEBULA_MANAGER_PORT:-3000}:3000"
     volumes:
