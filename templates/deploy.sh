@@ -1,18 +1,57 @@
 #!/bin/bash
-# nebula-deploy — исполняется ЛОКАЛЬНО на узле, fire-and-forget (D4).
+# nebula-deploy — исполняется ЛОКАЛЬНО на узле (D4).
 # Генерируется nebula-manager для узла {{NODE_NAME}}. Не редактировать вручную.
+#
+# Два режима запуска (определяются автоматически):
+#   push   — менеджер scp-ит архив в /tmp/nebula-{{NODE_NAME}}.tar.gz и запускает скрипт (D4)
+#   manual — пользователь распаковал архив и выполняет: sudo bash deploy.sh (из распакованной папки)
 set -e
 trap '' HUP PIPE                                   # обрыв SSH не убьёт
-exec >>/var/log/nebula-deploy.log 2>&1 </dev/null   # вывод в лог, stdin закрыт
 
 NODE_NAME="{{NODE_NAME}}"
 NEBULA_DIR="{{REMOTE_DIR}}"
 NEBULA_VERSION="{{NEBULA_VERSION}}"
 ARCHIVE="/tmp/nebula-{{NODE_NAME}}.tar.gz"
-TMP=$(mktemp -d)
+TMP=$(mktemp -d)                                     # рабочая папка загрузок (оба режима)
 trap 'rm -rf "$TMP"' EXIT
 
-log() { echo "$(date -u +%FT%TZ) $*"; }
+# 0. root-check — ручной запуск от непривилегированного пользователя. До редиректа:
+#    ошибка должна быть видна в терминале, а не только в логе.
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "ERROR: запустите от root: sudo bash deploy.sh" >&2
+    exit 1
+fi
+
+# 0a. Режим-детект источника (D1/D2, 2026-12-10):
+#     manual — config.yaml + ca.crt рядом со скриптом (пользователь распаковал архив);
+#     push   — архив в /tmp/nebula-{{NODE_NAME}}.tar.gz (scp-ил менеджер).
+#     manual проверяется ПЕРВЫМ — защита от протухшего архива в /tmp.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -f "$SCRIPT_DIR/config.yaml" && -f "$SCRIPT_DIR/ca.crt" ]]; then
+    MODE=manual
+    SRC_DIR="$SCRIPT_DIR"
+elif [[ -f "$ARCHIVE" ]]; then
+    MODE=push
+    tar xzf "$ARCHIVE" -C "$TMP"
+    SRC_DIR="$TMP"
+else
+    echo "ERROR: нет источника: распакуйте архив и запускайте deploy.sh из него" >&2
+    exit 1
+fi
+
+# push-режим: весь вывод в лог (fire-and-forget); manual: терминал + лог-файл
+if [[ "$MODE" == push ]]; then
+    exec >>/var/log/nebula-deploy.log 2>&1 </dev/null
+fi
+
+log() {
+    local msg="$(date -u +%FT%TZ) $*"
+    echo "$msg"
+    if [[ "$MODE" == manual ]]; then
+        echo "$msg" >>/var/log/nebula-deploy.log 2>/dev/null || true
+    fi
+    return 0
+}
 fail() { log "FAIL node=$NODE_NAME: $*"; exit 1; }
 trap 'log "FAIL node=$NODE_NAME rc=$?"' ERR
 
@@ -29,9 +68,11 @@ case "$ARCH" in
     *) fail "unsupported arch $ARCH" ;;
 esac
 
-# 2. Распаковать архив во временную папку (A3)
-[[ -f "$ARCHIVE" ]] || fail "archive not found: $ARCHIVE"
-tar xzf "$ARCHIVE" -C "$TMP"
+# 2. Проверка источника (A3): в push-режиме архив уже распакован в $TMP (шаг 0a),
+#    в manual — лежит рядом со скриптом ($SRC_DIR).
+for f in config.yaml ca.crt "{{NODE_NAME}}.crt" "{{NODE_NAME}}.key"; do
+    [[ -f "$SRC_DIR/$f" ]] || fail "source file missing: $f (в $SRC_DIR)"
+done
 
 # 3. Бинарники: скачивать только если на узле НЕТ версии ${NEBULA_VERSION}.
 #    Источник истины — сам бинарник: "./nebula -version" → "Version: 1.12.0".
@@ -73,17 +114,17 @@ if [[ "$SKIP_DL" == 0 ]]; then
     install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
 fi
 
-# 6. Новые config/ca/crt/key из архива (A6)
-install -m 0644 "$TMP/config.yaml" "$NEBULA_DIR/config.yaml"
-install -m 0644 "$TMP/ca.crt" "$NEBULA_DIR/ca.crt"
-install -m 0600 "$TMP/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
-install -m 0600 "$TMP/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
+# 6. Новые config/ca/crt/key из источника (A6)
+install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
+install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
+install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
+install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
 
 # 6.5. Автоматическая ОС-настройка узла-шлюза (Фаза 7 unsafe_routes):
-#      ip_forward + автодетект firewall-менеджера (ufw/nftables/iptables) + persistence.
+#      ip_forward + автодетект firewall-менеджера (ufw/firewalld/nftables/iptables) + persistence.
 #      Файл есть в архиве ТОЛЬКО у узлов с advertised_routes. Идемпотентен.
-if [[ -f "$TMP/gateway-setup.sh" ]]; then
-    bash "$TMP/gateway-setup.sh" || log "WARN gateway OS setup failed (см. вывод выше)"
+if [[ -f "$SRC_DIR/gateway-setup.sh" ]]; then
+    bash "$SRC_DIR/gateway-setup.sh" || log "WARN gateway OS setup failed (см. вывод выше)"
 fi
 
 # 7. Юнит + запуск (A7) — содержимое как templates/nebula.service

@@ -10,6 +10,7 @@
   tar.gz содержит его только у шлюзов, deploy.sh содержит шаг 6.5.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -489,3 +490,111 @@ class TestGenerateIntegration:
 
         assert "gateway-setup.sh" in members("lh-1")
         assert "gateway-setup.sh" not in members("server-1")
+
+
+# ── deploy.sh для узлов без ssh_target (D1/D2/D3, 2026-12-10) ─────────────
+
+
+class TestDeployShGeneration:
+    """D1: backend-константа /etc/nebula для узлов без ssh_target (форма и поле
+    ssh_target не трогаем); D2: deploy.sh в архиве только у узлов без ssh_target;
+    D3: device-типы (printer/phone/...) deploy.sh не получают — фильтр сохранён."""
+
+    def _config(self, tmp_path):
+        cfg = tmp_path / "config-nebula.yaml"
+        cfg.write_text(
+            yaml.dump(
+                {
+                    "net-name": "test-net",
+                    "dev": "nebula1",
+                    "lighthouse": {
+                        "lh-1": {
+                            "groups": "home",
+                            "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                            "port": "4242",
+                            "am_lighthouse": True,
+                            "ip_suffix": 100,
+                        }
+                    },
+                    "hosts": {
+                        "no-ssh": {
+                            "groups": "home",
+                            "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                            "port": "1194",
+                            "ip_suffix": 101,
+                        },
+                        "with-ssh": {
+                            "groups": "home",
+                            "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                            "port": "1195",
+                            "ip_suffix": 102,
+                            "ssh_target": "root@10.0.0.5:/etc/nebula",
+                        },
+                        "phone-no-ssh": {
+                            "groups": "home",
+                            "nebula_ip": {"ipv4": "192.168.10.103/24"},
+                            "port": "1196",
+                            "ip_suffix": 103,
+                            "_node_type": "phone",
+                        },
+                    },
+                    "blocklist": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return cfg
+
+    def _generate(self, client, tmp_path, monkeypatch):
+        cfg = self._config(tmp_path)
+        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
+        out = tmp_path / "output"
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+            r = client.post("/api/config/generate", content=b"")
+        assert r.status_code == 200, r.text
+        return out
+
+    def test_deploy_sh_for_node_without_ssh(self, client, tmp_path, monkeypatch):
+        import tarfile
+
+        out = self._generate(client, tmp_path, monkeypatch)
+
+        # D1: deploy.sh сгенерирован для узла без ssh_target, отрендерен,
+        # NEBULA_DIR = backend-константа /etc/nebula
+        d = (out / "no-ssh" / "deploy.sh").read_text(encoding="utf-8")
+        assert 'NODE_NAME="no-ssh"' in d
+        assert 'NEBULA_DIR="/etc/nebula"' in d
+        assert "{{" not in d
+
+        def members(node):
+            arc = out / node / f"{node}.tar.gz"
+            assert arc.exists(), f"archive missing for {node}"
+            with tarfile.open(arc) as tf:
+                return set(tf.getnames())
+
+        # D2: deploy.sh в архиве только у узла без ssh_target
+        assert "deploy.sh" in members("no-ssh")
+        assert "deploy.sh" not in members("with-ssh")
+        # у узла с ssh_target deploy.sh есть в папке (едет через деплоер scp)
+        assert (out / "with-ssh" / "deploy.sh").exists()
+
+        # D3: device-тип (phone) deploy.sh не получает — фильтр сохранён
+        assert not (out / "phone-no-ssh" / "deploy.sh").exists()
+        assert "deploy.sh" not in members("phone-no-ssh")
+
+    def test_rendered_deploy_sh_syntax_and_root_check(self, client, tmp_path, monkeypatch):
+        out = self._generate(client, tmp_path, monkeypatch)
+        script = out / "no-ssh" / "deploy.sh"
+
+        # bash -n: синтаксис валиден
+        r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
+        # root-check: запуск от непривилегированного пользователя → exit 1,
+        # сообщение в stderr (до редиректа вывода в лог)
+        if os.geteuid() != 0:
+            r = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=30)
+            assert r.returncode == 1
+            assert "root" in r.stderr.lower()

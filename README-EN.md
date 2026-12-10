@@ -73,7 +73,7 @@ flowchart LR
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
-- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs)
+- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs; + `deploy.sh` only for nodes without SSH target)
 - Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
 - Deploy single node (`POST /api/deploy/deploy-single`)
 - **Advertised Routes (unsafe_routes):** node modal field — CIDR list of subnets behind the gateway node. The generator automatically: inserts them into `tun.unsafe_routes` of ALL other nodes' configs (via = gateway nebula-IP), adds `-unsafe-networks` to the gateway certificate and `local_cidr` firewall rules (required since Nebula v1.10.0)
@@ -90,7 +90,15 @@ When deploying a node with Advertised Routes filled in, **full OS configuration 
 4. **Idempotency:** re-deploy does not duplicate rules (`ufw status` / `iptables -C` checks / nft table flush+rewrite)
 5. **Persistence:** systemd oneshot unit `nebula-gateway-os.service` (self-install to `/usr/local/sbin/nebula-gateway-os.sh`) — rules survive reboot
 
-Limitations: OS automation works only for nodes with `ssh_target` (without SSH access automation is physically impossible — `gateway-setup.sh` is in the offline archive, run manually); OS automation is IPv4-only (v6 unsafe_routes work at the nebula level, v6 OS forwarding is configured separately); subnet→overlay direction (subnet device initiates connection into overlay) requires additional rules on subnet devices — out of scope.
+Limitations: OS automation is IPv4-only (v6 unsafe_routes work at the nebula level, v6 OS forwarding is configured separately); subnet→overlay direction (subnet device initiates connection into overlay) requires additional rules on subnet devices — out of scope.
+
+### Nodes without SSH target: archive = full automation
+
+Nodes without `ssh_target` (cannot be deployed over SSH) get `deploy.sh` in their archive — the **"unpack → `sudo bash deploy.sh` → forget"** scenario. The script:
+- detects the launch mode automatically: **manual** (files next to the script — user unpacked the archive) or **push** (archive in `/tmp` — scp'ed by the manager); running as an unprivileged user gives a clear "run as root" error;
+- detects the node architecture (`uname -m`) and downloads nebula v1.12.0 binaries (skips download if the required version is already installed);
+- installs config into `/etc/nebula` (backend constant; the SSH target field in the node edit form is not required and not used), creates and enables `nebula.service`;
+- if the node is a gateway (advertised_routes filled in), runs `gateway-setup.sh`: ip_forward + firewall (ufw/firewalld/nftables/iptables — auto-detected on the node) + persistence via `nebula-gateway-os.service`.
 
 ### Security
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
@@ -127,7 +135,7 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 - Link line style follows node online status: both endpoints online — solid line, any endpoint offline — dashed (refreshed every 60s via `GET /api/ping`; link type affects color only)
 - 9 connection points per card (4 edges + 4 corners)
 - Deploy/remove logging to server console (print+flush)
-- Archive download button (S) on node cards without SSH target
+- Archive download button (S) on node cards without SSH target (the archive contains `deploy.sh`: unpack → `sudo bash deploy.sh` → forget)
 - D/R buttons hidden on node cards without SSH target (except the local node — the machine running the manager; detected automatically by its IPv4)
 - Tooltip with all node IPs on card hover (nebula v4, nebula v6, public, local)
 - Node ping every minute via fast_ping: reachable IPv4 addresses highlighted green (`GET /api/ping`)

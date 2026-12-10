@@ -20,6 +20,11 @@ router = APIRouter(prefix="/api/config", tags=["config"])
 # D2: версия nebula фиксируется (task_plan.md)
 NEBULA_VERSION = "1.12.0"
 
+# D1 (2026-12-10): каталог установки по умолчанию для узлов БЕЗ ssh_target.
+# Backend-константа; форма редактирования узла и поле ssh_target не трогаем.
+# Совпадает с существующими ssh_target вида root@IP:/etc/nebula.
+DEFAULT_REMOTE_DIR = "/etc/nebula"
+
 
 def render_gateway_setup(
     template: str | None, node_name: str, node_data: dict, network_dev: str, network_subnet: str
@@ -311,8 +316,6 @@ def _generate_configs_impl(body: dict) -> dict:
 
     for node_name, node_data in {**lighthouses, **hosts}.items():
         ssh_target = node_data.get("ssh_target", "")
-        if not ssh_target:
-            continue
         node_type = node_data.get("_node_type", "host")
         if node_type in ("printer", "phone", "storage", "router", "switch", "router-switch", "access-point"):
             continue
@@ -320,7 +323,9 @@ def _generate_configs_impl(body: dict) -> dict:
             continue
         node_dir = shared.OUTPUT_DIR / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-        remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else "/opt/nebula"
+        # D1 (2026-12-10): для узлов без ssh_target — backend-константа /etc/nebula
+        # (форма редактирования узла и поле ssh_target НЕ трогаем).
+        remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else DEFAULT_REMOTE_DIR
         remote_base_q = shlex.quote(remote_base)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
@@ -366,7 +371,7 @@ def _generate_configs_impl(body: dict) -> dict:
     import tarfile as _tf
 
     packed = []
-    for node_name in {**lighthouses, **hosts}:
+    for node_name, node_data in {**lighthouses, **hosts}.items():
         node_dir = shared.OUTPUT_DIR / node_name
         if not node_dir.is_dir():
             continue
@@ -378,6 +383,11 @@ def _generate_configs_impl(body: dict) -> dict:
             node_dir / f"{node_name}.key",
             node_dir / "gateway-setup.sh",
         ]
+        # D2 (2026-12-10): deploy.sh в архиве ТОЛЬКО у узлов без ssh_target —
+        # сценарий «распаковал → sudo bash deploy.sh → забыл». Узлам с SSH
+        # deploy.sh едет отдельно через деплоер (scp), в архиве его нет.
+        if not node_data.get("ssh_target", ""):
+            members.append(node_dir / "deploy.sh")
         members = [m for m in members if m.is_file()]
         if not members:
             continue

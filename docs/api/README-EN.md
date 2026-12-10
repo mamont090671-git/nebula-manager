@@ -159,9 +159,9 @@ Generate configs + certificates for all nodes.
 4. Generate CA if `output/ca/ca.crt` missing
 5. Sign host certificates
 6. Render `config.yaml` for each node via template
-7. Create `deploy.sh` for nodes with `ssh_target`
+7. Create `deploy.sh` for all deployable nodes (device types skipped; nodes without `ssh_target` get `NEBULA_DIR=/etc/nebula`)
 8. Copy `ca.crt` to nodes
-9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key)
+9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key; + gateway-setup.sh for gateway nodes; + deploy.sh only for nodes without `ssh_target`)
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate \
@@ -216,7 +216,7 @@ Download deployment archive for a node without SSH target.
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 ```
 
-**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `ca.crt`, `node.crt`, `node.key`
+**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `ca.crt`, `node.crt`, `node.key` (+ `gateway-setup.sh` for gateway nodes, + `deploy.sh` for nodes without SSH target)
 
 **Response `404`:** `{"detail": "Archive for 'NODE_NAME' not found. Run /api/config/generate first."}`
 

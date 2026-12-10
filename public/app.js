@@ -649,7 +649,7 @@ function renderNodes() {
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target) ? `
-        <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Download deployment package">S</button>` : '';
+        <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
     if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);
