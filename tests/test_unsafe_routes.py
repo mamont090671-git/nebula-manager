@@ -378,6 +378,28 @@ class TestRenderGatewaySetup:
         assert "gateway-setup.sh" in deploy
         assert "6.5" in deploy
 
+    def test_template_has_firewalld_branch(self):
+        """firewalld (RHEL-семейство): детект через systemctl is-active + нативные direct-правила."""
+        tmpl = self.TEMPLATE.read_text(encoding="utf-8")
+        assert "systemctl is-active firewalld" in tmpl
+        assert "firewalld)" in tmpl  # ветка case
+        assert "--direct --passthrough" in tmpl  # нативный механизм firewalld, не сырой nft -f
+        # порядок детекта: firewalld раньше nft/iptables (иначе nft list ruleset
+        # проходил бы на RHEL из-за nft-бэкенда firewalld)
+        assert tmpl.index("systemctl is-active firewalld") < tmpl.index("command -v nft")
+
+    def test_firewalld_branch_rendered_bash_syntax(self, tmp_path):
+        """Отрендеренный скрипт с firewalld-веткой проходит bash -n."""
+        from api.config import render_gateway_setup
+
+        template = self.TEMPLATE.read_text(encoding="utf-8")
+        node = {"advertised_routes": ["192.168.1.0/24"]}
+        out = render_gateway_setup(template, "gw-1", node, "nebula1", "192.168.10.0/24")
+        script = tmp_path / "gateway-setup.sh"
+        script.write_text(out, encoding="utf-8")
+        r = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+
 
 # ── Фаза 7+8: интеграция /api/config/generate ────────────────────────────
 

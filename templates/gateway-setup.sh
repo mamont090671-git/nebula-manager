@@ -4,7 +4,7 @@
 #
 # Делает ВСЁ без ручных действий пользователя:
 #   1. net.ipv4.ip_forward=1 (сразу + persistence через /etc/sysctl.d/)
-#   2. АВТООПРЕДЕЛЕНИЕ firewall-менеджера на целевом узле (ufw → nft → iptables)
+#   2. АВТООПРЕДЕЛЕНИЕ firewall-менеджера на целевом узле (ufw → firewalld → nft → iptables)
 #   3. Идемпотентные правила маршрутизации для advertised routes
 #   4. Persistence: systemd oneshot-юнит nebula-gateway-os.service (переживает перезагрузку)
 set -uo pipefail
@@ -32,10 +32,16 @@ if [[ -z "$WAN_IF" ]]; then
     log "WARN: default route не найден — WAN-интерфейс не определён, правила firewall пропущены"
 fi
 
-# ── 3. АВТООПРЕДЕЛЕНИЕ firewall-менеджера (порядок: ufw → nft → iptables) ──
+# ── 3. АВТООПРЕДЕЛЕНИЕ firewall-менеджера (порядок: ufw → firewalld → nft → iptables) ──
 MODE=none
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q 'Status: active'; then
     MODE=ufw
+elif systemctl is-active firewalld >/dev/null 2>&1 && command -v firewall-cmd >/dev/null 2>&1; then
+    # RHEL-семейство (AlmaLinux/Rocky/CentOS/Fedora): firewalld работает поверх
+    # nftables/iptables — используем его нативные примитивы (зоны, policies,
+    # masquerade), а не прямое вмешательство через nft -f, чтобы не конфликтовать
+    # при firewall-cmd --reload.
+    MODE=firewalld
 elif command -v nft >/dev/null 2>&1 && nft list ruleset >/dev/null 2>&1; then
     MODE=nft
 elif command -v iptables >/dev/null 2>&1 && iptables -S >/dev/null 2>&1; then
@@ -61,6 +67,42 @@ case "$MODE" in
         fi
     done
     ufw reload >/dev/null 2>&1 || true
+    ;;
+  firewalld)
+    # RHEL-семейство (AlmaLinux/Rocky/CentOS/Fedora): firewalld управляет ядром
+    # поверх nftables/iptables. Используем ЕГО нативный механизм --direct:
+    # правила хранятся в конфиге firewalld и переживают firewall-cmd --reload
+    # (в отличие от сырого nft -f, который firewalld затирает при перезагрузке).
+    # Семантика идентична iptables-ветке: MASQUERADE + FORWARD ACCEPT для
+    # overlay->advertised CIDR, плюс conntrack established. Идемпотентно через -C.
+    for CIDR in "${ADVERTISED_ROUTES[@]}"; do
+        # MASQUERADE: nat POSTROUTING
+        if ! firewall-cmd --direct --passthrough ipv4 -t nat -C POSTROUTING -s "$OVERLAY_SUBNET" -d "$CIDR" -j MASQUERADE >/dev/null 2>&1; then
+            firewall-cmd --permanent --direct --passthrough ipv4 -t nat -A POSTROUTING -s "$OVERLAY_SUBNET" -d "$CIDR" -j MASQUERADE >/dev/null 2>&1 \
+                && log "firewalld direct MASQUERADE: $OVERLAY_SUBNET -> $CIDR" \
+                || log "WARN: firewalld direct MASQUERADE failed: $CIDR"
+        fi
+        # FORWARD ACCEPT: filter FORWARD
+        if ! firewall-cmd --direct --passthrough ipv4 -t filter -C FORWARD -i "$NEBULA_DEV" -s "$OVERLAY_SUBNET" -d "$CIDR" -j ACCEPT >/dev/null 2>&1; then
+            if [[ -n "$WAN_IF" ]]; then
+                firewall-cmd --permanent --direct --passthrough ipv4 -t filter -I FORWARD -i "$NEBULA_DEV" -o "$WAN_IF" -s "$OVERLAY_SUBNET" -d "$CIDR" -j ACCEPT >/dev/null 2>&1 \
+                    && log "firewalld direct FORWARD: $NEBULA_DEV -> $WAN_IF $CIDR" \
+                    || log "WARN: firewalld direct FORWARD failed: $CIDR"
+            else
+                firewall-cmd --permanent --direct --passthrough ipv4 -t filter -I FORWARD -i "$NEBULA_DEV" -s "$OVERLAY_SUBNET" -d "$CIDR" -j ACCEPT >/dev/null 2>&1 \
+                    && log "firewalld direct FORWARD (без oif): $CIDR" \
+                    || log "WARN: firewalld direct FORWARD failed: $CIDR"
+            fi
+        fi
+    done
+    # conntrack ESTABLISHED/RELATED в FORWARD (обратный трафик)
+    if ! firewall-cmd --direct --passthrough ipv4 -t filter -C FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT >/dev/null 2>&1; then
+        firewall-cmd --permanent --direct --passthrough ipv4 -t filter -I FORWARD -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT >/dev/null 2>&1 \
+            && log "firewalld direct FORWARD: conntrack established ACCEPT" \
+            || log "WARN: firewalld direct FORWARD conntrack failed"
+    fi
+    # Применить permanent -> runtime
+    firewall-cmd --reload >/dev/null 2>&1 || log "WARN: firewall-cmd --reload failed"
     ;;
   nft)
     # Декларативный файл: переписывается ЦЕЛИКОМ каждый запуск → идемпотентно.

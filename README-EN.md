@@ -81,8 +81,9 @@ flowchart LR
 ### Gateway node: what happens automatically on deploy
 When deploying a node with Advertised Routes filled in, **full OS configuration happens with zero manual steps** (`gateway-setup.sh`, packed into the node archive, run from `deploy.sh` step 6.5 as root):
 1. **IP forwarding:** `net.ipv4.ip_forward=1` immediately + persistence via `/etc/sysctl.d/99-nebula-gateway.conf`
-2. **Firewall manager auto-detection ON THE TARGET NODE** (order: ufw → nftables → iptables → warning): the script detects what is installed on the node and applies rules for that variant:
+2. **Firewall manager auto-detection ON THE TARGET NODE** (order: ufw → firewalld → nftables → iptables → warning): the script detects what is installed on the node and applies rules for that variant:
    - **ufw:** `ufw route allow in on <dev> out on <wan> from <overlay> to <CIDR>` + `ufw reload`
+   - **firewalld (RHEL family):** detected via `systemctl is-active firewalld`; rules use the native `firewall-cmd --direct --passthrough` (MASQUERADE + FORWARD ACCEPT + conntrack established) — stored in firewalld config and survive `firewall-cmd --reload`, no conflict with raw `nft -f`
    - **nftables:** declarative `/etc/nftables-nebula.conf` (table `nebula_routing`: nat postrouting masquerade + filter forward accept) → `nft -f`
    - **iptables:** `-t nat POSTROUTING MASQUERADE` + `FORWARD` conntrack/accept rules
 3. **WAN interface auto-detected** (node's default route)
