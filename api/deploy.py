@@ -10,9 +10,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 
+# A5/D5: деплой маяка — только супер-админ
+_LH_SKIP_REASON = "lighthouse — super-admin only"
+
 
 @router.post("/dry-run")
-def deploy_dry_run():
+def deploy_dry_run(request: Request):
     """Dry-run deployment: show what would change."""
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -21,6 +24,7 @@ def deploy_dry_run():
     if config is None:
         raise HTTPException(status_code=400, detail="Invalid config")
 
+    is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
     all_nodes = {**lighthouses, **hosts}
@@ -28,6 +32,10 @@ def deploy_dry_run():
     results = {"would_deploy": [], "would_skip": [], "errors": []}
 
     for node_name, node_data in all_nodes.items():
+        if is_admin and node_name in lighthouses:
+            # A5: админ сети не деплоит маяк
+            results["would_skip"].append({"node": node_name, "reason": _LH_SKIP_REASON})
+            continue
         ssh_target = node_data.get("ssh_target", "")
         if not ssh_target:
             results["would_skip"].append({"node": node_name, "reason": "no ssh_target"})
@@ -67,7 +75,7 @@ def deploy_dry_run():
 
 
 @router.post("/push")
-def deploy_push():
+def deploy_push(request: Request):
     """Deploy configs to all nodes with ssh_target."""
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -76,11 +84,19 @@ def deploy_push():
     if config is None:
         raise HTTPException(status_code=400, detail="Invalid config")
 
+    is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
 
+    # A5: админ сети не деплоит маяк — волна маяков исключается
+    lh_to_deploy = {} if is_admin else lighthouses
+
     # Use shared Deployer
-    result = shared.dep.deploy_configs(config, lighthouses, hosts, dry_run=False)
+    result = shared.dep.deploy_configs(config, lh_to_deploy, hosts, dry_run=False)
+    if is_admin:
+        skipped = result.setdefault("skipped", [])
+        for name in lighthouses:
+            skipped.append({"node": name, "reason": _LH_SKIP_REASON})
     return result
 
 
@@ -105,6 +121,10 @@ async def deploy_remove(request: Request):
     node_data = all_nodes.get(node_name)
     if not node_data:
         raise HTTPException(status_code=404, detail=f"Node '{node_name}' not found")
+
+    # A5/D5: админ сети не удаляет Nebula с маяка
+    if shared.is_network_admin(request) and node_name in (config.get("lighthouse") or {}):
+        raise HTTPException(status_code=403, detail="super-admin required")
 
     ssh_target = node_data.get("ssh_target", "")
     if not ssh_target:
@@ -148,6 +168,10 @@ async def deploy_single(request: Request):
     node_data = all_nodes.get(node_name)
     if not node_data:
         raise HTTPException(status_code=404, detail=f"Node '{node_name}' not found")
+
+    # A5/D5: админ сети не деплоит на маяк
+    if shared.is_network_admin(request) and node_name in (config.get("lighthouse") or {}):
+        raise HTTPException(status_code=403, detail="super-admin required")
 
     ssh_target = node_data.get("ssh_target", "")
     if not ssh_target:

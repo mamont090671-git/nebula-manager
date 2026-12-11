@@ -82,6 +82,9 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
 - Хранилище: сеть `default` = `config-nebula.yaml`; каждая новая сеть = `networks/<имя>.yaml` (создаётся через `POST /api/networks`).
+- **Маяк read-only для админа сети (D5, Фаза 4):** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка (A3); точный IP/порт задаёт супер-админ.
+- **Деплой маяка — только супер-админ (A5):** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
+- **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
 
 ---
 

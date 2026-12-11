@@ -100,6 +100,9 @@ async def generate_host_certs(request: Request):
         config = shared.val.load_config()
         if config is None:
             raise HTTPException(status_code=400, detail="Invalid config")
+        # D5: админ сети не перевыпускает certs маяка — только супер-админ
+        if shared.is_network_admin(request):
+            config = {**config, "lighthouse": {}}
         return shared.gen.generate_host_certs(
             config,
             passphrase,

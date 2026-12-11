@@ -58,6 +58,21 @@ function submitToken() {
   showStatus('Token saved ✓', true);
   location.reload();
 }
+
+// ── Server role (D5): админ сети видит маяк read-only ──
+// Роль приходит с сервера (GET /api/networks → {role}); скрытие кнопок —
+// только косметика, принуждение D5 выполняется на бэкенде.
+let SERVER_ROLE = 'super';
+async function loadServerRole() {
+  try {
+    const res = await apiFetch('/api/networks');
+    if (res.ok) {
+      const d = await res.json();
+      SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
+    }
+  } catch (e) { /* 401 обрабатывает apiFetch */ }
+  if (typeof nodes !== 'undefined' && nodes.length) renderNodes();
+}
 // ── Confirm Modal ──
 let _confirmResolve = null;
 
@@ -131,7 +146,8 @@ function updateLinkDashStyles() {
   });
 }
 
-window.addEventListener('load', () => {
+window.addEventListener('load', async () => {
+  await loadServerRole();
   resizeCanvas();
   loadMap();
   loadCaExpiry();
@@ -643,12 +659,13 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
       <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${n.ip_local || '—'}</span></span></div>`;
-    const can_deploy = has_nebula && (n.ssh_target || n.is_local);
+    const lh_readonly = SERVER_ROLE === 'network' && n.is_lh;
+    const can_deploy = has_nebula && (n.ssh_target || n.is_local) && !lh_readonly;
     const deploy_buttons = can_deploy ? `
         <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
     const ssh_target = n.ssh_target || '';
-    const download_button = (has_nebula && !ssh_target) ? `
+    const download_button = (has_nebula && !ssh_target && !lh_readonly) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
@@ -660,6 +677,7 @@ function renderNodes() {
         <span class='icon'>${icon}</span>
         <span>${esc(n.label)}</span>
         ${n.is_lh ? '<span class="lh-badge">LH</span>' : ''}
+        ${lh_readonly ? '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">read-only</span>' : ''}
         ${n.is_relay ? '<span class="relay-badge">relay</span>' : ''}
         ${n.use_relays ? '<span class="badge badge-blue" style="margin-left:4px;font-size:9px">use relay</span>' : ''}
         ${has_nebula ? '' : '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">Net device</span>'}
@@ -670,8 +688,8 @@ function renderNodes() {
       <div class="node-actions">
         ${deploy_buttons}
         ${download_button}
-        <button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>
-        <button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" data-tooltip="Delete">✕</button>
+        ${lh_readonly ? '' : `<button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>`}
+        ${lh_readonly ? '' : `<button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" data-tooltip="Delete">✕</button>`}
       </div>
       <div class="conn-dot top" data-side="top" data-node="${n.id}"></div>
       <div class="conn-dot bottom" data-side="bottom" data-node="${n.id}"></div>
@@ -1191,6 +1209,14 @@ function toggleBaseFields() {
   });
 }
 
+function updateLhCheckboxVisibility() {
+  // D5: админ сети не создаёт маяки — чекбокс скрыт (принуждение и так на бэкенде)
+  const cb = document.getElementById('nm-is-lh');
+  if (!cb) return;
+  const field = cb.closest('.field');
+  if (field) field.style.display = (SERVER_ROLE === 'network') ? 'none' : '';
+}
+
 function openAddNode() {
   editingNode = null;
   document.getElementById('node-modal-title').textContent = 'New Node';
@@ -1217,6 +1243,7 @@ function openAddNode() {
   document.getElementById('nm-desc').value = '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
+  updateLhCheckboxVisibility();
   loadBaseFromLighthouse();
   onPortToggle();
   toggleBaseFields();
@@ -1308,6 +1335,7 @@ function openEditNode(id) {
   document.getElementById('nm-desc').value = n.description || '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
+  updateLhCheckboxVisibility();
   onPortToggle();
   toggleBaseFields();
 }
@@ -1460,6 +1488,10 @@ function saveNodeModal() {
 async function deleteNode(id) {
   const n = nodes.find(x => x.id === id);
   if (!n) return;
+  if (SERVER_ROLE === 'network' && n.is_lh) {
+    showStatus('Lighthouse is read-only for network admin', false);
+    return;
+  }
   if (!await showConfirm('Delete node', `Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
   links = links.filter(l => l.source !== id && l.target !== id);

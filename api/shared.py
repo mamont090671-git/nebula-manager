@@ -256,3 +256,67 @@ def ensure_networks_dir() -> None:
     NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
     with contextlib.suppress(OSError):
         os.chmod(NETWORKS_DIR, 0o700)
+
+
+# ── Фаза 4 (D5/A3): маяк read-only для админа сети ──
+
+
+def placeholder_lighthouse(network_name: str) -> dict:
+    """A3: маяк-заглушка — появляется в каждой новой сети автоматически при создании.
+
+    Точный IP/порт задаёт супер-админ; для админа сети маяк READ-ONLY (D5).
+    """
+    return {
+        "am_lighthouse": True,
+        "am_relay": False,
+        "groups": [],
+        "nebula_ip": {"ipv4": "0.0.0.0/32"},  # заглушка до задания реального IP супер-админом
+        "ip_suffix": 1,
+        "port": "4242",
+        "_placeholder": True,
+        "_map_id": network_name,
+        "_map_x": 0,
+        "_map_y": 0,
+    }
+
+
+def stored_lighthouse_section() -> dict:
+    """Секция lighthouse из хранилища текущей сети (D5: payload игнорируется для маяка)."""
+    path = active_config_path()
+    if not path.exists():
+        return {}
+    try:
+        import yaml
+
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f) or {}
+        lh = data.get("lighthouse")
+        return lh if isinstance(lh, dict) else {}
+    except Exception:
+        return {}
+
+
+def is_network_admin(request) -> bool:
+    """Роль текущего запроса — админ сети (не супер-админ)?"""
+    ident = getattr(request.state, "identity", None) or {}
+    return ident.get("role") == "network"
+
+
+def apply_lighthouse_enforcement(request, data: dict) -> dict:
+    """D5-принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
+    всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется).
+
+    Если хранилище пусто и файла сети ещё нет — сидируется маяк-заглушка (A3),
+    чтобы админ мог наполнять свою сеть валидным конфигом.
+    Супер-админ: data не изменяется.
+    """
+    if not is_network_admin(request):
+        return data
+    stored = stored_lighthouse_section()
+    if not stored:
+        # Хранилище пусто (новая/удалённая сеть) — сидинг-заглушка, чтобы конфиг
+        # админа сети всегда проходил валидацию (≥1 lighthouse с nebula_ip).
+        net = current_network()
+        stored = {net: placeholder_lighthouse(net)}
+    data["lighthouse"] = stored
+    return data

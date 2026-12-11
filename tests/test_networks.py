@@ -82,7 +82,11 @@ def test_create_network_super(client, iso):
     data = yaml.safe_load(path.read_text())
     assert data["net-name"] == "office"
     assert data["hosts"] == {}
-    assert data["lighthouse"] == {}
+    # A3: маяк-заглушка появляется автоматически при создании сети
+    lh = data["lighthouse"]
+    assert list(lh) == ["office"]
+    assert lh["office"]["am_lighthouse"] is True
+    assert lh["office"]["nebula_ip"]["ipv4"] == "0.0.0.0/32"
 
 
 def test_create_network_duplicate_409(client, iso):

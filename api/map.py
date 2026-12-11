@@ -7,7 +7,7 @@ import socket
 import subprocess
 
 import yaml
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from . import shared
 
@@ -54,12 +54,17 @@ def _local_ipv4_set() -> set[str]:
 
 
 @router.post("/import")
-def import_map(data: dict):
+def import_map(data: dict, request: Request):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
+        boot = {"net-name": "nebula-net"}
+        if is_net_admin:
+            # A3/D5: маяк-заглушка для сети админа появляется автоматически
+            boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}
         with open(shared.active_config_path(), "w", encoding="utf-8") as f:
-            yaml.dump({"net-name": "nebula-net"}, f)
+            yaml.dump(boot, f)
         shared._protect_config()
 
     if not shared.active_config_path().exists():
@@ -132,6 +137,9 @@ def import_map(data: dict):
             entry["advertised_routes"] = adv_norm
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
+            if is_net_admin:
+                # D5: маяк read-only для админа сети — узлы-маяки из payload игнорируются
+                continue
             entry["am_lighthouse"] = True
             entry["am_relay"] = node.get("is_relay", False)
             # deployable: false для узлов без Nebula
@@ -148,11 +156,14 @@ def import_map(data: dict):
             if target:
                 target["use_relays"] = node["use_relays"]
 
-    config["lighthouse"] = new_lighthouse
+    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    config = shared.apply_lighthouse_enforcement(request, config)
+    if not is_net_admin:
+        config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts
 
     relay_ips = []
-    for node_data in {**new_lighthouse, **new_hosts}.values():
+    for node_data in {**(config.get("lighthouse") or {}), **(config.get("hosts") or {})}.values():
         if node_data.get("am_relay"):
             ip = node_data.get("nebula_ip", {}).get("ipv4", "")
             if ip:
@@ -185,7 +196,7 @@ def import_map(data: dict):
     with open(shared.active_config_path(), "w", encoding="utf-8") as f:
         yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
 
-    return {"ok": True, "lighthouses": len(new_lighthouse), "hosts": len(new_hosts)}
+    return {"ok": True, "lighthouses": len(config.get("lighthouse") or {}), "hosts": len(new_hosts)}
 
 
 @router.get("/export")

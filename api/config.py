@@ -68,9 +68,11 @@ def get_config():
 
 
 @router.post("")
-def save_config(data: dict):
+def save_config(data: dict, request: Request):
     """Save master config (config-nebula.yaml)."""
     data.pop("ca_passphrase", None)
+    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    data = shared.apply_lighthouse_enforcement(request, data)
     is_valid, error = shared.val.validate(data)
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
@@ -113,10 +115,10 @@ async def generate_configs(request: Request):
         body = json.loads(body_text)
     # Весь генератор (download CA-бинарника, subprocess nebula-cert, рендер) — в thread,
     # чтобы не блокировать event loop на время генерации.
-    return await asyncio.to_thread(_generate_configs_impl, body)
+    return await asyncio.to_thread(_generate_configs_impl, body, shared.is_network_admin(request))
 
 
-def _generate_configs_impl(body: dict) -> dict:
+def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
@@ -127,6 +129,8 @@ def _generate_configs_impl(body: dict) -> dict:
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
+    # D5: для админа сети маяк не генерируется (config/deploy.sh/gateway/tar) — только супер-админ
+    gen_nodes = hosts if is_net_admin else {**lighthouses, **hosts}
 
     from config.ip_allocator import IPAllocator
 
@@ -216,10 +220,12 @@ def _generate_configs_impl(body: dict) -> dict:
 
     # Generate host certs (DRY — shared method)
     cert_errors = []
+    # D5: админ сети не перевыпускает certs маяка — только супер-админ
+    cert_config = {**config, "lighthouse": {}} if is_net_admin else config
     if ca_crt.exists():
         try:
             cert_result = shared.gen.generate_host_certs(
-                config,
+                cert_config,
                 ca_passphrase,
                 output_dir=shared.OUTPUT_DIR,
                 find_nebula_cert=shared.find_nebula_cert,
@@ -245,7 +251,7 @@ def _generate_configs_impl(body: dict) -> dict:
     network_dev = config.get("dev", "nebula1")
     network_subnet = "192.168.10.0/24"
 
-    for _name, data in {**lighthouses, **hosts}.items():
+    for _name, data in gen_nodes.items():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
         if nebula_ip:
             if "/" not in nebula_ip:
@@ -256,7 +262,7 @@ def _generate_configs_impl(body: dict) -> dict:
     generated = {"lighthouses": [], "hosts": [], "errors": []}
     all_nodes = {**lighthouses, **hosts}
 
-    for lh_name, lh_data in lighthouses.items():
+    for lh_name, lh_data in ({} if is_net_admin else lighthouses).items():
         try:
             node_relays = relay_servers if lh_data.get("am_relay", False) else []
             rendered = shared.gen.render_config(
@@ -315,7 +321,7 @@ def _generate_configs_impl(body: dict) -> dict:
 
     ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
 
-    for node_name, node_data in {**lighthouses, **hosts}.items():
+    for node_name, node_data in gen_nodes.items():
         ssh_target = node_data.get("ssh_target", "")
         node_type = node_data.get("_node_type", "host")
         if node_type in ("printer", "phone", "storage", "router", "switch", "router-switch", "access-point"):
@@ -341,7 +347,7 @@ def _generate_configs_impl(body: dict) -> dict:
     gw_template = gw_template_path.read_text(encoding="utf-8") if gw_template_path.exists() else None
     if gw_template is None:
         generated["errors"].append("gateway-setup.sh template not found")
-    for node_name, node_data in {**lighthouses, **hosts}.items():
+    for node_name, node_data in gen_nodes.items():
         node_dir = shared.OUTPUT_DIR / node_name
         script = render_gateway_setup(gw_template, node_name, node_data, network_dev, network_subnet)
         if script is None:
@@ -356,7 +362,7 @@ def _generate_configs_impl(body: dict) -> dict:
         generated.setdefault("gateway_setup", []).append(node_name)
 
     # Copy ca.crt
-    for node_name, node_data in {**lighthouses, **hosts}.items():
+    for node_name, node_data in gen_nodes.items():
         if not node_data.get("_deployable", False):
             continue
         node_dir = shared.OUTPUT_DIR / node_name
@@ -372,7 +378,7 @@ def _generate_configs_impl(body: dict) -> dict:
     import tarfile as _tf
 
     packed = []
-    for node_name, node_data in {**lighthouses, **hosts}.items():
+    for node_name, node_data in gen_nodes.items():
         node_dir = shared.OUTPUT_DIR / node_name
         if not node_dir.is_dir():
             continue
@@ -413,8 +419,13 @@ def export_config():
 
 
 @router.get("/export-node/{node_name}")
-def export_node_archive(node_name: str):
+def export_node_archive(node_name: str, request: Request):
     """Download deployment archive for a node without SSH target."""
+    if shared.is_network_admin(request):
+        # D5: админ сети не скачивает архив маяка — файлы маяка закрыты
+        cfg = shared.val.load_config() or {}
+        if node_name in (cfg.get("lighthouse") or {}):
+            raise HTTPException(status_code=403, detail="super-admin required")
     archive_path = shared.OUTPUT_DIR / node_name / f"{node_name}.tar.gz"
     if not archive_path.exists():
         raise HTTPException(
@@ -440,6 +451,10 @@ async def import_config(request: Request):
         data = yaml.safe_load(content)
     except yaml.YAMLError as e:
         raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
+
+    if isinstance(data, dict):
+        # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+        data = shared.apply_lighthouse_enforcement(request, data)
 
     is_valid, error = shared.val.validate(data)
     if not is_valid:

@@ -26,11 +26,15 @@ def _identity(request: Request) -> dict:
 
 
 def _empty_network(name: str) -> dict:
-    """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml)."""
+    """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml).
+
+    A3: маяк появляется в каждой сети автоматически при создании (заглушка;
+    точный IP/порт задаёт супер-админ). Для админа сети маяк READ-ONLY (D5).
+    """
     return {
         "net-name": name,
         "dev": "nebula1",
-        "lighthouse": {},
+        "lighthouse": {name: shared.placeholder_lighthouse(name)},
         "hosts": {},
         "blocklist": [],
         "_links": [],
