@@ -14,6 +14,10 @@ services:
       - "${NEBULA_MANAGER_PORT:-3000}:3000"
     volumes:
       - ./config-nebula.yaml:/app/config-nebula.yaml
+      - ./networks:/app/networks
+      # tokens.yaml должен существовать на хосте до первого запуска
+      # (иначе docker создаст каталог вместо файла): touch tokens.yaml && chmod 600 tokens.yaml
+      - ./tokens.yaml:/app/tokens.yaml
       - ./output:/app/output
       - ./for-all:/app/for-all
       - ./.env:/app/.env:ro

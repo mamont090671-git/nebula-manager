@@ -45,6 +45,10 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/tokens](#get-apitokens)
   - [POST /api/tokens](#post-apitokens)
   - [DELETE /api/tokens/{hash8}](#delete-apitokenshash8)
+- [Реестр сетей](#networks)
+  - [GET /api/networks](#get-apinetworks)
+  - [POST /api/networks](#post-apinetworks)
+  - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
 
 ---
@@ -718,6 +722,52 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/
 
 **Response:** `{"ok": true}`
 **Response `404`:** `{"detail": "token not found"}` (хэш не найден или неоднозначен)
+
+</details>
+
+<details id="get-apinetworks">
+<summary>GET `/api/networks`</summary>
+
+Список сетей. Супер-админ видит все (`default` + `networks/*.yaml`); админ сети — только свою.
+
+```bash
+curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
+```
+
+**Response:**
+```json
+{"role": "super", "networks": ["default", "office", "guest"]}
+```
+
+</details>
+
+<details id="post-apinetworks">
+<summary>POST `/api/networks`</summary>
+
+Создать сеть: `networks/<имя>.yaml` (уникальное имя `[a-z0-9_-]+`).
+
+```bash
+curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
+  -d '{"name": "office"}' http://127.0.0.1:3000/api/networks
+```
+
+**Response:** `{"ok": true, "name": "office"}`
+
+- Дубль существующей сети → `409`; имя `default` → `409` (зарезервировано).
+- Админ сети может создать только сеть, привязанную к его токену (иначе `403`).
+
+</details>
+
+<details id="delete-apinetworksname">
+<summary>DELETE `/api/networks/{name}`</summary>
+
+Удалить сеть (только супер-админ): `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`).
+
+```bash
+curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office
+```
+
+**Response:** `{"ok": true, "name": "office"}` · **404:** сеть не найдена · **403:** не супер-админ
 
 </details>
 

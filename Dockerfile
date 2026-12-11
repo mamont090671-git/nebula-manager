@@ -66,9 +66,9 @@ COPY enable-auth.sh .
 COPY --from=builder /build/fast_ping fast_ping
 
 # Директории для монтирования
-RUN mkdir -p /app/output /app/for-all /app/templates && \
+RUN mkdir -p /app/output /app/for-all /app/templates /app/networks && \
     chown -R nebula:nebula /app && \
-    chmod 0700 /app/output
+    chmod 0700 /app/output /app/networks
 
 # fast_ping: file caps для non-root ICMP (после chown — он может сбрасывать xattr)
 RUN setcap cap_net_raw+ep /app/fast_ping

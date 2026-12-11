@@ -1,0 +1,96 @@
+"""Network registry: list/create/delete networks.
+
+Каждая сеть — отдельный файл networks/<имя-сети>.yaml (уникальное имя = имя файла).
+Сеть "default" — существующий config-nebula.yaml (не дублируется, не удаляется).
+
+Права:
+- супер-админ: видит все сети, создает/удаляет любые;
+- админ сети: видит только свою сеть (фильтр по identity), создание — только своей.
+"""
+
+import json
+import shutil
+
+import yaml
+from fastapi import APIRouter, HTTPException, Request
+
+from config.security import validate_network_name
+
+from . import shared
+
+router = APIRouter(prefix="/api/networks", tags=["networks"])
+
+
+def _identity(request: Request) -> dict:
+    return getattr(request.state, "identity", None) or {"role": "anonymous", "network": None}
+
+
+def _empty_network(name: str) -> dict:
+    """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml)."""
+    return {
+        "net-name": name,
+        "dev": "nebula1",
+        "lighthouse": {},
+        "hosts": {},
+        "blocklist": [],
+        "_links": [],
+    }
+
+
+@router.get("")
+def get_networks(request: Request):
+    """Список сетей. Супер-админ видит все; админ сети — только свою (даже до создания файла)."""
+    ident = _identity(request)
+    if ident.get("role") == "network":
+        return {"role": "network", "networks": [ident.get("network")]}
+    return {"role": ident.get("role"), "networks": shared.list_networks()}
+
+
+@router.post("")
+async def create_network(request: Request):
+    """Создать сеть. SUPER: любое уникальное имя; admin сети: только имя, привязанное к его токену.
+
+    Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
+    """
+    ident = _identity(request)
+    body_text = await request.body()
+    body = json.loads(body_text) if body_text else {}
+    name = str(body.get("name", ""))
+    try:
+        name = validate_network_name(name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if name == "default":
+        raise HTTPException(status_code=409, detail="Имя 'default' зарезервировано под config-nebula.yaml")
+    if ident.get("role") == "network" and ident.get("network") != name:
+        raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
+
+    path = shared.NETWORKS_DIR / f"{name}.yaml"
+    if path.exists():
+        raise HTTPException(status_code=409, detail=f"Сеть '{name}' уже существует")
+
+    shared.NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(_empty_network(name), default_flow_style=False, sort_keys=True, allow_unicode=True))
+    return {"ok": True, "name": name}
+
+
+@router.delete("/{name}")
+def delete_network(request: Request, name: str):
+    """Удалить сеть (только супер-админ): networks/<name>.yaml + output/<name>/."""
+    ident = _identity(request)
+    if ident.get("role") != "super":
+        raise HTTPException(status_code=403, detail="super-admin required")
+    if name == "default":
+        raise HTTPException(status_code=409, detail="Сеть 'default' (config-nebula.yaml) не удаляется")
+    try:
+        validate_network_name(name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    path = shared.NETWORKS_DIR / f"{name}.yaml"
+    if not path.exists():
+        raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+    path.unlink()
+    out = shared.OUTPUT_DIR / name
+    if out.exists():
+        shutil.rmtree(out)
+    return {"ok": True, "name": name}

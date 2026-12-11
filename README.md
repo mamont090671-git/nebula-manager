@@ -396,6 +396,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 31 | GET | `/api/tokens` | Список токенов сетей (только супер-админ) |
 | 32 | POST | `/api/tokens` | Выдать токен админу сети (только супер-админ) |
 | 33 | DELETE | `/api/tokens/{hash8}` | Отозвать токен (только супер-админ) |
+| 34 | GET | `/api/networks` | Список сетей (супер-админ: все; админ сети: своя) |
+| 35 | POST | `/api/networks` | Создать сеть `networks/<имя>.yaml` |
+| 36 | DELETE | `/api/networks/{name}` | Удалить сеть (только супер-админ) |
 
 ## Структура проекта
 
@@ -412,7 +415,8 @@ nebula-manager/
 │   ├── env.py                 # Переменные окружения
 │   ├── misc.py                # Backup, inventory, shutdown
 │   ├── ping.py                # Пинг узлов (fast_ping)
-│   └── tokens.py              # Токены админов сетей (супер-админ)
+│   ├── tokens.py              # Токены админов сетей (супер-админ)
+│   └── networks.py            # Реестр сетей (CRUD networks/<имя>.yaml)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
@@ -443,7 +447,8 @@ nebula-manager/
 │   ├── test_config_mapping.py
 │   ├── test_map_local.py
 │   ├── test_unsafe_routes.py
-│   └── test_rbac.py
+│   ├── test_rbac.py
+│   └── test_networks.py
 ├── docs/                      # Документация (API)
 ├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert

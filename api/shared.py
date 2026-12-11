@@ -9,12 +9,15 @@ from pathlib import Path
 from config.security import (
     _load_token,  # noqa: E402
     secure_output_dir,  # noqa: F401,E402
+    validate_network_name,  # noqa: F401,E402
 )
 
 # ── Project paths ──
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 NEBULA_CONFIG_PATH = os.environ.get("NEBULA_CONFIG_PATH")
 CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else PROJECT_DIR / "config-nebula.yaml"
+NETWORKS_DIR_OVERRIDE = os.environ.get("NEBULA_MANAGER_NETWORKS_DIR")
+NETWORKS_DIR = Path(NETWORKS_DIR_OVERRIDE) if NETWORKS_DIR_OVERRIDE else PROJECT_DIR / "networks"
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
 TEMPLATES_DIR = PROJECT_DIR / "templates"
 OUTPUT_DIR = PROJECT_DIR / "output"
@@ -190,3 +193,30 @@ def local_nebula_arch() -> str | None:
     from config.arch_map import uname_to_nebula_arch
 
     return uname_to_nebula_arch(os.uname().machine)
+
+
+# ── Multi-network: пути конфигов сетей ──
+
+
+def get_config_path(network: str) -> Path:
+    """Путь к мастер-конфигу сети.
+
+    - "default" → CONFIG_PATH (config-nebula.yaml или NEBULA_CONFIG_PATH override).
+    - любое другое имя → networks/<имя>.yaml (имя валидируется: [a-z0-9_-]+).
+    """
+    network = str(network or "").strip()
+    if network == "default":
+        return CONFIG_PATH
+    validate_network_name(network)  # ValueError → 400 в роутере
+    return NETWORKS_DIR / f"{network}.yaml"
+
+
+def list_networks() -> list[str]:
+    """Имена всех сетей: "default" (если есть конфиг) + networks/*.yaml."""
+    names: list[str] = []
+    if CONFIG_PATH.exists():
+        names.append("default")
+    if NETWORKS_DIR.exists():
+        for p in sorted(NETWORKS_DIR.glob("*.yaml")):
+            names.append(p.stem)
+    return names

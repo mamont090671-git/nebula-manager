@@ -45,6 +45,10 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/tokens](#get-apitokens)
   - [POST /api/tokens](#post-apitokens)
   - [DELETE /api/tokens/{hash8}](#delete-apitokenshash8)
+- [Network registry](#networks)
+  - [GET /api/networks](#get-apinetworks)
+  - [POST /api/networks](#post-apinetworks)
+  - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
 
 ---
@@ -722,6 +726,52 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/
 
 **Response:** `{"ok": true}`
 **Response `404`:** `{"detail": "token not found"}` (hash not found or ambiguous)
+
+</details>
+
+<details id="get-apinetworks">
+<summary>GET `/api/networks`</summary>
+
+List of networks. Super-admin sees all (`default` + `networks/*.yaml`); a network admin sees only their own.
+
+```bash
+curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
+```
+
+**Response:**
+```json
+{"role": "super", "networks": ["default", "office", "guest"]}
+```
+
+</details>
+
+<details id="post-apinetworks">
+<summary>POST `/api/networks`</summary>
+
+Create a network: `networks/<name>.yaml` (unique name `[a-z0-9_-]+`).
+
+```bash
+curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
+  -d '{"name": "office"}' http://127.0.0.1:3000/api/networks
+```
+
+**Response:** `{"ok": true, "name": "office"}`
+
+- Duplicate network → `409`; name `default` → `409` (reserved).
+- A network admin can create only the network bound to their token (otherwise `403`).
+
+</details>
+
+<details id="delete-apinetworksname">
+<summary>DELETE `/api/networks/{name}`</summary>
+
+Delete a network (super-admin only): `networks/<name>.yaml` + `output/<name>/`. The `default` network cannot be deleted (`409`).
+
+```bash
+curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office
+```
+
+**Response:** `{"ok": true, "name": "office"}` · **404:** network not found · **403:** not super-admin
 
 </details>
 

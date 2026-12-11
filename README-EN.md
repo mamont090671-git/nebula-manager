@@ -397,6 +397,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 31 | GET | `/api/tokens` | List network tokens (super-admin only) |
 | 32 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
 | 33 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
+| 34 | GET | `/api/networks` | List networks (super: all; network admin: own) |
+| 35 | POST | `/api/networks` | Create network `networks/<name>.yaml` |
+| 36 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
 
 ## Project Structure
 
@@ -413,7 +416,8 @@ nebula-manager/
 │   ├── env.py                 # Environment variables
 │   ├── misc.py                # Backup, inventory, shutdown
 │   ├── ping.py                # Node ping (fast_ping)
-│   └── tokens.py              # Network admin tokens (super-admin)
+│   ├── tokens.py              # Network admin tokens (super-admin)
+│   └── networks.py            # Network registry (CRUD networks/<name>.yaml)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
@@ -444,7 +448,8 @@ nebula-manager/
 │   ├── test_config_mapping.py
 │   ├── test_map_local.py
 │   ├── test_unsafe_routes.py
-│   └── test_rbac.py
+│   ├── test_rbac.py
+│   └── test_networks.py
 ├── docs/                      # API documentation
 ├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
