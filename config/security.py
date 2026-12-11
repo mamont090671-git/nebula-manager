@@ -3,7 +3,10 @@ Security module for nebula-manager.
 Handles API authentication and file permission hardening.
 """
 
+import hashlib
+import hmac
 import os
+import re
 import secrets
 import stat
 import time
@@ -86,35 +89,138 @@ def get_token_expires_at() -> int:
 
 
 def require_auth(headers: dict) -> bool:
-    """Проверка API токена.
+    """Проверка API токена (обёртка над resolve_identity).
 
-    Если NEBULA_MANAGER_API_TOKEN не установлен → пропускает ВСЁ.
-    Если установлен → требует Bearer или X-API-Token.
     Если NEBULA_MANAGER_TEST_MODE=1 → пропускает ВСЁ (для pytest).
-    Если токен истёк → возвращает False.
+    Если аутентификация вообще не настроена (нет супер-токена и tokens.yaml пуст) → пропускает ВСЁ.
+    Иначе требует Bearer или X-API-Token (супер- или токен сети).
+    """
+    return resolve_identity(headers) is not None
+
+
+def resolve_identity(headers: dict) -> dict | None:
+    """Токен → identity. None = отказать (401).
+
+    Возвращает:
+      {"role": "super", "network": None}       — супер-админ (или auth не настроен / TEST_MODE)
+      {"role": "network", "network": "<имя>"} — админ сети (токен из tokens.yaml)
     """
     if os.environ.get("NEBULA_MANAGER_TEST_MODE") == "1":
-        return True
-    if not API_TOKEN:
-        return True
+        return {"role": "super", "network": None}
 
-    # Проверка срока действия
-    expires_at = get_token_expires_at()
-    if expires_at and time.time() > expires_at:
-        return False
-
-    # Check Authorization header
+    provided = ""
     auth = headers.get("authorization", "")
     if auth.startswith("Bearer "):
-        token = auth[7:]
-        return token == API_TOKEN
+        provided = auth[7:].strip()
+    if not provided:
+        provided = headers.get("x-api-token", "").strip()
 
-    # Check X-API-Token header
-    token = headers.get("x-api-token", "")
-    if token:
-        return token == API_TOKEN
+    tokens = _load_tokens()
 
-    return False
+    # Текущее поведение: аутентификация не настроена вообще → пропускаем всё
+    if not API_TOKEN and not tokens:
+        return {"role": "super", "network": None}
+
+    if provided:
+        # Супер-токен (constant-time сравнение)
+        if API_TOKEN and hmac.compare_digest(provided, API_TOKEN):
+            expires_at = get_token_expires_at()
+            if not expires_at or time.time() <= expires_at:
+                return {"role": "super", "network": None}
+        # Токен сети (sha256-хэш в tokens.yaml)
+        rec = tokens.get(hashlib.sha256(provided.encode()).hexdigest())
+        if rec:
+            exp = int(rec.get("expires_at") or 0)
+            if not exp or time.time() <= exp:
+                return {"role": "network", "network": rec.get("network")}
+
+    return None
+
+
+# ─────────────────────────────────────────────
+# Network admin tokens (tokens.yaml)
+# ─────────────────────────────────────────────
+
+NETWORK_NAME_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+
+
+def _tokens_path() -> Path:
+    """Путь к tokens.yaml. Override через NEBULA_MANAGER_TOKENS_PATH (тесты)."""
+    p = os.environ.get("NEBULA_MANAGER_TOKENS_PATH")
+    return Path(p) if p else _get_project_dir() / "tokens.yaml"
+
+
+def validate_network_name(name: str) -> str:
+    """Имя сети: [a-z0-9_-]+, 1-64 символа. ValueError иначе."""
+    name = str(name or "").strip()
+    if not NETWORK_NAME_RE.match(name):
+        raise ValueError("Имя сети должно соответствовать [a-z0-9_-]+ (ASCII, 1-64 символа)")
+    return name
+
+
+def _load_tokens() -> dict:
+    """{sha256hex: {network, expires_at, created}} — пустой dict если файла нет."""
+    path = _tokens_path()
+    if not path.exists():
+        return {}
+    try:
+        import yaml
+
+        data = yaml.safe_load(path.read_text()) or {}
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_tokens(tokens: dict) -> None:
+    import yaml
+
+    path = _tokens_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(tokens, default_flow_style=False, sort_keys=True))
+    os.chmod(path, 0o600)
+
+
+def issue_token(network: str, ttl_days: int = 30) -> str:
+    """Выдать токен админу сети. Открытый текст возвращается ОДИН раз."""
+    network = validate_network_name(network)
+    ttl_days = max(1, min(int(ttl_days), 3650))
+    token = secrets.token_urlsafe(32)
+    tokens = _load_tokens()
+    tokens[hashlib.sha256(token.encode()).hexdigest()] = {
+        "network": network,
+        "expires_at": int(time.time()) + ttl_days * 86400,
+        "created": int(time.time()),
+    }
+    _save_tokens(tokens)
+    return token
+
+
+def revoke_token(hash8: str) -> bool:
+    """Отозвать токен по 8-символьному префиксу хэша. True если удалён ровно один."""
+    tokens = _load_tokens()
+    matches = [h for h in tokens if h.startswith(str(hash8).lower())]
+    if len(matches) != 1:
+        return False
+    del tokens[matches[0]]
+    _save_tokens(tokens)
+    return True
+
+
+def list_tokens() -> list:
+    """Список токенов сетей БЕЗ открытого текста."""
+    out = []
+    for h, rec in _load_tokens().items():
+        out.append(
+            {
+                "hash8": h[:8],
+                "network": rec.get("network"),
+                "expires_at": rec.get("expires_at", 0),
+                "created": rec.get("created", 0),
+            }
+        )
+    out.sort(key=lambda r: r["created"], reverse=True)
+    return out
 
 
 def rotate_token() -> str:

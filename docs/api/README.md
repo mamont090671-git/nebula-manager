@@ -41,6 +41,10 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
+- [Токены сетей (только супер-админ)](#tokens)
+  - [GET /api/tokens](#get-apitokens)
+  - [POST /api/tokens](#post-apitokens)
+  - [DELETE /api/tokens/{hash8}](#delete-apitokenshash8)
 - [GET /api/ping](#get-apiping)
 
 ---
@@ -659,6 +663,61 @@ curl -X POST http://127.0.0.1:3000/api/auth/rotate
 ```
 
 **Response `403`:** `{"detail": "Unauthorized"}` (если токен невалиден)
+
+</details>
+
+<details id="get-apitokens">
+<summary>GET `/api/tokens`</summary>
+
+Список токенов админов сетей (только супер-админ). Открытый текст токенов не хранится и не возвращается — только sha256-хэши.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens
+```
+
+**Response:**
+```json
+{"tokens": [{"hash8": "a1b2c3d4", "network": "office", "expires_at": 1767000000, "created": 1764400000}]}
+```
+
+**Response `403`:** `{"detail": "super-admin required"}` (запрос от админа сети)
+
+</details>
+
+<details id="post-apitokens">
+<summary>POST `/api/tokens`</summary>
+
+Выдать токен админу сети (только супер-админ). Открытый текст возвращается ОДИН раз — в этом ответе; в `tokens.yaml` хранится только его sha256-хэш.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
+  -d '{"network": "office", "ttl_days": 30}' \
+  http://127.0.0.1:3000/api/tokens
+```
+
+**Response:**
+```json
+{"network": "office", "note": "shown once — save it now", "token": "***"}
+```
+
+Имя сети: `[a-z0-9_-]+`, 1-64 символа. `ttl_days`: 1-3650 (по умолчанию 30).
+
+**Response `400`:** невалидное имя сети или `ttl_days`.
+**Response `403`:** `{"detail": "super-admin required"}`.
+
+</details>
+
+<details id="delete-apitokenshash8">
+<summary>DELETE `/api/tokens/{hash8}`</summary>
+
+Отозвать токен по 8-символьному префиксу sha256-хэша (только супер-админ).
+
+```bash
+curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/a1b2c3d4
+```
+
+**Response:** `{"ok": true}`
+**Response `404`:** `{"detail": "token not found"}` (хэш не найден или неоднозначен)
 
 </details>
 

@@ -32,6 +32,8 @@ Thumbs.db
 
 # Secrets
 .env
+tokens.yaml
+networks/
 
 # Agent workspace files
 AGENTS.md

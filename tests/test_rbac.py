@@ -1,0 +1,191 @@
+"""RBAC tests: resolve_identity, tokens.yaml storage, /api/tokens endpoints.
+
+Фаза 1 плана Multi-network + RBAC (2026-12-11).
+"""
+
+import hashlib
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+import config.security as sec
+from main import app
+
+
+@pytest.fixture
+def tokens_env(tmp_path, monkeypatch):
+    """Изолированный tokens.yaml + включённая аутентификация (TEST_MODE выключен)."""
+    tokens_path = tmp_path / "tokens.yaml"
+    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+    monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
+    monkeypatch.setattr(sec, "API_TOKEN", "super-secret-token")
+    monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
+    return tokens_path
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+# ── validate_network_name ──
+
+
+@pytest.mark.parametrize("name", ["net1", "my-network", "a_b-c", "x" * 64])
+def test_validate_network_name_ok(name):
+    assert sec.validate_network_name(name) == name
+
+
+@pytest.mark.parametrize("name", ["", "   ", "Net1", "сеть", "my net", "a.b", "x" * 65, "cyrilлица123"])
+def test_validate_network_name_rejects(name):
+    with pytest.raises(ValueError):
+        sec.validate_network_name(name)
+
+
+# ── tokens.yaml storage ──
+
+
+def test_issue_token_stores_hash_not_plaintext(tokens_env):
+    plain = sec.issue_token("net1")
+    content = tokens_env.read_text()
+    assert content.find(plain) == -1  # открытого текста в файле НЕТ
+    assert hashlib.sha256(plain.encode()).hexdigest() in content
+    assert "net1" in content
+    # Права файла 0600
+    assert tokens_env.stat().st_mode & 0o777 == 0o600
+
+
+def test_issue_token_revoke_list_roundtrip(tokens_env):
+    t1 = sec.issue_token("net1")
+    t2 = sec.issue_token("net2")
+    tokens = sec.list_tokens()
+    assert len(tokens) == 2
+    assert {t["network"] for t in tokens} == {"net1", "net2"}
+    # Открытого текста в списке нет
+    assert all("token" not in t for t in tokens)
+
+    hash8 = hashlib.sha256(t1.encode()).hexdigest()[:8]
+    assert sec.revoke_token(hash8) is True
+    assert len(sec.list_tokens()) == 1
+    # Отзыв несуществующего → False
+    assert sec.revoke_token("deadbeef") is False
+    # Отозванный токен больше не резолвится
+    assert sec.resolve_identity({"x-api-token": t1}) is None
+    assert sec.resolve_identity({"x-api-token": t2}) is not None
+
+
+# ── resolve_identity matrix ──
+
+
+def test_identity_test_mode(tokens_env, monkeypatch):
+    monkeypatch.setenv("NEBULA_MANAGER_TEST_MODE", "1")
+    ident = sec.resolve_identity({})
+    assert ident == {"role": "super", "network": None}
+
+
+def test_identity_no_auth_configured(monkeypatch, tmp_path):
+    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "none.yaml"))
+    monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
+    monkeypatch.setattr(sec, "API_TOKEN", None)
+    # Аутентификация не настроена вообще → текущее поведение: пропускаем всё
+    assert sec.resolve_identity({}) == {"role": "super", "network": None}
+
+
+def test_identity_super_token_bearer_and_header(tokens_env):
+    bearer = "Bear" + "er"
+    assert sec.resolve_identity({"authorization": bearer + " super-secret-token"}) == {"role": "super", "network": None}
+    assert sec.resolve_identity({"x-api-token": "super-secret-token"}) == {"role": "super", "network": None}
+
+
+def test_identity_wrong_token_rejected(tokens_env):
+    assert sec.resolve_identity({"x-api-token": "wrong"}) is None
+    assert sec.resolve_identity({}) is None
+
+
+def test_identity_network_token(tokens_env):
+    token = sec.issue_token("office")
+    ident = sec.resolve_identity({"x-api-token": token})
+    assert ident == {"role": "network", "network": "office"}
+
+
+def test_identity_expired_network_token_rejected(tokens_env):
+    expired = "expired-token-value"
+    data = {
+        hashlib.sha256(expired.encode()).hexdigest(): {
+            "network": "net1",
+            "expires_at": int(time.time()) - 100,
+            "created": 0,
+        }
+    }
+    tokens_env.write_text(yaml.safe_dump(data))
+    assert sec.resolve_identity({"x-api-token": expired}) is None
+
+
+def test_identity_expired_super_token_rejected(tokens_env, monkeypatch):
+    monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", str(int(time.time()) - 100))
+    assert sec.resolve_identity({"x-api-token": "super-secret-token"}) is None
+
+
+# ── /api/tokens endpoints ──
+
+
+def test_api_tokens_requires_auth(client, tokens_env):
+    # Без токена → 401 (middleware)
+    assert client.get("/api/tokens").status_code == 401
+
+
+def test_api_tokens_super_only(client, tokens_env):
+    headers = {"x-api-token": "super-secret-token"}
+    # Список: супер-админу доступен
+    r = client.get("/api/tokens", headers=headers)
+    assert r.status_code == 200
+    assert r.json() == {"tokens": []}
+
+    # Создание
+    r = client.post("/api/tokens", headers=headers, json={"network": "net1"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["network"] == "net1"
+    assert body["token"]
+
+    # Список показывает токен без открытого текста
+    r = client.get("/api/tokens", headers=headers)
+    tokens = r.json()["tokens"]
+    assert len(tokens) == 1
+    assert tokens[0]["network"] == "net1"
+    assert "token" not in tokens[0]
+
+    # Отзыв по hash8
+    hash8 = tokens[0]["hash8"]
+    r = client.delete(f"/api/tokens/{hash8}", headers=headers)
+    assert r.status_code == 200
+    assert client.get("/api/tokens", headers=headers).json() == {"tokens": []}
+    # Повторный отзыв → 404
+    assert client.delete(f"/api/tokens/{hash8}", headers=headers).status_code == 404
+
+
+def test_api_tokens_network_admin_forbidden(client, tokens_env):
+    headers = {"x-api-token": "super-secret-token"}
+    r = client.post("/api/tokens", headers=headers, json={"network": "net1"})
+    net_token = r.json()["token"]
+
+    # Админ сети не управляет токенами
+    assert client.get("/api/tokens", headers={"x-api-token": net_token}).status_code == 403
+    assert client.post("/api/tokens", headers={"x-api-token": net_token}, json={"network": "net2"}).status_code == 403
+    assert client.delete("/api/tokens/abcd1234", headers={"x-api-token": net_token}).status_code == 403
+
+
+def test_api_tokens_invalid_network_name(client, tokens_env):
+    headers = {"x-api-token": "super-secret-token"}
+    r = client.post("/api/tokens", headers=headers, json={"network": " Cyrillic "})
+    assert r.status_code == 400
+    r = client.post("/api/tokens", headers=headers, json={"network": ""})
+    assert r.status_code == 400
+    r = client.post("/api/tokens", headers=headers, json={"network": "net1", "ttl_days": "abc"})
+    assert r.status_code == 400

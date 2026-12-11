@@ -41,6 +41,10 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
+- [Network tokens (super-admin only)](#tokens)
+  - [GET /api/tokens](#get-apitokens)
+  - [POST /api/tokens](#post-apitokens)
+  - [DELETE /api/tokens/{hash8}](#delete-apitokenshash8)
 - [GET /api/ping](#get-apiping)
 
 ---
@@ -663,6 +667,61 @@ curl -X POST http://127.0.0.1:3000/api/auth/rotate
 ```
 
 **Response `403`:** `{"detail": "Unauthorized"}` (если токен невалиден)
+
+</details>
+
+<details id="get-apitokens">
+<summary>GET `/api/tokens`</summary>
+
+List of network admin tokens (super-admin only). Plaintext tokens are never stored or returned — only sha256 hashes.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens
+```
+
+**Response:**
+```json
+{"tokens": [{"hash8": "a1b2c3d4", "network": "office", "expires_at": 1767000000, "created": 1764400000}]}
+```
+
+**Response `403`:** `{"detail": "super-admin required"}` (request from a network admin)
+
+</details>
+
+<details id="post-apitokens">
+<summary>POST `/api/tokens`</summary>
+
+Issue a token for a network admin (super-admin only). The plaintext token is returned ONCE — in this response; only its sha256 hash is stored in `tokens.yaml`.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
+  -d '{"network": "office", "ttl_days": 30}' \
+  http://127.0.0.1:3000/api/tokens
+```
+
+**Response:**
+```json
+{"network": "office", "note": "shown once — save it now", "token": "***"}
+```
+
+Network name: `[a-z0-9_-]+`, 1-64 chars. `ttl_days`: 1-3650 (default 30).
+
+**Response `400`:** invalid network name or `ttl_days`.
+**Response `403`:** `{"detail": "super-admin required"}`.
+
+</details>
+
+<details id="delete-apitokenshash8">
+<summary>DELETE `/api/tokens/{hash8}`</summary>
+
+Revoke a token by its 8-char sha256 hash prefix (super-admin only).
+
+```bash
+curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/a1b2c3d4
+```
+
+**Response:** `{"ok": true}`
+**Response `404`:** `{"detail": "token not found"}` (hash not found or ambiguous)
 
 </details>
 

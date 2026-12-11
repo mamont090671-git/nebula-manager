@@ -393,6 +393,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 28 | POST | `/api/shutdown` | Остановить сервер |
 | 29 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
 | 30 | GET | `/api/ping` | Пинг всех IPv4-адресов узлов (fast_ping) |
+| 31 | GET | `/api/tokens` | Список токенов сетей (только супер-админ) |
+| 32 | POST | `/api/tokens` | Выдать токен админу сети (только супер-админ) |
+| 33 | DELETE | `/api/tokens/{hash8}` | Отозвать токен (только супер-админ) |
 
 ## Структура проекта
 
@@ -408,7 +411,8 @@ nebula-manager/
 │   ├── map.py                 # Карта топологии
 │   ├── env.py                 # Переменные окружения
 │   ├── misc.py                # Backup, inventory, shutdown
-│   └── ping.py                # Пинг узлов (fast_ping)
+│   ├── ping.py                # Пинг узлов (fast_ping)
+│   └── tokens.py              # Токены админов сетей (супер-админ)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
@@ -438,12 +442,15 @@ nebula-manager/
 │   ├── test_api_ping.py
 │   ├── test_config_mapping.py
 │   ├── test_map_local.py
-│   └── test_unsafe_routes.py
+│   ├── test_unsafe_routes.py
+│   └── test_rbac.py
 ├── docs/                      # Документация (API)
 ├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
-├── config-nebula.yaml         # Мастер-конфиг (не в репо)
+├── config-nebula.yaml         # Мастер-конфиг сети default (не в репо)
+├── networks/                  # Конфиги дополнительных сетей: networks/<имя-сети>.yaml (не в репо)
+├── tokens.yaml                # Хэши токенов админов сетей (не в репо)
 ├── enable-auth.sh             # Управление API-токеном
 ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
 ├── run.sh                     # Запуск с source .env + activate venv

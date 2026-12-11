@@ -11,10 +11,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import certs, config, deploy, env, map, misc, ping
+from api import certs, config, deploy, env, map, misc, ping, tokens
 
 # ── Security ──
-from config.security import ensure_initial_token, get_token_expires_at, require_auth  # noqa: E402
+from config.security import ensure_initial_token, get_token_expires_at, resolve_identity  # noqa: E402
 from config.server_config import get_host, get_port  # noqa: E402
 
 # Project paths
@@ -65,21 +65,22 @@ async def auth_middleware(request: Request, call_next):
     if request.url.path.startswith("/api/"):
         # Публичные эндпоинты — не требуют авторизации
         public_paths = {"/api/env/token-status"}
-        if request.url.path not in public_paths:
-            headers = {k.lower(): v for k, v in request.headers.items()}
-            if not require_auth(headers):
-                # Check if token expired
-                import time
+        headers = {k.lower(): v for k, v in request.headers.items()}
+        identity = resolve_identity(headers)
+        request.state.identity = identity
+        if request.url.path not in public_paths and identity is None:
+            # Check if token expired
+            import time
 
-                expires_at = get_token_expires_at()
-                detail = "unauthorized"
-                if expires_at and time.time() > expires_at:
-                    detail = "Срок действия токена истёк. Выполните ./enable-auth.sh --rotate"
-                return JSONResponse(
-                    status_code=401,
-                    content={"error": detail},
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
+            expires_at = get_token_expires_at()
+            detail = "unauthorized"
+            if expires_at and time.time() > expires_at:
+                detail = "Срок действия токена истёк. Выполните ./enable-auth.sh --rotate"
+            return JSONResponse(
+                status_code=401,
+                content={"error": detail},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
     response = await call_next(request)
     return response
 
@@ -92,6 +93,7 @@ app.include_router(map.router)
 app.include_router(env.router)
 app.include_router(misc.router)
 app.include_router(ping.router)
+app.include_router(tokens.router)
 
 # ── Serve frontend ──
 PUBLIC_DIR = PROJECT_DIR / "public"

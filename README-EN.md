@@ -394,6 +394,9 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 28 | POST | `/api/shutdown` | Shutdown server |
 | 29 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
 | 30 | GET | `/api/ping` | Ping all node IPv4 addresses (fast_ping) |
+| 31 | GET | `/api/tokens` | List network tokens (super-admin only) |
+| 32 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
+| 33 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
 
 ## Project Structure
 
@@ -409,7 +412,8 @@ nebula-manager/
 │   ├── map.py                 # Topology map
 │   ├── env.py                 # Environment variables
 │   ├── misc.py                # Backup, inventory, shutdown
-│   └── ping.py                # Node ping (fast_ping)
+│   ├── ping.py                # Node ping (fast_ping)
+│   └── tokens.py              # Network admin tokens (super-admin)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
@@ -439,12 +443,15 @@ nebula-manager/
 │   ├── test_api_ping.py
 │   ├── test_config_mapping.py
 │   ├── test_map_local.py
-│   └── test_unsafe_routes.py
+│   ├── test_unsafe_routes.py
+│   └── test_rbac.py
 ├── docs/                      # API documentation
 ├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
-├── config-nebula.yaml         # Master config (not committed)
+├── config-nebula.yaml         # Master config of the default network (not committed)
+├── networks/                  # Extra network configs: networks/<network-name>.yaml (not committed)
+├── tokens.yaml                # Hashes of network admin tokens (not committed)
 ├── enable-auth.sh             # API token management
 ├── install.sh                 # Auto-installer (Python, pip, venv, .env)
 ├── run.sh                     # Run with source .env + activate venv
