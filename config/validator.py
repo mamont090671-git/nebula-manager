@@ -10,8 +10,8 @@ from api import shared
 
 
 def _config_path():
-    """Динамическое чтение: monkeypatch api.shared.CONFIG_PATH должен работать."""
-    return shared.CONFIG_PATH
+    """Динамическое чтение: monkeypatch api.shared.active_config_path() должен работать."""
+    return shared.active_config_path()
 
 
 def _validate_fingerprint(fp: str) -> bool:

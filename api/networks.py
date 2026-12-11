@@ -69,7 +69,7 @@ async def create_network(request: Request):
     if path.exists():
         raise HTTPException(status_code=409, detail=f"Сеть '{name}' уже существует")
 
-    shared.NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
+    shared.ensure_networks_dir()
     path.write_text(yaml.safe_dump(_empty_network(name), default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
 

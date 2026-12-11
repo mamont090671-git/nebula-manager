@@ -10,7 +10,7 @@ from api import shared
 
 
 def load_config() -> dict | None:
-    config_path = shared.CONFIG_PATH
+    config_path = shared.active_config_path()
     if not config_path.exists():
         return None
     import yaml

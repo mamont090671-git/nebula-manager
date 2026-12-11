@@ -50,6 +50,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
+- [Скоупинг по сети: /api/net/{network}/...](#network-scoping)
 
 ---
 
@@ -62,6 +63,25 @@ Server: `http://127.0.0.1:3000`
 ```bash
 curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 ```
+
+---
+
+## Скоупинг по сети: /api/net/{network}/... {#network-scoping}
+
+Любой сетевой эндпоинт доступен с префиксом сети: `/api/net/<имя-сети>/<путь>`.
+
+Middleware переписывает `/api/net/office/config` → `/api/config` и резолвит активную сеть:
+
+| Кто | Старый путь `/api/config` | `/api/net/office/config` |
+|-----|---------------------------|---------------------------|
+| Супер-админ | сеть `default` | сеть `office` (или любое валидное имя) |
+| Админ сети (токен из tokens.yaml) | ПРИНУДИТЕЛЬНО его сеть | только своя сеть; чужая → 403 |
+
+- Имя сети в пути валидируется: `[a-z0-9_-]+`, 1-64 символа; иначе 400.
+- Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
+- Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
+- `GET /api/networks` доступен обеим ролям (фильтрация по identity).
+- Хранилище: сеть `default` = `config-nebula.yaml`; каждая новая сеть = `networks/<имя>.yaml` (создаётся через `POST /api/networks`).
 
 ---
 

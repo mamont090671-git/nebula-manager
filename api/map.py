@@ -56,13 +56,13 @@ def _local_ipv4_set() -> set[str]:
 @router.post("/import")
 def import_map(data: dict):
     """Import map data (nodes/links from network-map) into config-nebula.yaml."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         shared._backup_config()
-        with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+        with open(shared.active_config_path(), "w", encoding="utf-8") as f:
             yaml.dump({"net-name": "nebula-net"}, f)
         shared._protect_config()
 
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     nodes = data.get("nodes", [])
@@ -182,7 +182,7 @@ def import_map(data: dict):
 
     config.pop("ca_passphrase", None)
     shared._backup_config()
-    with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
         yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
 
     return {"ok": True, "lighthouses": len(new_lighthouse), "hosts": len(new_hosts)}
@@ -191,7 +191,7 @@ def import_map(data: dict):
 @router.get("/export")
 def export_map():
     """Export config-nebula.yaml as map data (nodes/links)."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()

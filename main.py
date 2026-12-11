@@ -4,6 +4,7 @@ nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
 """
 
+import re
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -11,10 +12,15 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import certs, config, deploy, env, map, misc, networks, ping, tokens
+from api import certs, config, deploy, env, map, misc, networks, ping, shared, tokens
 
 # ── Security ──
-from config.security import ensure_initial_token, get_token_expires_at, resolve_identity  # noqa: E402
+from config.security import (  # noqa: E402
+    ensure_initial_token,
+    get_token_expires_at,
+    resolve_identity,
+    validate_network_name,
+)
 from config.server_config import get_host, get_port  # noqa: E402
 
 # Project paths
@@ -58,6 +64,18 @@ app = FastAPI(
 
 # ── Middleware: API authentication ──
 
+_NET_PATH_RE = re.compile(r"^/api/net/([^/]+)(?:/(.*))?$")
+
+# Серверные эндпоинты — только супер-админ (D5: админ сети не трогает сервер)
+_SERVER_ONLY_PREFIXES = (
+    "/api/env/set",
+    "/api/tokens",
+    "/api/backup/",
+    "/api/ansible-inventory",
+    "/api/shutdown",
+    "/api/auth/rotate",
+)
+
 
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
@@ -81,6 +99,31 @@ async def auth_middleware(request: Request, call_next):
                 content={"error": detail},
                 headers={"WWW-Authenticate": "Bearer"},
             )
+
+        # ── Фаза 3: резолв сети текущего запроса ──
+        # /api/net/<имя>/rest → /api/rest (роутер видит обычный путь),
+        # ContextVar сети ставится для всех хендлеров (sync и async).
+        m = _NET_PATH_RE.match(request.url.path)
+        if m:
+            name = m.group(1)
+            try:
+                validate_network_name(name)
+            except ValueError as exc:
+                return JSONResponse(status_code=400, content={"detail": str(exc)})
+            if identity and identity.get("role") == "network" and identity.get("network") != name:
+                return JSONResponse(status_code=403, content={"detail": "super-admin required"})
+            request.scope["path"] = "/api/" + (m.group(2) or "")
+            shared.set_current_network(name)
+            request.state.network = name
+        else:
+            # Старые пути: админ сети → его сеть; остальные → default
+            net = identity.get("network") if identity and identity.get("role") == "network" else "default"
+            shared.set_current_network(str(net or "default"))
+            request.state.network = net
+
+        # Серверные эндпоинты — только супер-админ (проверяем эффективный путь)
+        if identity and identity.get("role") == "network" and request.scope["path"].startswith(_SERVER_ONLY_PREFIXES):
+            return JSONResponse(status_code=403, content={"detail": "super-admin required"})
     response = await call_next(request)
     return response
 

@@ -57,9 +57,9 @@ def render_gateway_setup(
 @router.get("")
 def get_config():
     """Get master config (config-nebula.yaml)."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-    with open(shared.CONFIG_PATH, encoding="utf-8") as f:
+    with open(shared.active_config_path(), encoding="utf-8") as f:
         data = yaml.safe_load(f)
     if data is None:
         return {}
@@ -75,7 +75,8 @@ def save_config(data: dict):
     if not is_valid:
         raise HTTPException(status_code=400, detail=f"Validation error: {error}")
     shared._backup_config()
-    with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+    shared.ensure_networks_dir()
+    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
     return {"ok": True, "message": "Config saved"}
 
@@ -84,9 +85,9 @@ def save_config(data: dict):
 def validate_config(data: dict | None = None):
     """Validate config (accepts inline data or reads from file)."""
     if data is None:
-        if not shared.CONFIG_PATH.exists():
+        if not shared.active_config_path().exists():
             raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-        with open(shared.CONFIG_PATH, encoding="utf-8") as f:
+        with open(shared.active_config_path(), encoding="utf-8") as f:
             data = yaml.safe_load(f)
     if data is None:
         data = {}
@@ -117,7 +118,7 @@ async def generate_configs(request: Request):
 
 def _generate_configs_impl(body: dict) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
@@ -406,9 +407,9 @@ def _generate_configs_impl(body: dict) -> dict:
 @router.get("/export")
 def export_config():
     """Download config-nebula.yaml."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-    return FileResponse(str(shared.CONFIG_PATH), media_type="text/yaml", filename="config-nebula.yaml")
+    return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename="config-nebula.yaml")
 
 
 @router.get("/export-node/{node_name}")
@@ -446,6 +447,6 @@ async def import_config(request: Request):
 
     data.pop("ca_passphrase", None)
     shared._backup_config()
-    with open(shared.CONFIG_PATH, "w", encoding="utf-8") as f:
+    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
     return {"ok": True, "message": "Config imported"}

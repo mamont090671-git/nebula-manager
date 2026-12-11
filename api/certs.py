@@ -29,7 +29,7 @@ async def generate_ca(request: Request):
     def _blocking_work():
         import subprocess as _subp
 
-        if not shared.CONFIG_PATH.exists():
+        if not shared.active_config_path().exists():
             raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
         config = shared.val.load_config()

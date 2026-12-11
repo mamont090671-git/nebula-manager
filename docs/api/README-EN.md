@@ -50,6 +50,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
+- [Network scoping: /api/net/{network}/...](#network-scoping)
 
 ---
 
@@ -57,11 +58,30 @@ Server: `http://127.0.0.1:3000`
 
 All endpoints require API token (if enabled via `NEBULA_MANAGER_API_TOKEN`):
 
-Exception: `GET /api/env/token-status` is public — no token required.
+Exception: `GET /api/env/token-status` — public, no token required.
 
 ```bash
 curl -H 'X-API-Token: <token>' http://127.0.0.1:3000/api/config
 ```
+
+---
+
+## Network scoping: /api/net/{network}/... {#network-scoping}
+
+Any network endpoint is available with a network prefix: `/api/net/<network-name>/<path>`.
+
+Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the active network:
+
+| Who | Old path `/api/config` | `/api/net/office/config` |
+|-----|------------------------|---------------------------|
+| Super-admin | network `default` | network `office` (or any valid name) |
+| Network admin (token from tokens.yaml) | FORCED to their network | only their network; foreign → 403 |
+
+- Network name in path is validated: `[a-z0-9_-]+`, 1-64 chars; otherwise 400.
+- Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
+- Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
+- `GET /api/networks` is available to both roles (filtered by identity).
+- Storage: network `default` = `config-nebula.yaml`; each new network = `networks/<name>.yaml` (created via `POST /api/networks`).
 
 ---
 

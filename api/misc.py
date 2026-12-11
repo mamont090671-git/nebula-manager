@@ -22,8 +22,8 @@ def create_backup():
     """Create backup of output/ + config-nebula.yaml as tar.gz."""
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        if shared.CONFIG_PATH.exists():
-            tar.add(shared.CONFIG_PATH, arcname="config/config-nebula.yaml")
+        if shared.active_config_path().exists():
+            tar.add(shared.active_config_path(), arcname="config/config-nebula.yaml")
         if shared.OUTPUT_DIR.exists():
             for item in shared.OUTPUT_DIR.rglob("*"):
                 if item.is_file():
@@ -44,7 +44,7 @@ def create_backup():
 @router.get("/ansible-inventory")
 def ansible_inventory():
     """Get Ansible dynamic inventory as JSON."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
@@ -58,7 +58,7 @@ def ansible_inventory():
 @router.get("/ansible-inventory/download")
 def ansible_inventory_download():
     """Download Ansible inventory as JSON file."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()

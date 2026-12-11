@@ -1,6 +1,7 @@
 """Shared state, helpers, and dependencies for all API routers."""
 
 import contextlib
+import contextvars
 import os
 import shutil
 import subprocess
@@ -107,39 +108,46 @@ if ENV_PATH.exists():
 
 
 def _backup_config():
-    """Create backup of config before write."""
-    if CONFIG_PATH.exists():
-        size = CONFIG_PATH.stat().st_size
+    """Create backup of config before write (сети текущего запроса)."""
+    cfg = active_config_path()
+    if cfg.exists():
+        size = cfg.stat().st_size
         if size > 0:
+            bak = cfg.with_name(cfg.name + ".bak")
             # Если .bak read-only (защита от _protect_config) — делаем writable
-            if BACKUP_PATH.exists():
+            if bak.exists():
                 with contextlib.suppress(OSError):
-                    BACKUP_PATH.chmod(0o644)
-            shutil.copy2(CONFIG_PATH, BACKUP_PATH)
+                    bak.chmod(0o644)
+            shutil.copy2(cfg, bak)
 
 
 def _restore_from_backup():
-    """Restore from backup if config is empty."""
-    if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0 and BACKUP_PATH.exists():
-        shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+    """Restore from backup if config is empty (сети текущего запроса)."""
+    cfg = active_config_path()
+    bak = cfg.with_name(cfg.name + ".bak")
+    if cfg.exists() and cfg.stat().st_size == 0 and bak.exists():
+        shutil.copy2(bak, cfg)
 
 
 def _protect_config():
-    """Mark config as protected — prevents accidental wipe."""
+    """Mark config as protected — prevents accidental wipe (сети текущего запроса)."""
     _BACKUP_SENTINEL.touch(exist_ok=True)
+    bak = active_config_path().with_name(active_config_path().name + ".bak")
     try:
-        BACKUP_PATH.chmod(0o444)
+        bak.chmod(0o444)
         _BACKUP_SENTINEL.chmod(0o444)
     except OSError:
         pass
 
 
 def _check_wipe():
-    """Check if config was wiped — restore if so."""
-    if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0 and BACKUP_PATH.exists():
-        shutil.copy2(BACKUP_PATH, CONFIG_PATH)
+    """Check if config was wiped — restore if so (сети текущего запроса)."""
+    cfg = active_config_path()
+    bak = cfg.with_name(cfg.name + ".bak")
+    if cfg.exists() and cfg.stat().st_size == 0 and bak.exists():
+        shutil.copy2(bak, cfg)
         _BACKUP_SENTINEL.chmod(0o644)
-        BACKUP_PATH.chmod(0o644)
+        bak.chmod(0o644)
 
 
 def _read_env():
@@ -203,11 +211,13 @@ def get_config_path(network: str) -> Path:
 
     - "default" → CONFIG_PATH (config-nebula.yaml или NEBULA_CONFIG_PATH override).
     - любое другое имя → networks/<имя>.yaml (имя валидируется: [a-z0-9_-]+).
+    Каталог networks/ создаётся с правами 0700 при первом обращении к нестандартной сети.
     """
     network = str(network or "").strip()
     if network == "default":
         return CONFIG_PATH
     validate_network_name(network)  # ValueError → 400 в роутере
+    ensure_networks_dir()
     return NETWORKS_DIR / f"{network}.yaml"
 
 
@@ -220,3 +230,29 @@ def list_networks() -> list[str]:
         for p in sorted(NETWORKS_DIR.glob("*.yaml")):
             names.append(p.stem)
     return names
+
+
+# ── Multi-network: сеть текущего запроса (ContextVar, ставит middleware) ──
+
+_current_network = contextvars.ContextVar("nm_network", default="default")
+
+
+def current_network() -> str:
+    """Имя сети текущего запроса ("default" — если не задано)."""
+    return _current_network.get()
+
+
+def set_current_network(name: str) -> None:
+    _current_network.set(name)
+
+
+def active_config_path() -> Path:
+    """Путь к мастер-конфигу сети текущего запроса."""
+    return get_config_path(current_network())
+
+
+def ensure_networks_dir() -> None:
+    """Каталог networks/ с правами 0700 (для записи конфигов новых сетей)."""
+    NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(NETWORKS_DIR, 0o700)

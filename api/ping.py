@@ -60,8 +60,8 @@ def parse_ping_output(stdout: str) -> dict[str, str]:
 
 
 def _load_config() -> dict | None:
-    """Читать конфиг по актуальному shared.CONFIG_PATH (учитывает monkeypatch в тестах)."""
-    path = shared.CONFIG_PATH
+    """Читать конфиг по актуальному shared.active_config_path() (учитывает monkeypatch в тестах)."""
+    path = shared.active_config_path()
     if not path.exists():
         return None
     try:

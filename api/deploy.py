@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 @router.post("/dry-run")
 def deploy_dry_run():
     """Dry-run deployment: show what would change."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
@@ -69,7 +69,7 @@ def deploy_dry_run():
 @router.post("/push")
 def deploy_push():
     """Deploy configs to all nodes with ssh_target."""
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
@@ -94,7 +94,7 @@ async def deploy_remove(request: Request):
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")
 
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
@@ -137,7 +137,7 @@ async def deploy_single(request: Request):
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")
 
-    if not shared.CONFIG_PATH.exists():
+    if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     config = shared.val.load_config()
