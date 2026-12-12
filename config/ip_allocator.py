@@ -139,7 +139,7 @@ class IPAllocator:
 
         # Вычисляем IPv4
         ipv4_raw = lh_nebula.get("ipv4", "")
-        if ipv4_raw and isinstance(suffix, int):
+        if ipv4_raw:
             try:
                 network, prefix_len = _extract_prefix_ipv4(ipv4_raw)
                 result["ipv4"] = _replace_last_octet_ipv4(network, suffix)
@@ -148,7 +148,7 @@ class IPAllocator:
 
         # Вычисляем IPv6
         ipv6_raw = lh_nebula.get("ipv6", "")
-        if ipv6_raw and isinstance(suffix, int):
+        if ipv6_raw:
             try:
                 network, prefix_len = _extract_prefix_ipv6(ipv6_raw)
                 result["ipv6"] = _replace_last_segment_ipv6(network, suffix)

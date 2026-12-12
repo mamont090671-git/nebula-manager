@@ -77,16 +77,6 @@ class TestConfigGenerator:
         assert "192.168.10.101" in result
         assert "fd00:1234:5678:a::101" in result
 
-    def test_build_lighthouse_hosts_for_lighthouse(self, generator, lighthouses):
-        """hosts для lighthouse — пустой (по доке Nebula hosts должен быть пустым)."""
-        multi_lh = {
-            "lh-1": {"nebula_ip": {"ipv4": "192.168.10.101/24"}},
-            "lh-2": {"nebula_ip": {"ipv4": "192.168.10.102/24"}},
-        }
-        result = generator.build_lighthouse_hosts_for_lighthouse(multi_lh, "lh-1")
-        # По доке Nebula: hosts ДОЛЖЕН быть пустым для lighthouse
-        assert result is None
-
     def test_build_relays_servers(self, generator):
         result = generator.build_relays_servers(["192.168.10.101", "192.168.10.102"])
         assert "192.168.10.101" in result

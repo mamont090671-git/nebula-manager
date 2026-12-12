@@ -87,16 +87,6 @@ def get_token_expires_at() -> int:
     return int(os.getenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0"))
 
 
-def require_auth(headers: dict) -> bool:
-    """Проверка API токена (обёртка над resolve_identity).
-
-    Если NEBULA_MANAGER_TEST_MODE=1 → пропускает ВСЁ (для pytest).
-    Если аутентификация вообще не настроена (нет супер-токена и tokens.yaml пуст) → пропускает ВСЁ.
-    Иначе требует Bearer или X-API-Token (супер- или токен сети).
-    """
-    return resolve_identity(headers) is not None
-
-
 def resolve_identity(headers: dict) -> dict | None:
     """Токен → identity. None = отказать (401).
 

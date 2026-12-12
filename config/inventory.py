@@ -3,7 +3,6 @@ Ansible dynamic inventory for nebula-manager.
 Based on nebula_inventory.py from nebula-config.
 """
 
-import json
 from typing import Any
 
 from api import shared
@@ -76,8 +75,3 @@ class InventoryManager:
             inventory["_meta"]["hostvars"][name] = hostvars
 
         return inventory
-
-    def to_json(self, config: dict) -> str:
-        """Конвертировать в JSON строку."""
-        inventory = self.build_inventory(config)
-        return json.dumps(inventory, indent=2, ensure_ascii=False)

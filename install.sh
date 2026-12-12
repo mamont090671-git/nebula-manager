@@ -92,26 +92,14 @@ fi
 
 # Проверяем нужные пакеты
 MISSING=""
-OUTDATED=""
-for pkg in fastapi uvicorn pyyaml python-multipart httpx opentelemetry-api opentelemetry-sdk; do
+for pkg in fastapi uvicorn pyyaml python-multipart httpx; do
     if ! "$VENV_PIP" show "$pkg" &>/dev/null; then
         MISSING="$MISSING $pkg"
     fi
 done
 
-# Проверить opentelemetry-api == 1.31.0 (api и sdk ОБЯЗАТЕЛЬНО одной версии)
-OTEL_VER=$( "$VENV_PIP" show opentelemetry-api 2>/dev/null | grep '^Version:' | awk '{print $2}' ) || true
-if [ -n "$OTEL_VER" ]; then
-    if [ "$OTEL_VER" != "1.31.0" ]; then
-        OUTDATED="$OUTDATED opentelemetry-api opentelemetry-sdk"
-    fi
-fi
-
-if [ -n "$MISSING" ] || [ -n "$OUTDATED" ]; then
-    NEEDS_INSTALL=""
-    if [ -n "$MISSING" ]; then NEEDS_INSTALL="$MISSING"; fi
-    if [ -n "$OUTDATED" ]; then NEEDS_INSTALL="$NEEDS_INSTALL $OUTDATED"; fi
-    echo "  Обновление: $NEEDS_INSTALL"
+if [ -n "$MISSING" ]; then
+    echo "  Обновление:$MISSING"
 
     # pyproject.toml — единственный источник истины по зависимостям
     "$VENV_PIP" install --no-cache-dir --upgrade -e "$SCRIPT_DIR"

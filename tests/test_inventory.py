@@ -2,8 +2,6 @@
 Tests for Ansible inventory.
 """
 
-import json
-
 import pytest
 
 from config.inventory import InventoryManager
@@ -79,12 +77,6 @@ class TestInventoryManager:
         assert "ssh" in inventory
         assert "server-1" in inventory["home"]["hosts"]
         assert "server-1" in inventory["ssh"]["hosts"]
-
-    def test_to_json(self, manager, config):
-        json_str = manager.to_json(config)
-        data = json.loads(json_str)
-        assert "Nebula" in data
-        assert data["_meta"]["hostvars"]["server-1"]["nebula_type"] == "host"
 
     def test_lighthouse_type(self, manager, config):
         inventory = manager.build_inventory(config)

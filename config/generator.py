@@ -77,10 +77,6 @@ class ConfigGenerator:
                 lines.append(f'    - "{ipv4}"')
         return "\n".join(lines)
 
-    def build_lighthouse_hosts_for_lighthouse(self, lighthouses: dict, current_name: str) -> str | None:
-        """Строит hosts для маяка (пусто — на Lighthouse hosts ДОЛЖЕН быть пустым по доке Nebula)."""
-        return None
-
     def build_relays_servers(self, relay_servers_list: list) -> str | None:
         """Строит relay.relays: секцию из списка relay-серверов.
         Возвращает None если нет relay-серверов — значит закомментировать relays:.
@@ -198,7 +194,8 @@ class ConfigGenerator:
         is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
-            lh_hosts = self.build_lighthouse_hosts_for_lighthouse(lighthouses, node_name)
+            # По доке Nebula hosts на lighthouse ДОЛЖЕН быть пустым
+            lh_hosts = None
             am_relay_val = str(node_data.get("am_relay", False)).lower()
             am_lighthouse_val = str(node_data.get("am_lighthouse", False)).lower()
             am_aware_val = "true"

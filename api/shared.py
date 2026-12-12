@@ -37,16 +37,11 @@ ALLOWED_ENV_KEYS = {
 }
 
 # ── Module instances (lazy to avoid circular import) ──
-_val = None
-_gen = None
-_dep = None
-_inv = None
 
 
 class _Lazy:
-    def __init__(self, getter, cache_name):
+    def __init__(self, getter):
         self._getter = getter
-        self._cache = cache_name
         self._instance = None
 
     def _get(self):
@@ -82,10 +77,10 @@ def _get_inv():
     return inv_module.InventoryManager()
 
 
-val = _Lazy(_get_val, "_val")
-gen = _Lazy(_get_gen, "_gen")
-dep = _Lazy(_get_dep, "_dep")
-inv = _Lazy(_get_inv, "_inv")
+val = _Lazy(_get_val)
+gen = _Lazy(_get_gen)
+dep = _Lazy(_get_dep)
+inv = _Lazy(_get_inv)
 
 # ── Load API token from .env ──
 from config.security import API_TOKEN as _AT  # noqa: E402
@@ -123,14 +118,6 @@ def _backup_config():
             shutil.copy2(cfg, bak)
 
 
-def _restore_from_backup():
-    """Restore from backup if config is empty (сети текущего запроса)."""
-    cfg = active_config_path()
-    bak = cfg.with_name(cfg.name + ".bak")
-    if cfg.exists() and cfg.stat().st_size == 0 and bak.exists():
-        shutil.copy2(bak, cfg)
-
-
 def _protect_config():
     """Mark config as protected — prevents accidental wipe (сети текущего запроса)."""
     _BACKUP_SENTINEL.touch(exist_ok=True)
@@ -140,16 +127,6 @@ def _protect_config():
         _BACKUP_SENTINEL.chmod(0o444)
     except OSError:
         pass
-
-
-def _check_wipe():
-    """Check if config was wiped — restore if so (сети текущего запроса)."""
-    cfg = active_config_path()
-    bak = cfg.with_name(cfg.name + ".bak")
-    if cfg.exists() and cfg.stat().st_size == 0 and bak.exists():
-        shutil.copy2(bak, cfg)
-        _BACKUP_SENTINEL.chmod(0o644)
-        bak.chmod(0o644)
 
 
 def save_validated_config(data: dict) -> None:
@@ -211,13 +188,6 @@ def find_nebula_cert():
     if result.returncode == 0:
         return result.stdout.strip()
     return None
-
-
-def local_nebula_arch() -> str | None:
-    """Return the Nebula platform string for the current machine, or None."""
-    from config.arch_map import uname_to_nebula_arch
-
-    return uname_to_nebula_arch(os.uname().machine)
 
 
 # ── Multi-network: пути конфигов сетей ──
