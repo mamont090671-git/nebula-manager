@@ -2038,7 +2038,7 @@ async function openNetSettings() {
     const res = await apiFetch('/api/config');
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
-    document.getElementById('ns-dev').value = currentNetSettings['dev'] || 'nebula1';
+    document.getElementById('ns-dev').value = currentNetSettings['dev'] || ('nebula-' + ACTIVE_NETWORK);
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';

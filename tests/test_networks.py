@@ -279,6 +279,58 @@ def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
     assert shared.migrate_duplicate_network_ports() == []
 
 
+# ── dev = nebula-<имя-сети> (требование 2026-12-12) ───────────────────────
+
+
+def test_new_network_gets_dev_name(client, iso):
+    """У новой сети dev = nebula-<имя-сети> (две сети на маяке не делят TUN-имя)."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    cfg = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    assert cfg["dev"] == "nebula-office"
+
+
+def test_save_config_forces_dev_name(client, iso):
+    """POST /api/config принуждает dev = nebula-<имя-сети> независимо от payload."""
+    iso["config_path"].write_text(yaml.safe_dump({"net-name": "n", "hosts": {}, "lighthouse": {}}))
+    payload = {
+        "net-name": "n",
+        "dev": "nebula1",
+        "hosts": {},
+        "lighthouse": {
+            "lh-1": {"am_lighthouse": True, "nebula_ip": {"ipv4": "192.168.10.101"}, "ip_suffix": 101, "port": "4242"}
+        },
+        "blocklist": [],
+    }
+    assert client.post("/api/config", headers=SUPER, json=payload).status_code == 200
+    saved = yaml.safe_load(iso["config_path"].read_text())
+    assert saved["dev"] == "nebula-default"
+
+
+def test_long_network_name_rejected_400(client, iso):
+    """Имя сети длиннее 8 символов → интерфейс nebula-<имя> > 15 символов (IFNAMSIZ) → 400."""
+    r = client.post("/api/networks", headers=SUPER, json={"name": "verylongname"})
+    assert r.status_code == 400
+    assert "15 символов" in r.json()["detail"]
+
+
+def test_migrate_network_dev_names(client, iso, monkeypatch):
+    """Миграция dev-имён: nebula1 → nebula-<имя-сети> у всех сетей; повторный запуск — no-op."""
+    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
+    iso["config_path"].write_text(yaml.safe_dump({"net-name": "d", "dev": "nebula1", "hosts": {}, "lighthouse": {}}))
+    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
+    for name in ("office", "guest"):
+        (iso["networks_dir"] / f"{name}.yaml").write_text(
+            yaml.safe_dump({"net-name": name, "dev": "nebula1", "hosts": {}, "lighthouse": {}})
+        )
+    lines = shared.migrate_network_dev_names()
+    assert len(lines) == 3
+    assert yaml.safe_load(iso["config_path"].read_text())["dev"] == "nebula-default"
+    assert yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["dev"] == "nebula-office"
+    assert yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())["dev"] == "nebula-guest"
+    # Идемпотентно
+    assert shared.migrate_network_dev_names() == []
+
+
 # ── POST /api/networks ──
 
 

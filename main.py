@@ -53,13 +53,16 @@ async def lifespan(app: FastAPI):
 
     # Миграция дублей listen-портов между сетями (Фаза 2, 2026-12-12):
     # идемпотентно при каждом старте; порт default-сети не трогается.
+    # Миграция dev-имён сетей (2026-12-12): dev = nebula-<имя-сети> у всех сетей.
     try:
         from api import shared as _shared
 
         for line in _shared.migrate_duplicate_network_ports():
             print(f"[ports-migration] {line}", flush=True)
+        for line in _shared.migrate_network_dev_names():
+            print(f"[dev-migration] {line}", flush=True)
     except Exception as exc:  # startup не роняем ради миграции
-        print(f"[ports-migration] ERROR: {exc}", flush=True)
+        print(f"[migration] ERROR: {exc}", flush=True)
 
     yield
 

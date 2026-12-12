@@ -75,6 +75,9 @@ def save_config(data: dict, request: Request):
     data.pop("ca_passphrase", None)
     # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
+    # Инвариант (требование 2026-12-12): dev каждой сети = nebula-<имя-сети>.
+    # Две сети на одном маяке не могут делить одно имя TUN-интерфейса.
+    data["dev"] = f"nebula-{shared.current_network()}"
     try:
         shared.save_validated_config(data)
     except ValueError as exc:
@@ -233,7 +236,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
-    network_dev = config.get("dev", "nebula1")
+    network_dev = config.get("dev") or f"nebula-{shared.current_network()}"
     network_subnet = "192.168.10.0/24"
 
     for _name, data in gen_nodes.items():

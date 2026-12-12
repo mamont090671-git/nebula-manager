@@ -529,6 +529,44 @@ def placeholder_lighthouse(network_name: str) -> dict:
     return node
 
 
+def migrate_network_dev_names() -> list[str]:
+    """Идемпотентная миграция: dev каждой сети = nebula-<имя-сети> (требование 2026-12-12).
+
+    Две сети на одном маяке не могут делить одно имя TUN-интерфейса. Приводит
+    dev всех сетей (default + networks/*.yaml) к виду nebula-<имя-сети>; уже
+    верные значения не трогаются. Возвращает строки лога (пусто — всё уже верно).
+    """
+    paths: list[tuple[str, Path]] = []
+    if CONFIG_PATH.exists():
+        paths.append(("default", CONFIG_PATH))
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+    lines: list[str] = []
+    for name, path in paths:
+        expected = f"nebula-{name}"
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        if cfg.get("dev") == expected:
+            continue
+        old = cfg.get("dev")
+        cfg["dev"] = expected
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            lines.append(f"{name}: dev {old!r} -> {expected}")
+        except OSError as exc:
+            lines.append(f"{name}: dev migration FAILED ({exc})")
+    return lines
+
+
 def migrate_duplicate_network_ports() -> list[str]:
     """Идемпотентная миграция: уникальные listen-порты между сетями (Фаза 2, 2026-12-12).
 

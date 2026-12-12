@@ -209,7 +209,7 @@ class ConfigGenerator:
         lighthouses: dict,
         relay_servers: list,
         blocklist: list,
-        network_dev: str = "nebula1",
+        network_dev: str = "nebula-default",
         network_subnet: str = "192.168.10.0/24",
         all_nodes: dict | None = None,
     ) -> str:

@@ -59,7 +59,7 @@ def import_map(data: dict, request: Request):
     is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
-        boot = {"net-name": "nebula-net"}
+        boot = {"net-name": "nebula-net", "dev": f"nebula-{shared.current_network()}"}
         if is_net_admin:
             # A3/D5: маяк-заглушка для сети админа появляется автоматически
             boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}

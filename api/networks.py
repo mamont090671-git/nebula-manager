@@ -52,7 +52,9 @@ def _empty_network(name: str) -> dict:
     """
     return {
         "net-name": name,
-        "dev": "nebula1",
+        # Имя TUN-интерфейса = nebula-<имя-сети> (требование 2026-12-12):
+        # две сети на одном маяке не могут делить одно имя интерфейса.
+        "dev": f"nebula-{name}",
         "lighthouse": {name: shared.placeholder_lighthouse(name)},
         "hosts": {},
         "blocklist": [],
@@ -93,6 +95,16 @@ async def create_network(request: Request):
         raise HTTPException(status_code=400, detail=str(exc))
     if name == "default":
         raise HTTPException(status_code=409, detail="Имя 'default' зарезервировано под config-nebula.yaml")
+    # Лимит ядра Linux на имя интерфейса — 15 символов (IFNAMSIZ=16):
+    # 'nebula-' (7) + имя сети ≤ 8 символов, иначе tun не создаётся.
+    if len(f"nebula-{name}") > 15:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Имя сети '{name}' слишком длинное: интерфейс 'nebula-{name}' "
+                "превышает лимит ядра Linux (15 символов). Максимум 8 символов."
+            ),
+        )
     if ident.get("role") == "network" and ident.get("network") != name:
         raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
 
