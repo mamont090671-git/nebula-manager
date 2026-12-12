@@ -1,5 +1,5 @@
 [Unit]
-Description=Nebula overlay networking
+Description=Nebula overlay networking ({{SERVICE_NAME}})
 Wants=network-online.target
 After=network-online.target
 

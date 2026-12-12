@@ -142,6 +142,25 @@ def test_generate_default_stays_flat(client, iso):
     assert not (iso["output_dir"] / "default").exists()
 
 
+def test_deploy_sh_service_name_per_network(client, iso):
+    """Имя systemd-сервиса = nebula-<имя-сети>.service (требование 2026-12-12):
+    у именованной сети — nebula-<имя>.service, у default — nebula-default.service."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    script = (iso["output_dir"] / "office" / "lh-office" / "deploy.sh").read_text()
+    assert "/etc/systemd/system/nebula-office.service" in script
+    assert "systemctl enable \"nebula-office.service\"" in script
+    assert "{{SERVICE_NAME}}" not in script
+    # Миграция legacy-юнита на месте
+    assert "legacy nebula.service removed" in script
+
+
 def test_export_node_archive_per_network(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     # Кладём архив в per-network каталог и скачиваем через префикс сети

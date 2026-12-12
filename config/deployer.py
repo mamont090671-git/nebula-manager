@@ -164,8 +164,8 @@ done
             return False, f"Установка бинарников FAILED (rc={proc.returncode}): {stderr.strip()[:300]}"
         return True, f"Установлено {version}"
 
-    def deploy_service(self, host: str, remote_path: str) -> tuple[bool, str]:
-        """Создаёт systemd-сервис из единого шаблона."""
+    def deploy_service(self, host: str, remote_path: str, service_name: str = "nebula.service") -> tuple[bool, str]:
+        """Создаёт systemd-сервис из единого шаблона (имя сервиса — параметр, 2026-12-12)."""
         template_path = TEMPLATE_DIR / "nebula.service"
         if not template_path.exists():
             return False, "Шаблон nebula.service не найден"
@@ -177,13 +177,15 @@ done
             return False, f"Invalid remote path: {remote_path}"
         if ".." in remote_path.split("/"):
             return False, f"Invalid remote path (contains '..'): {remote_path}"
-        service_content = template.replace("{{NEBULA_PATH}}", remote_path)
+        service_content = template.replace("{{NEBULA_PATH}}", remote_path).replace(
+            "{{SERVICE_NAME}}", service_name
+        )
 
-        script = f"""cat > /etc/systemd/system/nebula.service << 'EOF'
+        script = f"""cat > /etc/systemd/system/{shlex.quote(service_name)} << 'EOF'
 {service_content}
 EOF
 systemctl daemon-reload
-systemctl enable nebula
+systemctl enable {shlex.quote(service_name)}
 """
         proc = subprocess.Popen(
             ["ssh", *SSH_BASE, host],
@@ -331,18 +333,27 @@ systemctl enable nebula
 
         return {"node": node_name, "launched": True, "message": f"launched on {host} (fire-and-forget)"}
 
-    def remove_nebula(self, host: str, remote_base: str, node_name: str = "unknown") -> tuple[bool, str]:
-        """Удаляет Nebula с удалённого сервера."""
-        print(f"Remove: node={node_name} host={host} base={remote_base}", flush=True)
+    def remove_nebula(
+        self, host: str, remote_base: str, node_name: str = "unknown", service_name: str = "nebula.service"
+    ) -> tuple[bool, str]:
+        """Удаляет Nebula с удалённого сервера.
+
+        service_name (2026-12-12): имя именованного юнита nebula-<имя-сети>.service.
+        Legacy-юнит nebula.service намеренно НЕ трогает — его удаляет миграция
+        в deploy.sh при следующем деплое (владение legacy-юнитом на машине,
+        где живёт несколько сетей, однозначно не определить).
+        """
+        print(f"Remove: node={node_name} host={host} base={remote_base} service={service_name}", flush=True)
+        svc_q = shlex.quote(service_name)
         steps = [
-            ("systemctl stop nebula 2>/dev/null; systemctl disable nebula 2>/dev/null", "stop"),
+            (f"systemctl stop {svc_q} 2>/dev/null; systemctl disable {svc_q} 2>/dev/null", "stop"),
             (f"rm -f {shlex.quote(remote_base)}/nebula {shlex.quote(remote_base)}/nebula-cert", "binaries"),
             (f"rm -f {shlex.quote(remote_base)}/config.yaml", "config"),
             (f"rm -f {shlex.quote(remote_base)}/*.crt", "certs"),
             (f"rm -f {shlex.quote(remote_base)}/*.key", "keys"),
             (f"rm -f {shlex.quote(remote_base)}/deploy.sh", "deploy_sh"),
             (f"rm -f {shlex.quote(remote_base)}/config.yaml.bak", "backup"),
-            ("rm -f /etc/systemd/system/nebula.service", "service"),
+            (f"rm -f /etc/systemd/system/{shlex.quote(service_name)}", "service"),
             ("systemctl daemon-reload", "daemon-reload"),
         ]
         for cmd, label in steps:

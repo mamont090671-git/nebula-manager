@@ -51,6 +51,16 @@ async def lifespan(app: FastAPI):
 
     secure_output_dir(OUTPUT_DIR)
 
+    # Миграция дублей listen-портов между сетями (Фаза 2, 2026-12-12):
+    # идемпотентно при каждом старте; порт default-сети не трогается.
+    try:
+        from api import shared as _shared
+
+        for line in _shared.migrate_duplicate_network_ports():
+            print(f"[ports-migration] {line}", flush=True)
+    except Exception as exc:  # startup не роняем ради миграции
+        print(f"[ports-migration] ERROR: {exc}", flush=True)
+
     yield
 
 

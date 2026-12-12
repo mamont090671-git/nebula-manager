@@ -322,6 +322,9 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
+        # Имя сервиса = nebula-<имя-сети>.service (требование 2026-12-12):
+        # у каждой сети свой именованный systemd-юнит на удалённом узле.
+        script = script.replace("{{SERVICE_NAME}}", f"nebula-{shared.current_network()}.service")
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 

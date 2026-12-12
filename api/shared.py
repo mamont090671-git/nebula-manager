@@ -306,21 +306,36 @@ def _network_of(addr: str, default_prefix: int):
         return None
 
 
+def _parse_port(raw) -> int | None:
+    """Значение поля port → валидный int (1-65535), иначе None.
+
+    Пусто/0/мусор → None (0 в Nebula = динамический порт, не конфликт).
+    """
+    try:
+        p = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return p if 1 <= p <= 65535 else None
+
+
 def _default_nebula_anchor() -> tuple:
-    """(IPv4Network|None, IPv6Network|None, ip_suffix) маяка сети default.
+    """(IPv4Network|None, IPv6Network|None, ip_suffix, listen_port) маяка сети default.
 
     Якорь авто-адресации новых сетей (требование пользователя 2026-12-12):
     если у сети супер-админа 192.168.10.0/24, созданная сеть получает
     следующую свободную /24 (192.168.11.0/24); IPv6 — следующую /64.
     Хост-часть маяка новой сети повторяет ip_suffix якоря.
+    listen_port: первый валидный порт маяка default (обычно 4242), иначе 4242 —
+    якорь для аллокатора уникальных портов (требование 2026-12-12).
     """
     net4 = net6 = None
-    suffix = 1
+    suffix = None
+    port = None
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
     except Exception:
-        return None, None, 1
+        return None, None, 1, 4242
     for entry in (cfg.get("lighthouse") or {}).values():
         if not isinstance(entry, dict):
             continue
@@ -329,12 +344,15 @@ def _default_nebula_anchor() -> tuple:
             net4 = _network_of(str(entry.get("base_ipv4") or neb.get("ipv4") or ""), 24)
         if net6 is None:
             net6 = _network_of(str(entry.get("base_ipv6") or neb.get("ipv6") or ""), 64)
-        s = entry.get("ip_suffix")
-        if suffix == 1 and isinstance(s, int) and 1 <= s <= 254:
-            suffix = s
-        if net4 is not None and net6 is not None and suffix != 1:
+        if suffix is None:
+            s = entry.get("ip_suffix")
+            if isinstance(s, int) and 1 <= s <= 254:
+                suffix = s
+        if port is None:
+            port = _parse_port(entry.get("port"))
+        if net4 is not None and net6 is not None and suffix is not None and port is not None:
             break
-    return net4, net6, suffix
+    return net4, net6, (suffix if suffix is not None else 1), (port if port is not None else 4242)
 
 
 def _used_base_networks() -> tuple[set, set]:
@@ -392,8 +410,49 @@ def _next_free_network(anchor_net, used: set):
     return ipaddress.ip_network(f"{ipaddress.IPv6Address(cand)}/{anchor_net.prefixlen}", strict=False)
 
 
-def _derive_network_nebula() -> tuple[dict, str, str, int]:
-    """(nebula_ip, base_ipv4, base_ipv6, ip_suffix) для новой сети — от якоря default.
+def _used_nebula_ports() -> set:
+    """Занятые listen-порты маяков ВСЕХ сетей (default + networks/*.yaml) как set[int].
+
+    Сканирует только секцию lighthouse — порты узлов не учитываются (узел
+    наследует порт маяка своей сети при генерации). Требование 2026-12-12:
+    порты разных сетей НЕ должны совпадать (два процесса nebula на одной
+    машине не могут делить один UDP-порт — bind: address already in use).
+    """
+    used: set = set()
+    paths = []
+    if CONFIG_PATH.exists():
+        paths.append(CONFIG_PATH)
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend(sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        for entry in (cfg.get("lighthouse") or {}).values():
+            if isinstance(entry, dict):
+                p = _parse_port(entry.get("port"))
+                if p is not None:
+                    used.add(p)
+    return used
+
+
+def _next_free_port(anchor: int, used: set) -> int:
+    """Первый свободный порт, начиная с якоря (якорь обычно занят самой default-сетью)."""
+    cand = max(1, int(anchor))
+    while cand in used:
+        cand += 1
+    return cand
+
+
+def _derive_network_nebula() -> tuple[dict, str, str, int, int]:
+    """(nebula_ip, base_ipv4, base_ipv6, ip_suffix, listen_port) для новой сети — от якоря default.
 
     Требование пользователя 2026-12-12: новая сеть АВТОМАТИЧЕСКИ получает
     nebula-адресацию, производную от сети супер-админа:
@@ -401,11 +460,17 @@ def _derive_network_nebula() -> tuple[dict, str, str, int]:
       IPv6: fd00:1234:5678:abcd:: → fd00:1234:5678:abce:: (следующая /64).
     Хост маяка новой сети = base + ip_suffix якоря (маяк ОДИН — та же машина,
     тот же хост-номер, другая подсеть). Фолбэк без якоря: 0.0.0.0/32 (как было).
+
+    listen_port: уникальный порт маяка сети — первый свободный, начиная с
+    якорного порта default (4242 → 4243, 4244, …), пропуская занятые.
+    Ручные порты других сетей уважаются (скан _used_nebula_ports).
     """
     from config.ip_allocator import _replace_last_octet_ipv4, _replace_last_segment_ipv6
 
-    anchor4, anchor6, suffix = _default_nebula_anchor()
+    anchor4, anchor6, suffix, anchor_port = _default_nebula_anchor()
     used4, used6 = _used_base_networks()
+    used_ports = _used_nebula_ports()
+    listen_port = _next_free_port(anchor_port, used_ports)
     nebula_ip: dict = {}
     base_ipv4 = base_ipv6 = ""
     if anchor4 is not None:
@@ -418,7 +483,7 @@ def _derive_network_nebula() -> tuple[dict, str, str, int]:
         net6 = _next_free_network(anchor6, used6)
         nebula_ip["ipv6"] = _replace_last_segment_ipv6(net6, suffix).split("/")[0]
         base_ipv6 = str(net6.network_address)
-    return nebula_ip, base_ipv4, base_ipv6, suffix
+    return nebula_ip, base_ipv4, base_ipv6, suffix, listen_port
 
 
 def placeholder_lighthouse(network_name: str) -> dict:
@@ -439,14 +504,14 @@ def placeholder_lighthouse(network_name: str) -> dict:
     """
     public_ip, ssh_user = _default_lighthouse_public()
     ssh_target = f"{ssh_user}@{public_ip}:/etc/nebula-{network_name}" if public_ip else ""
-    nebula_ip, base_ipv4, base_ipv6, ip_suffix = _derive_network_nebula()
+    nebula_ip, base_ipv4, base_ipv6, ip_suffix, listen_port = _derive_network_nebula()
     node = {
         "am_lighthouse": True,
         "am_relay": False,
         "groups": [],
         "nebula_ip": nebula_ip,
         "ip_suffix": ip_suffix,
-        "port": "4242",
+        "port": str(listen_port),  # уникальный порт сети (4242 остаётся у default)
         "public_ip": public_ip,  # единый для всех сетей (маяк один)
         "ssh_target": ssh_target,  # /etc/nebula-<имя-сети> на маяке; админ сети не меняет (D5)
         # Тип маяка ВСЕГДА "server" (единственный допустимый тип маяка —
@@ -462,6 +527,102 @@ def placeholder_lighthouse(network_name: str) -> dict:
     if base_ipv6:
         node["base_ipv6"] = base_ipv6
     return node
+
+
+def migrate_duplicate_network_ports() -> list[str]:
+    """Идемпотентная миграция: уникальные listen-порты между сетями (Фаза 2, 2026-12-12).
+
+    Требование пользователя: у сети супер-админа (default) порт НЕ трогается;
+    среди остальных сетей дубли портов (совпадают с другой сетью или с default)
+    переназначаются на первый свободный, начиная с якорного порта (4242 → 4243, …).
+    Обработка — в сортировке имён сетей; бэкап networks/<имя>.yaml.bak перед правкой.
+    Возвращает строки лога (пусто — дублей нет).
+    """
+    import shutil
+
+    paths: list[tuple[str, Path]] = []
+    if CONFIG_PATH.exists():
+        paths.append(("default", CONFIG_PATH))
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+
+    # Порт сети = первый валидный порт её lighthouse-секции (как якорь авто-адресации)
+    net_port: dict[str, int | None] = {}
+    raw_cfg: dict[str, dict] = {}
+    for name, path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            net_port[name] = None
+            continue
+        if not isinstance(cfg, dict):
+            net_port[name] = None
+            continue
+        raw_cfg[name] = cfg
+        p = None
+        for entry in (cfg.get("lighthouse") or {}).values():
+            if isinstance(entry, dict):
+                p = _parse_port(entry.get("port"))
+                if p is not None:
+                    break
+        net_port[name] = p
+
+    counts: dict[int, int] = {}
+    for p in net_port.values():
+        if p is not None:
+            counts[p] = counts.get(p, 0) + 1
+    default_port = net_port.get("default")
+    anchor = default_port if default_port is not None else 4242
+    used: set = {p for p in counts if p is not None}
+    # Первая (по алфавиту) не-default сеть с дублирующим портом сохраняет его,
+    # остальные получают новые — детерминированно и без изменений у default.
+    first_keeper: dict[int, str] = {}
+    for name in sorted(net_port):
+        if name == "default":
+            continue
+        p = net_port[name]
+        if p is not None and p not in first_keeper:
+            first_keeper[p] = name
+
+    moved: dict[str, tuple[int, int]] = {}
+    for name in sorted(net_port):
+        if name == "default":
+            continue
+        p = net_port[name]
+        if p is None:
+            continue
+        if default_port is not None and p == default_port:
+            must_move = True  # порт принадлежит сети супер-админа
+        elif counts.get(p, 0) > 1:
+            must_move = first_keeper[p] != name
+        else:
+            must_move = False
+        if must_move:
+            new = _next_free_port(anchor, used)
+            used.add(new)
+            moved[name] = (p, new)
+
+    lines: list[str] = []
+    for name, (old, new) in moved.items():
+        path = NETWORKS_DIR / f"{name}.yaml"
+        try:
+            shutil.copy2(path, path.with_name(path.name + ".bak"))
+            cfg = raw_cfg[name]
+            n = 0
+            for entry in (cfg.get("lighthouse") or {}).values():
+                if isinstance(entry, dict) and _parse_port(entry.get("port")) == old:
+                    entry["port"] = str(new)
+                    n += 1
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            lines.append(f"{name}: listen port {old} -> {new} ({n} lighthouse entries)")
+        except OSError as exc:
+            lines.append(f"{name}: migration FAILED ({exc})")
+    return lines
 
 
 def stored_lighthouse_section() -> dict:

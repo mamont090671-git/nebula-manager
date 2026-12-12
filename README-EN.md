@@ -66,7 +66,7 @@ flowchart LR
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
 - SSH config deployment: fire-and-forget — the manager puts archive+script in the node's `/tmp` and launches it detached; the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
-- systemd service creation (`nebula.service`)
+- systemd service creation (`nebula-<network-name>.service`; the default network gets `nebula-default.service`)
 - Config auto-backup before writes
 - Deploy to all nodes (`POST /api/deploy`) or single node
 - Remove Nebula from node (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
@@ -129,6 +129,8 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 The manager supports multiple independent Nebula overlay networks. Each network is isolated: its own master config, tokens, CA, and output artifacts directory.
 
 **Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse public IP and ssh host are identical across all networks; lighthouses of different networks differ only in nebula IP and port (set by the super-admin). The deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>`; the lighthouse `ssh_target` is not modifiable by a network admin (D5).
+
+**Unique network ports (2026-12-12):** each network's lighthouse listen port is unique — two networks on one machine cannot share one UDP port (`bind: address already in use`). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports are respected. Duplicate ports across existing networks are migrated automatically at server start (idempotent, backup `networks/<name>.yaml.bak`, `[ports-migration]` log). Each network's systemd service is named `nebula-<network-name>.service`; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy.
 
 **Storage:**
 - Network `default` — the existing `config-nebula.yaml` in the project root (original + `.bak` + `.config-protected` untouched).

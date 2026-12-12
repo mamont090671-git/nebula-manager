@@ -175,6 +175,110 @@ def test_no_anchor_falls_back_to_placeholder(client, iso):
     assert "base_ipv4" not in lh
 
 
+# ── Уникальные порты сетей (требование 2026-12-12) ─────────────────────────
+
+
+def _lh_port(iso, name):
+    cfg = yaml.safe_load((iso["networks_dir"] / f"{name}.yaml").read_text())
+    return cfg["lighthouse"][name]["port"]
+
+
+def test_new_networks_get_unique_ports(client, iso, monkeypatch):
+    """default держит 4242; каждая новая сеть получает следующий свободный порт."""
+    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
+    iso["config_path"].write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "n",
+                "hosts": {},
+                "lighthouse": {
+                    "RU": {
+                        "am_lighthouse": True,
+                        "port": "4242",
+                        "nebula_ip": {"ipv4": "192.168.10.101"},
+                        "base_ipv4": "192.168.10.0",
+                        "ip_suffix": 101,
+                    }
+                },
+            }
+        )
+    )
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/networks", headers=SUPER, json={"name": "guest"}).status_code == 200
+    assert (_lh_port(iso, "office"), _lh_port(iso, "guest")) == ("4243", "4244")
+
+
+def test_manual_port_respected_by_allocator(client, iso, monkeypatch):
+    """Ручной порт существующей сети уважается: новая сеть его не занимает."""
+    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
+    iso["config_path"].write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "n",
+                "hosts": {},
+                "lighthouse": {"RU": {"am_lighthouse": True, "port": "4242"}},
+            }
+        )
+    )
+    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
+    (iso["networks_dir"] / "manual.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "manual",
+                "hosts": {},
+                "lighthouse": {"manual": {"am_lighthouse": True, "port": "4243"}},
+            }
+        )
+    )
+    assert client.post("/api/networks", headers=SUPER, json={"name": "newnet"}).status_code == 200
+    # 4242 занят default, 4243 — ручной сетью → новая сеть получает 4244
+    assert _lh_port(iso, "newnet") == "4244"
+
+
+def test_no_anchor_port_fallback_4242(client, iso):
+    """Без якоря (пустой lighthouse в default) порт новой сети = 4242 (конвенция)."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert _lh_port(iso, "office") == "4242"
+
+
+def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
+    """Миграция дублей портов (Фаза 2): default не трогается, дубли расходятся,
+    бэкапы создаются, повторный запуск — no-op."""
+    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
+    iso["config_path"].write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "d",
+                "hosts": {},
+                "lighthouse": {"RU": {"am_lighthouse": True, "port": "4242"}},
+            }
+        )
+    )
+    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
+    for name in ("office", "guest"):
+        (iso["networks_dir"] / f"{name}.yaml").write_text(
+            yaml.safe_dump(
+                {
+                    "net-name": name,
+                    "hosts": {},
+                    "lighthouse": {name: {"am_lighthouse": True, "port": "4242"}},
+                }
+            )
+        )
+    lines = shared.migrate_duplicate_network_ports()
+    assert len(lines) == 2
+    # Порт сети супер-админа не тронут
+    default_cfg = yaml.safe_load(iso["config_path"].read_text())
+    assert default_cfg["lighthouse"]["RU"]["port"] == "4242"
+    # Дубли между сетями разошлись
+    assert {_lh_port(iso, "office"), _lh_port(iso, "guest")} == {"4243", "4244"}
+    # Бэкапы созданы
+    assert (iso["networks_dir"] / "office.yaml.bak").exists()
+    assert (iso["networks_dir"] / "guest.yaml.bak").exists()
+    # Идемпотентно: повторный запуск ничего не меняет
+    assert shared.migrate_duplicate_network_ports() == []
+
+
 # ── POST /api/networks ──
 
 
@@ -220,7 +324,9 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
     # хост маяка = base + ip_suffix якоря (нет suffix → 1)
     assert lh["nebula_ip"]["ipv4"] == "192.168.11.1"
     assert lh["base_ipv4"] == "192.168.11.0"
-    assert lh["port"] == "4242"
+    # Уникальные порты сетей (требование 2026-12-12): default держит 4242,
+    # новая сеть получает первый свободный — 4243
+    assert lh["port"] == "4243"
 
 
 def test_placeholder_lighthouse_empty_default_gives_empty_fields(client, iso):

@@ -101,9 +101,17 @@ if [[ "$SKIP_DL" == 0 ]]; then
     tar xzf "$TMP/n.tgz" -C "$TMP"
 fi
 
-# 4. Остановить и отключить старый сервис (A4) — здесь тунель может умереть, это норма
-systemctl stop nebula 2>/dev/null || true
-systemctl disable nebula 2>/dev/null || true
+# 4. Остановить и отключить старый сервис (A4) — здесь тунель может умереть, это норма.
+#    Миграция (2026-12-12): legacy-юнит nebula.service (до переименования) удаляется,
+#    если он есть и отличается от текущего имени сервиса этой сети.
+systemctl stop "{{SERVICE_NAME}}" 2>/dev/null || true
+systemctl disable "{{SERVICE_NAME}}" 2>/dev/null || true
+if [[ -f /etc/systemd/system/nebula.service && "{{SERVICE_NAME}}" != "nebula.service" ]]; then
+    systemctl stop nebula 2>/dev/null || true
+    systemctl disable nebula 2>/dev/null || true
+    rm -f /etc/systemd/system/nebula.service
+    log "migration: legacy nebula.service removed"
+fi
 
 # 5. Установка (A5, D3): при свежем скачивании — чистое удаление старого.
 #    При SKIP_DL бинарники узла не трогаем, конфиг перезаписывается шагом 6.
@@ -128,9 +136,9 @@ if [[ -f "$SRC_DIR/gateway-setup.sh" ]]; then
 fi
 
 # 7. Юнит + запуск (A7) — содержимое как templates/nebula.service
-cat > /etc/systemd/system/nebula.service <<'SVCEOF'
+cat > /etc/systemd/system/{{SERVICE_NAME}} <<'SVCEOF'
 [Unit]
-Description=Nebula overlay networking
+Description=Nebula overlay networking ({{SERVICE_NAME}})
 Wants=network-online.target
 After=network-online.target
 
@@ -154,9 +162,9 @@ PrivateTmp=true
 WantedBy=multi-user.target
 SVCEOF
 systemctl daemon-reload
-systemctl enable nebula
-systemctl start nebula
+systemctl enable "{{SERVICE_NAME}}"
+systemctl start "{{SERVICE_NAME}}"
 
 # 8. Итог (A8)
-log "OK node=$NODE_NAME version=v${NEBULA_VERSION} dir=$NEBULA_DIR"
+log "OK node=$NODE_NAME version=v${NEBULA_VERSION} dir=$NEBULA_DIR service={{SERVICE_NAME}}"
 echo "OK $(date -u +%FT%TZ) node=$NODE_NAME" >> /run/nebula-deploy-status
