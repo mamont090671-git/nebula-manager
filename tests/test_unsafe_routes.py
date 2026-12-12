@@ -496,9 +496,9 @@ class TestGenerateIntegration:
 
 
 class TestDeployShGeneration:
-    """D1: backend-константа /etc/nebula для узлов без ssh_target (форма и поле
-    ssh_target не трогаем); D2: deploy.sh в архиве только у узлов без ssh_target;
-    D3: device-типы (printer/phone/...) deploy.sh не получают — фильтр сохранён."""
+    """Требование 2026-12-13: NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети,
+    одинаков для всех узлов); ssh_target = user@IP (путь убран); D2: deploy.sh в архиве
+    только у узлов без ssh_target; D3: device-типы (printer/phone/...) deploy.sh не получают."""
 
     def _config(self, tmp_path):
         cfg = tmp_path / "config-nebula.yaml"
@@ -528,7 +528,7 @@ class TestDeployShGeneration:
                             "nebula_ip": {"ipv4": "192.168.10.102/24"},
                             "port": "1195",
                             "ip_suffix": 102,
-                            "ssh_target": "root@10.0.0.5:/etc/nebula",
+                            "ssh_target": "root@10.0.0.5",
                         },
                         "phone-no-ssh": {
                             "groups": "home",
@@ -561,11 +561,11 @@ class TestDeployShGeneration:
 
         out = self._generate(client, tmp_path, monkeypatch)
 
-        # D1: deploy.sh сгенерирован для узла без ssh_target, отрендерен,
-        # NEBULA_DIR = backend-константа /etc/nebula
+        # Требование 2026-12-13: deploy.sh сгенерирован для узла, отрендерен,
+        # NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети; здесь сеть default).
         d = (out / "no-ssh" / "deploy.sh").read_text(encoding="utf-8")
         assert 'NODE_NAME="no-ssh"' in d
-        assert 'NEBULA_DIR="/etc/nebula"' in d
+        assert 'NEBULA_DIR="/etc/nebula-default"' in d
         assert "{{" not in d
 
         def members(node):

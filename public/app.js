@@ -1581,7 +1581,9 @@ function saveNodeModal() {
   const port_nebula = document.getElementById('nm-port-nebula').value.trim();
   const ip_public = document.getElementById('nm-ip-public').value.trim();
   const ip_local = document.getElementById('nm-ip-local').value.trim();
-  const ssh_target = document.getElementById('nm-ssh-target').value.trim();
+  // Требование 2026-12-13: ssh_target = только user@IP (путь убран). Если вставили
+  // старый формат user@host:/path — обрезаем путь, оставляем user@host.
+  const ssh_target = document.getElementById('nm-ssh-target').value.trim().replace(/:\/.*$/, '');
   const desc = document.getElementById('nm-desc').value.trim();
 
   // Авто-порт: только для НЕ-лайтхаусов

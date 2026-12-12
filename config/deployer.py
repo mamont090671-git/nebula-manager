@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from config.arch_map import NEBULA_ARCH_MAP
-from config.generator import ADMIN_GROUP, _norm_groups
+from config.generator import ADMIN_GROUP, _norm_groups, node_remote_dir
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_DIR = PROJECT_DIR / "templates"
@@ -205,6 +205,7 @@ systemctl enable {shlex.quote(service_name)}
         dry_run: bool = False,
         max_workers: int = 5,
         output_root: Path | None = None,
+        network_name: str = "default",
     ) -> dict:
         """Волновой деплой (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1).
 
@@ -230,12 +231,11 @@ systemctl enable {shlex.quote(service_name)}
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
-            parts = ssh_target.rsplit(":", 1)
-            if len(parts) != 2:
-                results["failed"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
-                continue
-
-            remote_host, remote_base = parts
+            # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+            # Старый формат user@host:/path — терпим: берём user@host-часть.
+            remote_host = ssh_target.split(":", 1)[0]
+            # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
+            remote_base = node_remote_dir(network_name)
             node_dir = out_root / node_name
             if not node_dir.exists():
                 results["failed"].append({"node": node_name, "error": f"output dir not found: {node_dir}"})

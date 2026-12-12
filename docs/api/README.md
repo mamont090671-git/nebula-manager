@@ -83,14 +83,14 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
 - Хранилище: сеть `default` = `config-nebula.yaml`; каждая новая сеть = `networks/<имя>.yaml` (создаётся через `POST /api/networks`).
 - **Маяк read-only для админа сети (D5, Фаза 4):** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. Админ сети не может изменить `ssh_target` маяка ни в одной сети. **am_relay маяка принудителен (требование 2026-12-13):** `am_relay` маяка ВСЕГДА `true` во всех сетях — принуждение сервера в единой точке записи (`save_validated_config`); ни один путь записи (POST /api/config, POST /api/config/import, POST /api/map/import, любая роль) не может выключить relay на маяке. `am_relay` хостов остаётся выбором (чекбокс в модалке узла).
-- **Единый маяк (дизайн 2026-12-12):** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка (A3) с предзаполненными `public_ip`/`ssh_target` из сети default; папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (зашита в `ssh_target` заглушки).
+- **Единый маяк (дизайн 2026-12-12):** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка (A3) с предзаполненными `public_ip`/`ssh_target` из сети default; папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (выводится из имени сети; `ssh_target` содержит только `user@IP`).
 - **Авто-адресация новых сетей (требование 2026-12-12):** маяк-заглушка новой сети получает nebula-адресацию, производную от якоря (сети супер-админа): следующая СВОБОДНАЯ подсеть того же префикса (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; коллизии с уже существующими сетями пропускаются. Хост маяка новой сети = base + `ip_suffix` якоря (тот же хост-номер, другая подсеть). Заглушка дополнительно несёт `base_ipv4`/`base_ipv6`. Без якоря — фолбэк `0.0.0.0/32`.
 - **Уникальные порты сетей + именованные сервисы (требование 2026-12-12):** listen-порт маяка уникален для каждой сети (две сети на одной машине не делят один UDP-порт). Порт сети супер-админа (default) остаётся 4242; каждая новая сеть автоматически получает первый свободный (4243, 4244, …), ручные порты других сетей уважаются. Дубли портов между существующими сетями мигрируют автоматически при старте сервера (идемпотентно; бэкап `networks/<имя>.yaml.bak`; лог `[ports-migration]`). Systemd-сервис каждой сети именуется `nebula-<имя-сети>.service` (рендер `deploy.sh`; legacy-юнит `nebula.service` удаляется миграцией в `deploy.sh` при следующем деплое; `POST /api/deploy/remove` останавливает именованный сервис текущей сети).
 - **dev = nebula-<имя-сети> (требование 2026-12-12):** имя TUN-интерфейса (tun.dev) уникально для каждой сети: `nebula-<имя-сети>` (у сети супер-админа — `nebula-default`); две сети на одном маяке не делят одно TUN-имя. Имя сети ограничено 8 символами (ядро Linux: имя интерфейса ≤ 15 символов, IFNAMSIZ=16; `nebula-` — 7); длиннее → 400. Dev существующих сетей мигрирует при старте сервера (идемпотентно, лог `[dev-migration]`); POST /api/config принуждает dev на сервере.
 - **Деплой маяка — только супер-админ (A5):** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
 - **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
 - **Output per-network (Фаза 5):** выходные артефакты изолированы по сетям — именованная сеть пишет `output/<имя-сети>/<узел>/` и свой CA `output/<имя-сети>/ca/`; сеть `default` сохраняет плоскую раскладку `output/<узел>/` (боевые данные не мигрируют). Имя сети «ca» зарезервировано (400); имя, коллидирующее с существующим каталогом `output/<имя>`, отклоняется (409).
-- **Пути pki в конфиге узла = деплой-каталог узла (требование 2026-12-13):** `pki`-пути сгенерированного `config.yaml` берутся из `ssh_target` узла: узел с `ssh_target: root@h:/etc/nebula-net-z` → `pki.ca: /etc/nebula-net-z/ca.crt`, `pki.cert/key: /etc/nebula-net-z/<узел>.*`; узел без `ssh_target` → `/etc/nebula/` (D1). Единый хелпер `node_remote_dir` (config/generator.py) используется и для `NEBULA_DIR` в deploy.sh.
+- **Пути pki в конфиге узла = /etc/nebula-<имя-сети>/ (требование 2026-12-13):** ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ деплой-путь `/etc/nebula-<имя-сети>/` — путь выводится из ИМЕНИ СЕТИ (не из `ssh_target`). `ssh_target` содержит только `<пользователь>@IP` (путь убран из поля ввода; валидатор требует формат `user@IP`). Единый хелпер `node_remote_dir(network_name)` (config/generator.py) используется для pki-путей (`{{REMOTE_DIR}}`) и `NEBULA_DIR` в deploy.sh.
 
 ---
 
@@ -112,7 +112,7 @@ curl http://127.0.0.1:3000/api/config
       "groups": "home",
       "nebula_ip": {"ipv4": "10.0.0.1/24", "ipv6": "fd00::1/64"},
       "port": "4242",
-      "ssh_target": "user@1.2.3.4:22",
+      "ssh_target": "user@1.2.3.4",
       "am_lighthouse": true,
       "am_relay": true,
       "_deployable": true
@@ -123,7 +123,7 @@ curl http://127.0.0.1:3000/api/config
       "groups": "home",
       "nebula_ip": {"ipv4": "10.0.0.2/24"},
       "port": "4242",
-      "ssh_target": "user@5.6.7.8:22",
+      "ssh_target": "user@5.6.7.8",
       "am_relay": false,
       "_deployable": true
     }
@@ -196,7 +196,7 @@ Generate configs + certificates for all nodes.
 4. Generate CA if `output/ca/ca.crt` missing
 5. Sign host certificates
 6. Render `config.yaml` for each node via template
-7. Create `deploy.sh` for all deployable nodes (device types skipped; nodes without `ssh_target` get `NEBULA_DIR=/etc/nebula`)
+7. Create `deploy.sh` for all deployable nodes (device types skipped; `NEBULA_DIR=/etc/nebula-<имя-сети>` — выводится из имени сети, одинаков для всех узлов сети)
 8. Copy `ca.crt` to nodes
 9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key; + gateway-setup.sh for gateway nodes; + deploy.sh only for nodes without `ssh_target`)
 
@@ -459,7 +459,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
 ```
 
 **Response:** `{"ok": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}`
-**Response `400`:** `{"detail": "no ssh_target"}` or `{"detail": "invalid ssh_target"}`
+**Response `400`:** `{"detail": "no ssh_target"}` (формат `ssh_target` = `<user>@IP` валидируется при сохранении конфига)
 **Response `500`:** `{"detail": "scp ...: ..."}` (node unavailable)
 </details>
 

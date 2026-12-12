@@ -83,14 +83,14 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - `GET /api/networks` is available to both roles (filtered by identity).
 - Storage: network `default` = `config-nebula.yaml`; each new network = `networks/<name>.yaml` (created via `POST /api/networks`).
 - **Lighthouse read-only for network admin (D5, Phase 4):** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A network admin cannot modify the lighthouse `ssh_target` in any network. **Lighthouse am_relay forced (requirement 2026-12-13):** lighthouse `am_relay` is ALWAYS `true` in every network — server-side enforcement at the single write point (`save_validated_config`); no write path (POST /api/config, POST /api/config/import, POST /api/map/import, any role) can disable the lighthouse relay. Host `am_relay` remains a choice (checkbox in the node modal).
-- **Single lighthouse (design 2026-12-12):** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse (A3) is seeded automatically with `public_ip`/`ssh_target` pre-filled from the default network; the deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (baked into the placeholder's `ssh_target`).
+- **Single lighthouse (design 2026-12-12):** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse (A3) is seeded automatically with `public_ip`/`ssh_target` pre-filled from the default network; the deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (derived from the network name; `ssh_target` holds only `user@IP`).
 - **Auto-addressing of new networks (requirement 2026-12-12):** the placeholder lighthouse of a new network gets nebula addressing derived from the anchor (the super-admin network): the next FREE subnet of the same prefix (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; collisions with existing networks are skipped. The new network's lighthouse host = base + anchor `ip_suffix` (same host number, different subnet). The placeholder also carries `base_ipv4`/`base_ipv6`. Without an anchor — `0.0.0.0/32` fallback.
 - **Unique network ports + named services (requirement 2026-12-12):** each network's lighthouse listen port is unique (two networks on one machine cannot share one UDP port). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports of other networks are respected. Duplicate ports across existing networks are migrated automatically at server start (idempotent; backup `networks/<name>.yaml.bak`; `[ports-migration]` log). Each network's systemd service is named `nebula-<network-name>.service` (deploy.sh rendering; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy; `POST /api/deploy/remove` stops the named service of the current network).
 - **dev = nebula-<network-name> (requirement 2026-12-12):** each network's TUN interface name (tun.dev) is unique: `nebula-<network-name>` (the super-admin network gets `nebula-default`); two networks on one lighthouse cannot share one TUN name. The network name is limited to 8 characters (Linux kernel: interface name ≤ 15 chars, IFNAMSIZ=16; `nebula-` is 7); longer → 400. Dev names of existing networks are migrated at server start (idempotent, `[dev-migration]` log); POST /api/config forces dev on the server.
 - **Lighthouse deploy — super-admin only (A5):** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
 - **Per-network output (Phase 5):** artifacts are isolated per network — a named network writes `output/<network-name>/<node>/` and its own CA at `output/<network-name>/ca/`; network `default` keeps the flat layout `output/<node>/` (live data is not migrated). The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
-- **Node config pki paths = node deploy dir (requirement 2026-12-13):** the `pki` paths of a generated `config.yaml` are derived from the node's `ssh_target`: a node with `ssh_target: root@h:/etc/nebula-net-z` → `pki.ca: /etc/nebula-net-z/ca.crt`, `pki.cert/key: /etc/nebula-net-z/<node>.*`; a node without `ssh_target` → `/etc/nebula/` (D1). The single helper `node_remote_dir` (config/generator.py) also feeds `NEBULA_DIR` in deploy.sh.
+- **Node config pki paths = /etc/nebula-<network-name>/ (requirement 2026-12-13):** ALL nodes of one network share the SAME deploy path `/etc/nebula-<network-name>/` — derived from the NETWORK NAME (not `ssh_target`). `ssh_target` holds only `<user>@IP` (path removed from the input field; the validator requires the `user@IP` format). The single helper `node_remote_dir(network_name)` (config/generator.py) feeds the pki paths (`{{REMOTE_DIR}}`) and `NEBULA_DIR` in deploy.sh.
 
 ---
 
@@ -112,7 +112,7 @@ curl http://127.0.0.1:3000/api/config
       "groups": "home",
       "nebula_ip": {"ipv4": "10.0.0.1/24", "ipv6": "fd00::1/64"},
       "port": "4242",
-      "ssh_target": "user@1.2.3.4:22",
+      "ssh_target": "user@1.2.3.4",
       "am_lighthouse": true,
       "am_relay": true,
       "_deployable": true
@@ -123,7 +123,7 @@ curl http://127.0.0.1:3000/api/config
       "groups": "home",
       "nebula_ip": {"ipv4": "10.0.0.2/24"},
       "port": "4242",
-      "ssh_target": "user@5.6.7.8:22",
+      "ssh_target": "user@5.6.7.8",
       "am_relay": false,
       "_deployable": true
     }
@@ -196,7 +196,7 @@ Generate configs + certificates for all nodes.
 4. Generate CA if `output/ca/ca.crt` missing
 5. Sign host certificates
 6. Render `config.yaml` for each node via template
-7. Create `deploy.sh` for all deployable nodes (device types skipped; nodes without `ssh_target` get `NEBULA_DIR=/etc/nebula`)
+7. Create `deploy.sh` for all deployable nodes (device types skipped; `NEBULA_DIR=/etc/nebula-<network-name>` — derived from the network name, identical for all nodes of a network)
 8. Copy `ca.crt` to nodes
 9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key; + gateway-setup.sh for gateway nodes; + deploy.sh only for nodes without `ssh_target`)
 
@@ -459,7 +459,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
 ```
 
 **Response:** `{"ok": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}`
-**Response `400`:** `{"detail": "no ssh_target"}` or `{"detail": "invalid ssh_target"}`
+**Response `400`:** `{"detail": "no ssh_target"}` (`ssh_target` format = `<user>@IP` is validated on config save)
 **Response `500`:** `{"detail": "scp ...: ..."}` (node unavailable)
 </details>
 

@@ -353,7 +353,7 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
                     "RU": {
                         "am_lighthouse": True,
                         "public_ip": "203.0.113.9",
-                        "ssh_target": "root@203.0.113.9:/etc/nebula",
+                        "ssh_target": "root@203.0.113.9",
                         "nebula_ip": {"ipv4": "192.168.10.101"},
                         "port": "4242",
                     }
@@ -367,8 +367,9 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
     lh = data["lighthouse"]["office"]
     # Публичный IP — единый для всех сетей (маяк один)
     assert lh["public_ip"] == "203.0.113.9"
-    # ssh_target предзаполнен: тот же хост, папка /etc/nebula-<имя-сети>
-    assert lh["ssh_target"] == "root@203.0.113.9:/etc/nebula-office"
+    # ssh_target предзаполнен: тот же хост, только user@IP (путь убран по требованию
+    # 2026-12-13; путь деплоя выводится из имени сети: /etc/nebula-<имя-сети>/)
+    assert lh["ssh_target"] == "root@203.0.113.9"
     # Тип маяка — всегда "server" (единственный тип маяка; в UI-селекте нет "lighthouse")
     assert lh["_node_type"] == "server"
     # Авто-адресация (требование 2026-12-12): новая сеть получает следующую

@@ -39,7 +39,7 @@ def client(tmp_path, monkeypatch):
                 "ip_suffix": 100,
                 "port": "1194",
                 "public_ip": "203.0.113.2",
-                "ssh_target": "root@192.168.1.10:/etc/nebula",
+                "ssh_target": "root@192.168.1.10",
             }
         },
         "blocklist": [],
@@ -78,7 +78,7 @@ def test_config(tmp_path):
                 "ip_suffix": 100,
                 "port": "1194",
                 "public_ip": "203.0.113.2",
-                "ssh_target": "root@192.168.1.10:/etc/nebula",
+                "ssh_target": "root@192.168.1.10",
             }
         },
         "blocklist": [],

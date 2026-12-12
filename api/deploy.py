@@ -4,6 +4,8 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Request
 
+from config.generator import node_remote_dir
+
 from . import shared
 
 logger = logging.getLogger(__name__)
@@ -50,12 +52,10 @@ def deploy_dry_run(request: Request):
             results["would_skip"].append({"node": node_name, "reason": "no nebula IP (net device)"})
             continue
 
-        parts = ssh_target.rsplit(":", 1)
-        if len(parts) != 2:
-            results["errors"].append({"node": node_name, "error": f"invalid ssh_target: {ssh_target}"})
-            continue
-
-        remote_host, remote_base = parts
+        # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+        # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
+        remote_host = ssh_target.split(":", 1)[0]
+        remote_base = node_remote_dir(shared.current_network())
         node_dir = shared.active_output_dir() / node_name
         if not node_dir.exists():
             results["errors"].append({"node": node_name, "error": "output dir not found"})
@@ -93,7 +93,12 @@ def deploy_push(request: Request):
 
     # Use shared Deployer
     result = shared.dep.deploy_configs(
-        config, lh_to_deploy, hosts, dry_run=False, output_root=shared.active_output_dir()
+        config,
+        lh_to_deploy,
+        hosts,
+        dry_run=False,
+        output_root=shared.active_output_dir(),
+        network_name=shared.current_network(),
     )
     if is_admin:
         skipped = result.setdefault("skipped", [])
@@ -132,11 +137,10 @@ async def deploy_remove(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    parts = ssh_target.rsplit(":", 1)
-    if len(parts) != 2:
-        raise HTTPException(status_code=400, detail="invalid ssh_target")
-
-    remote_host, remote_base = parts
+    # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+    # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
+    remote_host = ssh_target.split(":", 1)[0]
+    remote_base = node_remote_dir(shared.current_network())
 
     def _blocking_work():
         ok, msg = shared.dep.remove_nebula(
@@ -184,11 +188,10 @@ async def deploy_single(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    parts = ssh_target.rsplit(":", 1)
-    if len(parts) != 2:
-        raise HTTPException(status_code=400, detail="invalid ssh_target")
-
-    remote_host, remote_base = parts
+    # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+    # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
+    remote_host = ssh_target.split(":", 1)[0]
+    remote_base = node_remote_dir(shared.current_network())
 
     output_root = shared.active_output_dir()
 

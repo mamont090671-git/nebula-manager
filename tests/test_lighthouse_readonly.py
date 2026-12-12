@@ -260,7 +260,7 @@ def test_admin_deploy_single_lighthouse_403(client, iso):
         "ip_suffix": 101,
         "port": "4242",
         "am_lighthouse": True,
-        "ssh_target": "root@127.0.0.1:/etc/nebula",
+        "ssh_target": "root@127.0.0.1",
     }
     cfg = {"net-name": "office-net", "lighthouse": {"office": lh_node}, "hosts": {}, "blocklist": []}
     assert client.post("/api/net/office/config", headers=SUPER, json=cfg).status_code == 200

@@ -76,8 +76,10 @@ class ConfigValidator:
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"
                     if isinstance(data, dict):
                         st = data.get("ssh_target", "")
-                        if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+:/[a-zA-Z0-9/_-]+$", st):
-                            return False, f"{label} '{name}': неверный формат ssh_target: {st}"
+                        # Требование 2026-12-13: ssh_target = только <пользователь>@IP (путь убран).
+                        # Путь деплоя выводится из имени сети: /etc/nebula-<имя_сети>/.
+                        if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+$", st):
+                            return False, f"{label} '{name}': ssh_target должен быть <пользователь>@IP (без пути): {st}"
                         has_nebula = bool(data.get("nebula_ip") or data.get("ipv6_nebula"))
                         suffix = data.get("ip_suffix")
                         if has_nebula and suffix is None:

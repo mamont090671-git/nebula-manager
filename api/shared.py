@@ -498,7 +498,8 @@ def placeholder_lighthouse(network_name: str) -> dict:
     установлено это приложение. Публичный IP и ssh-хост маяка во всех сетях
     ОДИНАКОВЫ (копируются из сети default); маяки разных сетей отличаются
     только nebula IP и портом. Папка деплоя конфига новой сети на маяке:
-    /etc/nebula-<имя-сети> — зашита в ssh_target заглушки. Для админа сети
+    /etc/nebula-<имя-сети> — выводится из имени сети (node_remote_dir), ssh_target
+    содержит только user@IP (путь убран по требованию 2026-12-13). Для админа сети
     маяк READ-ONLY (D5): вся секция lighthouse принудительно берётся из
     хранилища, ssh_target он изменить не может.
 
@@ -508,7 +509,9 @@ def placeholder_lighthouse(network_name: str) -> dict:
     хост маяка повторяет ip_suffix якоря. Без якоря — фолбэк 0.0.0.0/32.
     """
     public_ip, ssh_user = _default_lighthouse_public()
-    ssh_target = f"{ssh_user}@{public_ip}:/etc/nebula-{network_name}" if public_ip else ""
+    # Требование 2026-12-13: ssh_target = только user@IP (путь убран). Путь деплоя
+    # выводится из имени сети: /etc/nebula-<имя_сети>/ (node_remote_dir).
+    ssh_target = f"{ssh_user}@{public_ip}" if public_ip else ""
     nebula_ip, base_ipv4, base_ipv6, ip_suffix, listen_port = _derive_network_nebula()
     node = {
         "am_lighthouse": True,
@@ -518,7 +521,7 @@ def placeholder_lighthouse(network_name: str) -> dict:
         "ip_suffix": ip_suffix,
         "port": str(listen_port),  # уникальный порт сети (4242 остаётся у default)
         "public_ip": public_ip,  # единый для всех сетей (маяк один)
-        "ssh_target": ssh_target,  # /etc/nebula-<имя-сети> на маяке; админ сети не меняет (D5)
+        "ssh_target": ssh_target,  # только user@IP (путь убран 2026-12-13); админ сети не меняет (D5)
         # Тип маяка ВСЕГДА "server" (единственный допустимый тип маяка —
         # в UI-селекте типов нет значения "lighthouse", а боевой маяк RU имеет _node_type: server)
         "_node_type": "server",
@@ -708,6 +711,53 @@ def migrate_lighthouse_am_relay() -> list[str]:
             lines.append(f"{name}: lighthouse am_relay -> true")
         except OSError as exc:
             lines.append(f"{name}: relay migration FAILED ({exc})")
+    return lines
+
+
+def migrate_ssh_target_strip_path() -> list[str]:
+    """Идемпотентная миграция: ssh_target = только user@IP (требование 2026-12-13).
+
+    Путь деплоя выводится из имени сети (/etc/nebula-<имя_сети>/), путь в ssh_target
+    больше не нужен. Миграция срезает путь из старого формата user@host:/path → user@IP
+    во всех хранилищах (default + networks/*.yaml), секции lighthouse и hosts.
+    Возвращает строки лога (пусто — всё уже верно).
+    """
+    paths: list[tuple[str, Path]] = []
+    if CONFIG_PATH.exists():
+        paths.append(("default", CONFIG_PATH))
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+    lines: list[str] = []
+    for name, path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        changed = False
+        for section in ("lighthouse", "hosts"):
+            nodes = cfg.get(section)
+            if not isinstance(nodes, dict):
+                continue
+            for entry in nodes.values():
+                if isinstance(entry, dict):
+                    st = entry.get("ssh_target", "")
+                    if isinstance(st, str) and ":/" in st:
+                        entry["ssh_target"] = st.split(":/", 1)[0]
+                        changed = True
+        if not changed:
+            continue
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            lines.append(f"{name}: ssh_target путь срезан -> user@IP")
+        except OSError as exc:
+            lines.append(f"{name}: ssh_target migration FAILED ({exc})")
     return lines
 
 

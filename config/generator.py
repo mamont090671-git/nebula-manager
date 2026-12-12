@@ -18,19 +18,20 @@ ADMIN_GROUP = "admin"
 # Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
 CERT_VERSION = "2"
 
-# D1 (2026-12-10): каталог установки по умолчанию для узлов БЕЗ ssh_target.
-# Требование 2026-12-13: пути pki в конфиге = деплой-каталог узла (путь из его
-# ssh_target); ЕДИНСТВЕННЫЙ источник истины — node_remote_dir().
+# Требование пользователя 2026-12-13: ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ путь
+# деплоя /etc/nebula-<имя_сети>/. Путь выводится из ИМЕНИ СЕТИ, а не из ssh_target.
+# ssh_target — только <пользователь>@IP (путь из поля убран по требованию пользователя).
 DEFAULT_REMOTE_DIR = "/etc/nebula"
 
 
-def node_remote_dir(node_data: dict) -> str:
-    """Деплой-каталог узла: путь из ssh_target; без ssh_target → /etc/nebula (D1).
+def node_remote_dir(network_name: str) -> str:
+    """Деплой-каталог ВСЕХ узлов сети: /etc/nebula-<имя_сети>.
 
-    Используется для pki-путей конфига ({{REMOTE_DIR}}) и NEBULA_DIR deploy.sh.
+    Требование 2026-12-13: путь одинаков для всех узлов одной сети и выводится
+    из имени сети (не из ssh_target). Используется для pki-путей ({{REMOTE_DIR}})
+    и NEBULA_DIR deploy.sh. ЕДИНСТВЕННЫЙ источник истины.
     """
-    ssh_target = str(node_data.get("ssh_target", "") or "")
-    return ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else DEFAULT_REMOTE_DIR
+    return f"/etc/nebula-{network_name}"
 
 
 def run_ca_cmd(nebula_cert: str, network_name: str, ca_dir: Path, passphrase: str = "") -> subprocess.CompletedProcess:
@@ -226,6 +227,7 @@ class ConfigGenerator:
         network_dev: str = "nebula-default",
         network_subnet: str = "192.168.10.0/24",
         all_nodes: dict | None = None,
+        network_name: str = "default",
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
@@ -281,7 +283,7 @@ class ConfigGenerator:
 
         # Заменяем плейсхолдеры
         result = template
-        result = result.replace("{{REMOTE_DIR}}", node_remote_dir(node_data))
+        result = result.replace("{{REMOTE_DIR}}", node_remote_dir(network_name))
         result = result.replace("{{HOST_NAME}}", node_name)
         result = result.replace("# STATIC_HOST_MAP", static_map or "# Нет static_host_map")
         result = result.replace("      # LHM", lh_hosts or "      # Нет других маяков")

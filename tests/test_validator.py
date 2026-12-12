@@ -116,7 +116,7 @@ class TestRealConfigValidation:
                     "ip_suffix": 100,
                     "port": "4242",
                     "public_ip": "203.0.113.2",
-                    "ssh_target": "root@203.0.113.2:/etc/nebula",
+                    "ssh_target": "root@203.0.113.2",
                 }
             },
             "relay_servers": ["192.168.10.101"],
