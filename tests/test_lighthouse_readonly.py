@@ -185,6 +185,72 @@ def test_super_map_import_not_enforced(client, iso):
     assert data["lighthouse"]["evil-lh"]["am_lighthouse"] is True
 
 
+# ── D5-исключение: am_relay маяка явно выбирает админ сети ──
+
+
+def test_admin_can_toggle_lighthouse_am_relay_via_map_import(client, iso):
+    # Админ сети явно выбирает: его маяк — релей (am_relay true), и обратно
+    H = _admin_headers()
+    assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
+    payload = _payload_with_lighthouse()
+    # Узел-маяк в payload должен нести label = ключ lighthouse-секции хранилища
+    payload["nodes"][0]["label"] = "office"
+    payload["nodes"][0]["is_relay"] = True
+    assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    assert data["lighthouse"]["office"]["am_relay"] is True
+    # Выключил — сохранилось false
+    payload["nodes"][0]["is_relay"] = False
+    assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    assert data["lighthouse"]["office"]["am_relay"] is False
+
+
+def test_admin_am_relay_exception_does_not_leak_other_fields(client, iso):
+    # Исключение точечно: am_relay применяется, остальные поля маяка — read-only
+    H = _admin_headers()
+    assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
+    payload = _payload_with_lighthouse()
+    payload["nodes"][0]["label"] = "office"
+    payload["nodes"][0]["is_relay"] = True
+    payload["nodes"][0]["ip_nebula"] = "10.6.6.6"  # попытка подменить IP маяка
+    payload["nodes"][0]["ssh_target"] = "root@evil:/tmp"  # попытка подменить ssh_target
+    assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    lh = data["lighthouse"]["office"]
+    assert lh["am_relay"] is True
+    assert lh["nebula_ip"]["ipv4"] != "10.6.6.6"
+    assert lh.get("ssh_target", "") != "root@evil:/tmp"
+
+
+def test_admin_save_config_am_relay_exception(client, iso):
+    # Путь POST /api/config: am_relay из payload админа применяется к его маяку
+    H = _admin_headers()
+    assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
+    cfg = {
+        "net-name": "office-net",
+        "lighthouse": {
+            "office": {
+                "groups": "home",
+                "nebula_ip": {"ipv4": "0.0.0.0/32"},
+                "ip_suffix": 1,
+                "am_lighthouse": True,
+                "am_relay": True,
+            }
+        },
+        "hosts": {},
+        "blocklist": [],
+    }
+    assert client.post("/api/config", headers=H, json=cfg).status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    assert data["lighthouse"]["office"]["am_relay"] is True
+    # Чужой lighthouse-ключ из payload по-прежнему отбрасывается
+    cfg["lighthouse"]["evil"] = {"groups": "home", "nebula_ip": {"ipv4": "10.9.9.9"}, "ip_suffix": 9}
+    assert client.post("/api/config", headers=H, json=cfg).status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    assert "evil" not in data["lighthouse"]
+
+
 # ── A5: деплой маяка — только супер-админ ──
 
 

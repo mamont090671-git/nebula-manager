@@ -685,13 +685,19 @@ def is_network_admin(request) -> bool:
     return ident.get("role") == "network"
 
 
-def apply_lighthouse_enforcement(request, data: dict) -> dict:
+def apply_lighthouse_enforcement(request, data: dict, payload_lighthouse: dict | None = None) -> dict:
     """D5-принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
-    всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется).
+    всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется), с единственным
+    адресным исключением: am_relay — админ сети явно выбирает, быть ли
+    его маяку релеем (требование 2026-12-13). Остальные поля lighthouse
+    остаются read-only.
 
     Если хранилище пусто и файла сети ещё нет — сидируется маяк-заглушка (A3),
     чтобы админ мог наполнять свою сеть валидным конфигом.
     Супер-админ: data не изменяется.
+
+    payload_lighthouse: плоский {имя_узла: am_relay} для пути /api/map/import;
+    если None — берётся из data["lighthouse"] (путь POST /api/config).
     """
     if not is_network_admin(request):
         return data
@@ -701,5 +707,18 @@ def apply_lighthouse_enforcement(request, data: dict) -> dict:
         # админа сети всегда проходил валидацию (≥1 lighthouse с nebula_ip).
         net = current_network()
         stored = {net: placeholder_lighthouse(net)}
-    data["lighthouse"] = stored
+    if payload_lighthouse is None:
+        lh = data.get("lighthouse")
+        payload_lighthouse = (
+            {k: v.get("am_relay") for k, v in lh.items() if isinstance(v, dict) and "am_relay" in v}
+            if isinstance(lh, dict)
+            else {}
+        )
+    merged = {}
+    for key, entry in stored.items():
+        entry = dict(entry)
+        if key in payload_lighthouse:
+            entry["am_relay"] = bool(payload_lighthouse[key])
+        merged[key] = entry
+    data["lighthouse"] = merged
     return data
