@@ -19,8 +19,24 @@ function setToken(token) {
   if (token) { sessionStorage.setItem(API_TOKEN_STORAGE, token); }
 }
 
+// ── Фаза 6: вкладки сетей (super) + scoped URL ──
+// SUPER видит вкладки;ACTIVE_NETWORK — выбранная сеть ('default' = старые пути,
+// сервер сам скоупит: super→default, admin сети→его сеть). Префикс /api/net/<name>/
+// включается только когда супер-админ явно выбрал НЕ-default вкладку.
+let ACTIVE_NETWORK = 'default';
+let NETWORK_LIST = [];
+const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory'];
+function scopedUrl(url) {
+  if (!url.startsWith('/api/')) return url;
+  if (SERVER_LEVEL_PREFIXES.some(p => url.startsWith(p))) return url;
+  // url уже начинается с '/api/' — отрезаем префикс и вставляем /api/net/<сеть>
+  if (ACTIVE_NETWORK && ACTIVE_NETWORK !== 'default') return '/api/net/' + ACTIVE_NETWORK + url.slice(4);
+  return url;
+}
+
 // ── Token-aware fetch ──
 async function apiFetch(url, options = {}) {
+  url = scopedUrl(url);
   const token = getToken();
   const headers = { ...options.headers };
   if (token) { headers['X-API-Token'] = token; }
@@ -69,9 +85,154 @@ async function loadServerRole() {
     if (res.ok) {
       const d = await res.json();
       SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
+      NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
     }
   } catch (e) { /* 401 обрабатывает apiFetch */ }
+  renderNetTabs();
   if (typeof nodes !== 'undefined' && nodes.length) renderNodes();
+}
+
+// ── Фаза 6: панель вкладок сетей (только super; без эмодзи) ──
+function renderNetTabs() {
+  const row = document.getElementById('net-tabs-row');
+  const btn = document.getElementById('btn-networks');
+  if (!row) return;
+  if (SERVER_ROLE !== 'super') {
+    row.style.display = 'none';
+    if (btn) btn.style.display = 'none';
+    return;
+  }
+  row.style.display = 'flex';
+  if (btn) btn.style.display = '';
+  const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
+  row.innerHTML = nets.map(n =>
+    '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + n + '</button>'
+  ).join('');
+}
+
+function setActiveNetwork(name) {
+  if (ACTIVE_NETWORK === name) return;
+  ACTIVE_NETWORK = name;
+  renderNetTabs();
+  loadMap();
+}
+
+// ── Фаза 6: модалка «Networks» (только super) ──
+function openNetworksModal() {
+  document.getElementById('net-token-once').style.display = 'none';
+  document.getElementById('networks-modal').classList.add('open');
+  refreshNetworksModal();
+}
+function closeNetworksModal() {
+  document.getElementById('networks-modal').classList.remove('open');
+}
+async function refreshNetworksModal() {
+  const errEl = document.getElementById('net-modal-err');
+  if (errEl) errEl.textContent = '';
+  const listEl = document.getElementById('net-modal-list');
+  try {
+    const res = await apiFetch('/api/networks');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const d = await res.json();
+    SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
+    NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
+    renderNetTabs();
+    let html = '';
+    if (NETWORK_LIST.length) {
+      html += NETWORK_LIST.map(n => {
+        const del = (n === 'default') ? '' : '<button onclick="deleteNetwork(\'' + n + '\')">Delete</button>';
+        return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span><button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + del + '</div>';
+      }).join('');
+    } else {
+      html += '<div style="color:var(--text-dim)">No networks</div>';
+    }
+    let tokensHtml = '';
+    const tRes = await apiFetch('/api/tokens');
+    if (tRes.ok) {
+      const td = await tRes.json();
+      const toks = (td && td.tokens) || [];
+      if (toks.length) {
+        tokensHtml = '<div style="border-top:1px solid var(--border);padding-top:8px;margin-top:8px"><div style="font-weight:600;margin-bottom:6px">Network tokens</div>' +
+          toks.map(t => '<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px;font-size:12px"><code style="min-width:110px">' + t.hash8 + '</code><span style="min-width:90px">' + t.network + '</span><span style="color:var(--text-dim)">' + (t.expires_at ? new Date(t.expires_at * 1000).toLocaleString() : 'never') + '</span><button onclick="revokeNetworkToken(\'' + t.hash8 + '\')">Revoke</button></div>').join('') + '</div>';
+      }
+    }
+    listEl.innerHTML = html + tokensHtml;
+  } catch (e) {
+    if (errEl) errEl.textContent = 'Error: ' + e.message;
+  }
+}
+async function createNetwork() {
+  const input = document.getElementById('net-new-name');
+  const errEl = document.getElementById('net-modal-err');
+  const name = (input.value || '').trim();
+  errEl.textContent = '';
+  if (!name) { errEl.textContent = 'Name is required'; return; }
+  try {
+    const res = await apiFetch('/api/networks', { method: 'POST', body: JSON.stringify({ name }) });
+    if (res.ok) {
+      input.value = '';
+      await loadServerRole();
+      await refreshNetworksModal();
+      showStatus('Network created: ' + name, true);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      errEl.textContent = String(err.detail || err.error || ('HTTP ' + res.status));
+    }
+  } catch (e) { errEl.textContent = 'Error: ' + e.message; }
+}
+async function deleteNetwork(name) {
+  if (!await showConfirm('Delete network', 'Delete network "' + name + '" and all its data (config, tokens, output)?')) return;
+  try {
+    const res = await apiFetch('/api/networks/' + encodeURIComponent(name), { method: 'DELETE' });
+    if (res.ok) {
+      if (ACTIVE_NETWORK === name) ACTIVE_NETWORK = 'default';
+      await loadServerRole();
+      await refreshNetworksModal();
+      showStatus('Network deleted: ' + name, true);
+      loadMap();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function issueNetworkToken(network) {
+  if (!await showConfirm('Issue token', 'Issue a new admin token for network "' + network + '"? The token will be shown ONLY ONCE.')) return;
+  try {
+    const res = await apiFetch('/api/tokens', { method: 'POST', body: JSON.stringify({ network }) });
+    if (res.ok) {
+      const d = await res.json();
+      showIssuedToken(d.token);
+      await refreshNetworksModal();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function revokeNetworkToken(hash8) {
+  if (!await showConfirm('Revoke token', 'Revoke token ' + hash8 + '? Clients using it will lose access.')) return;
+  try {
+    const res = await apiFetch('/api/tokens/' + encodeURIComponent(hash8), { method: 'DELETE' });
+    if (res.ok) { showStatus('Token revoked', true); await refreshNetworksModal(); }
+    else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+function showIssuedToken(token) {
+  const box = document.getElementById('net-token-once');
+  box.style.display = 'block';
+  const inp = document.getElementById('net-token-once-value');
+  inp.value = token;
+  inp.select();
+}
+async function copyIssuedToken() {
+  const inp = document.getElementById('net-token-once-value');
+  inp.select();
+  try { await navigator.clipboard.writeText(inp.value); showStatus('Token copied', true); }
+  catch (e) { try { document.execCommand('copy'); } catch (e2) { /* manual */ } }
 }
 // ── Confirm Modal ──
 let _confirmResolve = null;

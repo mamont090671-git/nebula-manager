@@ -113,6 +113,34 @@
       }
       #toolbar .status.saved { color: var(--green); }
 
+      /* ── Network tabs (Фаза 6) ── */
+      #net-tabs-row {
+        display: none;
+        gap: 6px;
+        flex-wrap: wrap;
+        align-items: center;
+        padding-top: 2px;
+      }
+      #net-tabs-row button {
+        padding: 4px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--text);
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+      }
+      #net-tabs-row button:hover { background: var(--surface-hover); border-color: var(--border-light); }
+      #net-tabs-row button.active {
+        background: var(--accent, #4a90d9);
+        border-color: var(--accent, #4a90d9);
+        color: #fff;
+        font-weight: 600;
+      }
+
       /* ── GitHub link ── */
       .gh-link {
         display: inline-flex;
@@ -671,6 +699,7 @@
         <button onclick="openAddNode()">+ Node</button>
         <button onclick="startLinkMode()">Link</button>
         <div class="sep"></div>
+        <button id="btn-networks" onclick="openNetworksModal()" style="display:none">Networks</button>
         <button onclick="openNetSettings()">Settings</button>
         <button onclick="exportNebulaConfig()">Nebula</button>
         <button onclick="deployNebula()">Deploy</button>
@@ -686,6 +715,7 @@
         <a href="https://github.com/slackhq/nebula/tree/master" target="_blank" rel="noopener" class="gh-link" data-tooltip="Slack Nebula"><img src="mark-dark.CXUHhvs3.svg" alt="Nebula"></a>
         <span class="status" id="status-text"></span>
       </div>
+      <div id="net-tabs-row"></div>
     </div>
 
     <!-- Map Canvas -->
@@ -821,6 +851,27 @@
       </div>
     </div>
 
+    <!-- Networks Modal (super only, Фаза 6) -->
+    <div class="modal-overlay" id="networks-modal">
+      <div class="modal">
+        <h3>Networks</h3>
+        <div id="net-token-once" style="display:none;margin-bottom:12px">
+          <div style="font-size:12px;color:var(--red);font-weight:600;margin-bottom:4px">Token shown ONLY ONCE — save it now</div>
+          <div style="display:flex;gap:6px">
+            <input id="net-token-once-value" readonly style="flex:1;font-family:monospace" />
+            <button onclick="copyIssuedToken()">Copy</button>
+          </div>
+        </div>
+        <div id="net-modal-list" style="margin-bottom:12px"></div>
+        <div class="field"><label>New network name</label><input id="net-new-name" pattern="[a-z0-9_-]{1,64}" placeholder="a-z, 0-9, -, _ (1-64)" /></div>
+        <div id="net-modal-err" style="font-size:12px;color:var(--red);margin-bottom:8px;min-height:16px"></div>
+        <div class="btns">
+          <button onclick="createNetwork()">Create</button>
+          <button class="primary" onclick="closeNetworksModal()">Close</button>
+        </div>
+      </div>
+    </div>
+
     <!-- API Token Modal -->
     <div class="modal-overlay" id="token-modal">
       <div class="modal">
@@ -864,6 +915,6 @@
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=16"></script>
+    <script src="app.js?v=18"></script>
   </body>
 </html>
