@@ -38,33 +38,11 @@ def _load_token(env_dir: Path) -> str | None:
     return None
 
 
-def ensure_initial_token() -> None:
-    """Создать токен при старте, если его нет. Пишет в .env с правами 0600."""
-    # Сначала читаем из .env — токен уже установлен?
-    env_dir = _get_project_dir()
-    token = _load_token(env_dir)
-    if token:
-        # Читаем expires_at из .env
-        env_path = env_dir / ".env"
-        expires_at = 0
-        for line in env_path.read_text().splitlines():
-            if line.startswith("NEBULA_MANAGER_TOKEN_EXPIRES_AT="):
-                expires_at = int(line.split("=", 1)[1])
-                break
-        os.environ["NEBULA_MANAGER_API_TOKEN"] = token
-        os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
-        _refresh_token_vars()
-        return  # Токен есть, не трогаем
-
-    # Только если токена нет — генерим
-    new_token = secrets.token_urlsafe(32)
-    expires_at = int(time.time()) + TOKEN_TTL_SECONDS
-
-    os.environ["NEBULA_MANAGER_API_TOKEN"] = new_token
+def _write_token_to_env(token: str, expires_at: int) -> None:
+    """Единая точка записи супер-токена: .env (0600) + os.environ + модульные переменные."""
+    os.environ["NEBULA_MANAGER_API_TOKEN"] = token
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
-
     env_path = _get_project_dir() / ".env"
-    # Определяем PROJECT_DIR здесь, чтобы избежать circular import
     lines = []
     if env_path.exists():
         lines = [
@@ -72,11 +50,32 @@ def ensure_initial_token() -> None:
             for line in env_path.read_text().splitlines()
             if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
         ]
-    lines.append(f"NEBULA_MANAGER_API_TOKEN={new_token}")
+    lines.append(f"NEBULA_MANAGER_API_TOKEN={token}")
     lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
     env_path.write_text("\n".join(lines) + "\n")
     os.chmod(env_path, 0o600)
     _refresh_token_vars()
+
+
+def ensure_initial_token() -> None:
+    """Создать токен при старте, если его нет. Пишет в .env с правами 0600."""
+    # Сначала читаем из .env — токен уже установлен?
+    token = _load_token(_get_project_dir())
+    if token:
+        # Токен есть — только синхронизировать expires_at из .env, не трогаем файл
+        expires_at = 0
+        env_path = _get_project_dir() / ".env"
+        for line in env_path.read_text().splitlines():
+            if line.startswith("NEBULA_MANAGER_TOKEN_EXPIRES_AT="):
+                expires_at = int(line.split("=", 1)[1])
+                break
+        os.environ["NEBULA_MANAGER_API_TOKEN"] = token
+        os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
+        _refresh_token_vars()
+        return
+
+    # Только если токена нет — генерим
+    _write_token_to_env(secrets.token_urlsafe(32), int(time.time()) + TOKEN_TTL_SECONDS)
 
 
 def _get_project_dir() -> Path:
@@ -240,25 +239,7 @@ def list_tokens() -> list:
 def rotate_token() -> str:
     """Перевыпустить токен. Возвращает новый токен."""
     new_token = secrets.token_urlsafe(32)
-    expires_at = int(time.time()) + TOKEN_TTL_SECONDS
-
-    os.environ["NEBULA_MANAGER_API_TOKEN"] = new_token
-    os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
-
-    env_path = _get_project_dir() / ".env"
-    lines = []
-    if env_path.exists():
-        lines = [
-            line
-            for line in env_path.read_text().splitlines()
-            if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
-        ]
-    lines.append(f"NEBULA_MANAGER_API_TOKEN={new_token}")
-    lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
-    env_path.write_text("\n".join(lines) + "\n")
-    os.chmod(env_path, 0o600)
-    _refresh_token_vars()
-
+    _write_token_to_env(new_token, int(time.time()) + TOKEN_TTL_SECONDS)
     return new_token
 
 

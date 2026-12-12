@@ -73,13 +73,10 @@ def save_config(data: dict, request: Request):
     data.pop("ca_passphrase", None)
     # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
-    is_valid, error = shared.val.validate(data)
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
-    shared._backup_config()
-    shared.ensure_networks_dir()
-    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
-        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+    try:
+        shared.save_validated_config(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
     return {"ok": True, "message": "Config saved"}
 
 
@@ -456,12 +453,9 @@ async def import_config(request: Request):
         # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
         data = shared.apply_lighthouse_enforcement(request, data)
 
-    is_valid, error = shared.val.validate(data)
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
-
     data.pop("ca_passphrase", None)
-    shared._backup_config()
-    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
-        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+    try:
+        shared.save_validated_config(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
     return {"ok": True, "message": "Config imported"}

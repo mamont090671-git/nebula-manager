@@ -187,14 +187,11 @@ def import_map(data: dict, request: Request):
     if links is not None:
         config["_links"] = links
 
-    is_valid, error = shared.val.validate(config)
-    if not is_valid:
-        raise HTTPException(status_code=400, detail=f"Validation error: {error}")
-
     config.pop("ca_passphrase", None)
-    shared._backup_config()
-    with open(shared.active_config_path(), "w", encoding="utf-8") as f:
-        yaml.dump(config, f, default_flow_style=False, allow_unicode=True)
+    try:
+        shared.save_validated_config(config)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
 
     return {"ok": True, "lighthouses": len(config.get("lighthouse") or {}), "hosts": len(new_hosts)}
 
@@ -233,72 +230,44 @@ def export_map():
             "name": internet.get("name", "Internet"),
         }
 
+    def _node_entry(name: str, data: dict, is_lh: bool) -> dict:
+        """Единственный билдер карты-ноды: lighthouse и host отличаются 3 полями."""
+        nebula_ip = data.get("nebula_ip", {}) or {}
+        groups = data.get("groups", "")
+        entry = {
+            "id": data.get("_map_id", name),
+            "label": data.get("name", name),
+            # Тип маяка всегда server (единственный допустимый тип; legacy нормализуется)
+            "type": "server" if is_lh else data.get("_node_type", "host"),
+            "ip_nebula": nebula_ip.get("ipv4", ""),
+            "ipv6_nebula": nebula_ip.get("ipv6", ""),
+            "port_nebula": data.get("port", "4242"),
+            "ip_public": data.get("public_ip", ""),
+            "groups": groups if isinstance(groups, list) else (groups.split(",") if groups else []),
+            "is_lh": is_lh,
+            "is_relay": data.get("am_relay", False),
+            "use_relays": data.get("use_relays", False),
+            "ssh_target": data.get("ssh_target", ""),
+            "ip_local": data.get("ip_local", ""),
+            "desc": data.get("desc", ""),
+            "advertised_routes": data.get("advertised_routes", []) or [],
+            "has_nebula": bool(nebula_ip.get("ipv4") or nebula_ip.get("ipv6")),
+            "is_local": _is_local(data),
+            "x": data.get("_map_x", 0),
+            "y": data.get("_map_y", 0),
+            "ip_suffix": data.get("ip_suffix"),
+            "base_ipv4": data.get("base_ipv4", ""),
+            "base_ipv6": data.get("base_ipv6", ""),
+        }
+        if not is_lh:
+            entry["deployable"] = data.get("_deployable", True)
+        return entry
+
     for name, data in config.get("lighthouse", {}).items():
-        has_nebula = bool(data.get("nebula_ip", {}).get("ipv4") or data.get("nebula_ip", {}).get("ipv6"))
-        nodes.append(
-            {
-                "id": data.get("_map_id", name),
-                "label": data.get("name", name),
-                "type": "server",  # тип маяка всегда server (единственный тип; legacy нормализуется)
-                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
-                "port_nebula": data.get("port", "4242"),
-                "ip_public": data.get("public_ip", ""),
-                "groups": (
-                    data.get("groups", "")
-                    if isinstance(data.get("groups"), list)
-                    else (data.get("groups", "").split(",") if data.get("groups") else [])
-                ),
-                "is_lh": True,
-                "is_relay": data.get("am_relay", False),
-                "use_relays": data.get("use_relays", False),
-                "ssh_target": data.get("ssh_target", ""),
-                "ip_local": data.get("ip_local", ""),
-                "desc": data.get("desc", ""),
-                "advertised_routes": data.get("advertised_routes", []) or [],
-                "has_nebula": has_nebula,
-                "is_local": _is_local(data),
-                "x": data.get("_map_x", 0),
-                "y": data.get("_map_y", 0),
-                "ip_suffix": data.get("ip_suffix"),
-                "base_ipv4": data.get("base_ipv4", ""),
-                "base_ipv6": data.get("base_ipv6", ""),
-            }
-        )
+        nodes.append(_node_entry(name, data, is_lh=True))
 
     for name, data in config.get("hosts", {}).items():
-        has_nebula = bool(data.get("nebula_ip", {}).get("ipv4") or data.get("nebula_ip", {}).get("ipv6"))
-        nodes.append(
-            {
-                "id": data.get("_map_id", name),
-                "label": data.get("name", name),
-                "type": data.get("_node_type", "host"),
-                "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
-                "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
-                "port_nebula": data.get("port", "4242"),
-                "ip_public": data.get("public_ip", ""),
-                "groups": (
-                    data.get("groups", "")
-                    if isinstance(data.get("groups"), list)
-                    else (data.get("groups", "").split(",") if data.get("groups") else [])
-                ),
-                "is_lh": False,
-                "is_relay": data.get("am_relay", False),
-                "use_relays": data.get("use_relays", False),
-                "ssh_target": data.get("ssh_target", ""),
-                "ip_local": data.get("ip_local", ""),
-                "desc": data.get("desc", ""),
-                "advertised_routes": data.get("advertised_routes", []) or [],
-                "has_nebula": has_nebula,
-                "is_local": _is_local(data),
-                "x": data.get("_map_x", 0),
-                "y": data.get("_map_y", 0),
-                "deployable": data.get("_deployable", True),
-                "ip_suffix": data.get("ip_suffix"),
-                "base_ipv4": data.get("base_ipv4", ""),
-                "base_ipv6": data.get("base_ipv6", ""),
-            }
-        )
+        nodes.append(_node_entry(name, data, is_lh=False))
 
     if not links:
         links = []

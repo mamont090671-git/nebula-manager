@@ -7,6 +7,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import yaml
+
 from config.security import (
     _load_token,  # noqa: E402
     secure_output_dir,  # noqa: F401,E402
@@ -148,6 +150,21 @@ def _check_wipe():
         shutil.copy2(bak, cfg)
         _BACKUP_SENTINEL.chmod(0o644)
         bak.chmod(0o644)
+
+
+def save_validated_config(data: dict) -> None:
+    """Единая точка сохранения мастер-конфига: валидация → backup → запись.
+
+    ValueError при невалидных данных (роутеры превращают в 400).
+    Используется из save_config, import_config, import_map.
+    """
+    is_valid, error = val.validate(data)
+    if not is_valid:
+        raise ValueError(error)
+    _backup_config()
+    ensure_networks_dir()
+    with open(active_config_path(), "w", encoding="utf-8") as f:
+        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
 
 
 def _read_env():

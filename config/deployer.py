@@ -47,17 +47,7 @@ class Deployer:
 
     def detect_arch(self, host: str) -> str | None:
         """Определяет архитекцию удалённой машины через SSH."""
-        args = [
-            "ssh",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/tmp/nebula_known_hosts",
-            "-o",
-            "ConnectTimeout=10",
-            host,
-            "uname -m",
-        ]
+        args = ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, "uname -m"]
         result = subprocess.run(args, capture_output=True, text=True, timeout=10)
         if result.returncode != 0:
             sys.stderr.write(f"Deploy detect_arch ERROR: {result.stderr.strip()}\n")
@@ -123,10 +113,7 @@ class Deployer:
         # Проверяем есть ли бинарники
         check_args = [
             "ssh",
-            "-o",
-            "StrictHostKeyChecking=no",
-            "-o",
-            "UserKnownHostsFile=/tmp/nebula_known_hosts",
+            *SSH_BASE,
             host,
             f"test -f {shlex.quote(remote_path)}/nebula && test -f {shlex.quote(remote_path)}/nebula-cert",
         ]
@@ -135,10 +122,7 @@ class Deployer:
         if r.returncode == 0:
             ver_args = [
                 "ssh",
-                "-o",
-                "StrictHostKeyChecking=no",
-                "-o",
-                "UserKnownHostsFile=/tmp/nebula_known_hosts",
+                *SSH_BASE,
                 host,
                 f"{rp}/nebula-cert version 2>&1 || {rp}/nebula version 2>&1 || echo unknown",
             ]
@@ -152,7 +136,7 @@ class Deployer:
 
         remote_path_q = shlex.quote(remote_path)
         proc = subprocess.Popen(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
+            ["ssh", *SSH_BASE, host],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -202,7 +186,7 @@ systemctl daemon-reload
 systemctl enable nebula
 """
         proc = subprocess.Popen(
-            ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts", host],
+            ["ssh", *SSH_BASE, host],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -364,15 +348,7 @@ systemctl enable nebula
         for cmd, label in steps:
             print(f"Remove: {node_name} -> {label}...", flush=True)
             proc = subprocess.run(
-                [
-                    "ssh",
-                    "-o",
-                    "StrictHostKeyChecking=no",
-                    "-o",
-                    "UserKnownHostsFile=/tmp/nebula_known_hosts",
-                    host,
-                    cmd,
-                ],
+                ["ssh", *SSH_BASE, host, cmd],
                 capture_output=True,
                 text=True,
                 timeout=30,
