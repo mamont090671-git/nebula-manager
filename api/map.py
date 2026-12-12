@@ -76,9 +76,6 @@ def import_map(data: dict, request: Request):
     config = shared.val.load_config() or {}
     new_lighthouse = {}
     new_hosts = {}
-    # D5-исключение: админ сети явно выбирает am_relay для своего маяка
-    # (остальные поля lighthouse остаются read-only)
-    admin_lh_relay = {}
 
     def _has_cyrillic(text):
         return any("\u0400" <= c <= "\u04ff" for c in text)
@@ -141,11 +138,7 @@ def import_map(data: dict, request: Request):
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
-                # D5: маяк read-only для админа сети, КРОМЕ am_relay —
-                # выбор релея захватывается и принудительно применяется
-                if "is_relay" in node:
-                    admin_lh_relay[name] = bool(node["is_relay"])
-                continue
+                continue  # D5: маяк read-only для админа сети (am_relay принудительно true)
             entry["am_lighthouse"] = True
             entry["am_relay"] = node.get("is_relay", False)
             # deployable: false для узлов без Nebula
@@ -162,9 +155,8 @@ def import_map(data: dict, request: Request):
             if target:
                 target["use_relays"] = node["use_relays"]
 
-    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА;
-    # адресное исключение — am_relay (админ явно выбирает, быть ли маяку релеем)
-    config = shared.apply_lighthouse_enforcement(request, config, payload_lighthouse=admin_lh_relay)
+    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    config = shared.apply_lighthouse_enforcement(request, config)
     if not is_net_admin:
         config["lighthouse"] = new_lighthouse
     config["hosts"] = new_hosts

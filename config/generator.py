@@ -18,6 +18,20 @@ ADMIN_GROUP = "admin"
 # Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
 CERT_VERSION = "2"
 
+# D1 (2026-12-10): каталог установки по умолчанию для узлов БЕЗ ssh_target.
+# Требование 2026-12-13: пути pki в конфиге = деплой-каталог узла (путь из его
+# ssh_target); ЕДИНСТВЕННЫЙ источник истины — node_remote_dir().
+DEFAULT_REMOTE_DIR = "/etc/nebula"
+
+
+def node_remote_dir(node_data: dict) -> str:
+    """Деплой-каталог узла: путь из ssh_target; без ssh_target → /etc/nebula (D1).
+
+    Используется для pki-путей конфига ({{REMOTE_DIR}}) и NEBULA_DIR deploy.sh.
+    """
+    ssh_target = str(node_data.get("ssh_target", "") or "")
+    return ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else DEFAULT_REMOTE_DIR
+
 
 def run_ca_cmd(nebula_cert: str, network_name: str, ca_dir: Path, passphrase: str = "") -> subprocess.CompletedProcess:
     """Единственная точка генерации CA: всегда -version 2. Вызывается из api/certs.py и api/config.py."""
@@ -267,6 +281,7 @@ class ConfigGenerator:
 
         # Заменяем плейсхолдеры
         result = template
+        result = result.replace("{{REMOTE_DIR}}", node_remote_dir(node_data))
         result = result.replace("{{HOST_NAME}}", node_name)
         result = result.replace("# STATIC_HOST_MAP", static_map or "# Нет static_host_map")
         result = result.replace("      # LHM", lh_hosts or "      # Нет других маяков")

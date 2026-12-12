@@ -320,6 +320,7 @@ class TestTemplatePlaceholders:
         )
         # Ни один плейсхолдер не должен остаться
         assert "{{HOST_NAME}}" not in result
+        assert "{{REMOTE_DIR}}" not in result
         assert "{{AM_RELAY}}" not in result
         assert "{{AM_AWARE}}" not in result
         assert "{{USE_RELAYS}}" not in result
@@ -327,6 +328,50 @@ class TestTemplatePlaceholders:
         assert "{{LISTEN_PORT}}" not in result
         assert "{{NETWORK_DEV}}" not in result
         assert "{{NETWORK_SUBNET}}" not in result
+
+
+class TestPkiRemoteDir:
+    """Требование 2026-12-13: пути pki в конфиге = деплой-каталог узла (путь из ssh_target)."""
+
+    @pytest.fixture
+    def generator(self):
+        return ConfigGenerator()
+
+    @pytest.fixture
+    def template(self):
+        return ConfigGenerator().load_template()
+
+    def test_node_remote_dir_helper(self):
+        from config.generator import node_remote_dir
+
+        assert node_remote_dir({"ssh_target": "root@h:/etc/nebula-net-z"}) == "/etc/nebula-net-z"
+        assert node_remote_dir({"ssh_target": "root@h:"}) == ""
+        assert node_remote_dir({"ssh_target": ""}) == "/etc/nebula"
+        assert node_remote_dir({}) == "/etc/nebula"
+
+    def test_pki_paths_follow_ssh_target(self, generator, template):
+        import yaml
+
+        node = {
+            "nebula_ip": {"ipv4": "192.168.10.100/24"},
+            "port": "4242",
+            "ssh_target": "root@192.168.12.1:/etc/nebula-net-z",
+        }
+        out = generator.render_config(template, "comp-1", node, "host", {}, [], [])
+        parsed = yaml.safe_load(out)
+        assert parsed["pki"]["ca"] == "/etc/nebula-net-z/ca.crt"
+        assert parsed["pki"]["cert"] == "/etc/nebula-net-z/comp-1.crt"
+        assert parsed["pki"]["key"] == "/etc/nebula-net-z/comp-1.key"
+
+    def test_pki_paths_default_without_ssh_target(self, generator, template):
+        import yaml
+
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242"}
+        out = generator.render_config(template, "comp-1", node, "host", {}, [], [])
+        parsed = yaml.safe_load(out)
+        assert parsed["pki"]["ca"] == "/etc/nebula/ca.crt"
+        assert parsed["pki"]["cert"] == "/etc/nebula/comp-1.crt"
+        assert parsed["pki"]["key"] == "/etc/nebula/comp-1.key"
 
 
 if __name__ == "__main__":

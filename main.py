@@ -61,6 +61,8 @@ async def lifespan(app: FastAPI):
             print(f"[ports-migration] {line}", flush=True)
         for line in _shared.migrate_network_dev_names():
             print(f"[dev-migration] {line}", flush=True)
+        for line in _shared.migrate_lighthouse_am_relay():
+            print(f"[relay-migration] {line}", flush=True)
     except Exception as exc:  # startup не роняем ради миграции
         print(f"[migration] ERROR: {exc}", flush=True)
 

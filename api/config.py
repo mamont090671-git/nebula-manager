@@ -13,7 +13,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from config.generator import run_ca_cmd
+from config.generator import node_remote_dir, run_ca_cmd
 
 from . import shared
 
@@ -21,11 +21,6 @@ router = APIRouter(prefix="/api/config", tags=["config"])
 
 # D2: версия nebula фиксируется (task_plan.md)
 NEBULA_VERSION = "1.12.0"
-
-# D1 (2026-12-10): каталог установки по умолчанию для узлов БЕЗ ssh_target.
-# Backend-константа; форма редактирования узла и поле ssh_target не трогаем.
-# Совпадает с существующими ssh_target вида root@IP:/etc/nebula.
-DEFAULT_REMOTE_DIR = "/etc/nebula"
 
 
 def render_gateway_setup(
@@ -310,7 +305,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     ca_crt = shared.active_output_dir() / "ca" / "ca.crt"
 
     for node_name, node_data in gen_nodes.items():
-        ssh_target = node_data.get("ssh_target", "")
         node_type = node_data.get("_node_type", "host")
         if node_type in ("printer", "phone", "storage", "router", "switch", "router-switch", "access-point"):
             continue
@@ -318,9 +312,9 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-        # D1 (2026-12-10): для узлов без ssh_target — backend-константа /etc/nebula
-        # (форма редактирования узла и поле ssh_target НЕ трогаем).
-        remote_base = ssh_target.rsplit(":", 1)[-1] if ":" in ssh_target else DEFAULT_REMOTE_DIR
+        # D1 (2026-12-10) + требование 2026-12-13: деплой-каталог узла = путь из
+        # его ssh_target; без ssh_target — backend-константа /etc/nebula (node_remote_dir).
+        remote_base = node_remote_dir(node_data)
         remote_base_q = shlex.quote(remote_base)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)

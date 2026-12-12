@@ -138,6 +138,11 @@ def save_validated_config(data: dict) -> None:
     is_valid, error = val.validate(data)
     if not is_valid:
         raise ValueError(error)
+    # Требование 2026-12-13: am_relay маяка принудительно true во всех сетях.
+    # ЕДИНСТВЕННАЯ точка записи — ни один путь (super/network/evil payload) не выключит relay.
+    for _lh in (data.get("lighthouse") or {}).values():
+        if isinstance(_lh, dict):
+            _lh["am_relay"] = True
     _backup_config()
     ensure_networks_dir()
     with open(active_config_path(), "w", encoding="utf-8") as f:
@@ -507,7 +512,7 @@ def placeholder_lighthouse(network_name: str) -> dict:
     nebula_ip, base_ipv4, base_ipv6, ip_suffix, listen_port = _derive_network_nebula()
     node = {
         "am_lighthouse": True,
-        "am_relay": False,
+        "am_relay": True,  # требование 2026-12-13: маяк ВСЕГДА релей
         "groups": [],
         "nebula_ip": nebula_ip,
         "ip_suffix": ip_suffix,
@@ -663,6 +668,49 @@ def migrate_duplicate_network_ports() -> list[str]:
     return lines
 
 
+def migrate_lighthouse_am_relay() -> list[str]:
+    """Идемпотентная миграция: am_relay=true у ВСЕХ маяков всех сетей (требование 2026-12-13).
+
+    Принуждение на запись уже делает save_validated_config; миграция гарантирует
+    инвариант в хранилищах с первого запуска (для файлов, которые не пересохранялись).
+    Возвращает строки лога (пусто — всё уже верно).
+    """
+    paths: list[tuple[str, Path]] = []
+    if CONFIG_PATH.exists():
+        paths.append(("default", CONFIG_PATH))
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+    lines: list[str] = []
+    for name, path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        lh = cfg.get("lighthouse")
+        if not isinstance(lh, dict):
+            continue
+        changed = False
+        for entry in lh.values():
+            if isinstance(entry, dict) and entry.get("am_relay") is not True:
+                entry["am_relay"] = True
+                changed = True
+        if not changed:
+            continue
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            lines.append(f"{name}: lighthouse am_relay -> true")
+        except OSError as exc:
+            lines.append(f"{name}: relay migration FAILED ({exc})")
+    return lines
+
+
 def stored_lighthouse_section() -> dict:
     """Секция lighthouse из хранилища текущей сети (D5: payload игнорируется для маяка)."""
     path = active_config_path()
@@ -685,19 +733,17 @@ def is_network_admin(request) -> bool:
     return ident.get("role") == "network"
 
 
-def apply_lighthouse_enforcement(request, data: dict, payload_lighthouse: dict | None = None) -> dict:
+def apply_lighthouse_enforcement(request, data: dict) -> dict:
     """D5-принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
-    всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется), с единственным
-    адресным исключением: am_relay — админ сети явно выбирает, быть ли
-    его маяку релеем (требование 2026-12-13). Остальные поля lighthouse
-    остаются read-only.
+    всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется полностью).
+
+    Требование 2026-12-13: am_relay маяка принудительно true во всех сетях —
+    проставляется в save_validated_config (единая точка записи), поэтому
+    слияние am_relay из payload (1b6d998) больше не нужно.
 
     Если хранилище пусто и файла сети ещё нет — сидируется маяк-заглушка (A3),
     чтобы админ мог наполнять свою сеть валидным конфигом.
     Супер-админ: data не изменяется.
-
-    payload_lighthouse: плоский {имя_узла: am_relay} для пути /api/map/import;
-    если None — берётся из data["lighthouse"] (путь POST /api/config).
     """
     if not is_network_admin(request):
         return data
@@ -707,18 +753,5 @@ def apply_lighthouse_enforcement(request, data: dict, payload_lighthouse: dict |
         # админа сети всегда проходил валидацию (≥1 lighthouse с nebula_ip).
         net = current_network()
         stored = {net: placeholder_lighthouse(net)}
-    if payload_lighthouse is None:
-        lh = data.get("lighthouse")
-        payload_lighthouse = (
-            {k: v.get("am_relay") for k, v in lh.items() if isinstance(v, dict) and "am_relay" in v}
-            if isinstance(lh, dict)
-            else {}
-        )
-    merged = {}
-    for key, entry in stored.items():
-        entry = dict(entry)
-        if key in payload_lighthouse:
-            entry["am_relay"] = bool(payload_lighthouse[key])
-        merged[key] = entry
-    data["lighthouse"] = merged
+    data["lighthouse"] = {k: dict(v) for k, v in stored.items()}
     return data

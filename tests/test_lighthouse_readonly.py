@@ -77,6 +77,7 @@ def test_create_network_seeds_placeholder_lighthouse(client, iso):
     lh = data["lighthouse"]
     assert list(lh) == ["office"]
     assert lh["office"]["am_lighthouse"] is True
+    assert lh["office"]["am_relay"] is True  # требование 2026-12-13: маяк всегда релей
     assert lh["office"]["nebula_ip"]["ipv4"] == "0.0.0.0/32"
     assert lh["office"]["_placeholder"] is True
 
@@ -185,29 +186,23 @@ def test_super_map_import_not_enforced(client, iso):
     assert data["lighthouse"]["evil-lh"]["am_lighthouse"] is True
 
 
-# ── D5-исключение: am_relay маяка явно выбирает админ сети ──
+# ── Требование 2026-12-13: am_relay маяка принудительно true во всех сетях ──
 
 
-def test_admin_can_toggle_lighthouse_am_relay_via_map_import(client, iso):
-    # Админ сети явно выбирает: его маяк — релей (am_relay true), и обратно
+def test_lighthouse_am_relay_forced_true_via_map_import(client, iso):
+    # Админ сети: am_relay маяка всегда true, независимо от is_relay в payload
     H = _admin_headers()
     assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
     payload = _payload_with_lighthouse()
-    # Узел-маяк в payload должен нести label = ключ lighthouse-секции хранилища
     payload["nodes"][0]["label"] = "office"
-    payload["nodes"][0]["is_relay"] = True
+    payload["nodes"][0]["is_relay"] = False  # попытка выключить relay маяка
     assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
     data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
     assert data["lighthouse"]["office"]["am_relay"] is True
-    # Выключил — сохранилось false
-    payload["nodes"][0]["is_relay"] = False
-    assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
-    assert data["lighthouse"]["office"]["am_relay"] is False
 
 
-def test_admin_am_relay_exception_does_not_leak_other_fields(client, iso):
-    # Исключение точечно: am_relay применяется, остальные поля маяка — read-only
+def test_lighthouse_am_relay_forced_true_other_fields_readonly(client, iso):
+    # Принуждение точечно: am_relay=true; остальные поля маяка — строго из хранилища
     H = _admin_headers()
     assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
     payload = _payload_with_lighthouse()
@@ -223,8 +218,9 @@ def test_admin_am_relay_exception_does_not_leak_other_fields(client, iso):
     assert lh.get("ssh_target", "") != "root@evil:/tmp"
 
 
-def test_admin_save_config_am_relay_exception(client, iso):
-    # Путь POST /api/config: am_relay из payload админа применяется к его маяку
+def test_superadmin_cannot_disable_lighthouse_relay_via_post_config(client, iso):
+    # Супер-админ: POST /api/config с am_relay false → в хранилище true (принуждение
+    # в save_validated_config — единая точка записи для всех путей и ролей)
     H = _admin_headers()
     assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
     cfg = {
@@ -235,16 +231,16 @@ def test_admin_save_config_am_relay_exception(client, iso):
                 "nebula_ip": {"ipv4": "0.0.0.0/32"},
                 "ip_suffix": 1,
                 "am_lighthouse": True,
-                "am_relay": True,
+                "am_relay": False,  # попытка выключить relay
             }
         },
         "hosts": {},
         "blocklist": [],
     }
-    assert client.post("/api/config", headers=H, json=cfg).status_code == 200
+    assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
     data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
     assert data["lighthouse"]["office"]["am_relay"] is True
-    # Чужой lighthouse-ключ из payload по-прежнему отбрасывается
+    # Чужой lighthouse-ключ из payload по-прежнему отбрасывается (D5)
     cfg["lighthouse"]["evil"] = {"groups": "home", "nebula_ip": {"ipv4": "10.9.9.9"}, "ip_suffix": 9}
     assert client.post("/api/config", headers=H, json=cfg).status_code == 200
     data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())

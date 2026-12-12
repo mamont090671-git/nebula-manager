@@ -835,8 +835,6 @@ function renderNodes() {
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${n.ip_local || '—'}</span></span></div>`;
     const lh_readonly = SERVER_ROLE === 'network' && n.is_lh;
     const can_deploy = has_nebula && (n.ssh_target || n.is_local) && !lh_readonly;
-    // D5-исключение: админ сети явно выбирает am_relay своего маяка (кнопка Relay)
-    const relay_button = lh_readonly ? `<button class="relay-toggle" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); toggleNodeRelay('${n.id}')" data-tooltip="Toggle relay (am_relay)">Relay</button>` : '';
     const deploy_buttons = can_deploy ? `
         <button class="dep" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deployNebulaFromNode('${n.id}')" data-tooltip="Deploy Nebula">D</button>
         <button class="rem" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); removeNebulaFromNode('${n.id}')" data-tooltip="Remove Nebula">R</button>` : '';
@@ -864,7 +862,6 @@ function renderNodes() {
       <div class="node-actions">
         ${deploy_buttons}
         ${download_button}
-        ${relay_button}
         ${lh_readonly ? '' : `<button class="edit" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); openEditNode('${n.id}')" data-tooltip="Edit">✏</button>`}
         ${lh_readonly ? '' : `<button class="del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNode('${n.id}')" data-tooltip="Delete">✕</button>`}
       </div>
@@ -1678,14 +1675,6 @@ function saveNodeModal() {
   renderAll();
   // Ждём save и перечитываем lighthouse для авто-IП следующего узла
   // auto-IП подтянется при следующем открытии
-}
-
-function toggleNodeRelay(id) {
-  const n = nodes.find(x => x.id === id);
-  if (!n) return;
-  n.is_relay = !n.is_relay;
-  saveMap();
-  renderAll();
 }
 
 async function deleteNode(id) {

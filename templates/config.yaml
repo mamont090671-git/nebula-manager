@@ -1,10 +1,12 @@
 # Nebula unified config template (nebula-manager)
 
 # PKI credentials (V2)
+# Пути = деплой-каталог узла (путь из его ssh_target; без ssh_target — /etc/nebula).
+# {{REMOTE_DIR}} подставляет render_config (требование 2026-12-13).
 pki:
-  ca: /etc/nebula/ca.crt
-  cert: /etc/nebula/{{HOST_NAME}}.crt
-  key: /etc/nebula/{{HOST_NAME}}.key
+  ca: "{{REMOTE_DIR}}/ca.crt"
+  cert: "{{REMOTE_DIR}}/{{HOST_NAME}}.crt"
+  key: "{{REMOTE_DIR}}/{{HOST_NAME}}.key"
   disconnect_invalid: true
   # blocklist (populated automatically from config-nebula.yaml):
   # blocklist-placeholder:
