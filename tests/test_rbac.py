@@ -37,12 +37,12 @@ def client():
 # ── validate_network_name ──
 
 
-@pytest.mark.parametrize("name", ["net1", "my-network", "a_b-c", "x" * 64])
+@pytest.mark.parametrize("name", ["net1", "Net1", "XXX", "my-network", "a_b-c", "x" * 64])
 def test_validate_network_name_ok(name):
     assert sec.validate_network_name(name) == name
 
 
-@pytest.mark.parametrize("name", ["", "   ", "Net1", "сеть", "my net", "a.b", "x" * 65, "cyrilлица123"])
+@pytest.mark.parametrize("name", ["", "   ", "сеть", "my net", "a.b", "x" * 65, "cyrilлица123"])
 def test_validate_network_name_rejects(name):
     with pytest.raises(ValueError):
         sec.validate_network_name(name)
@@ -183,7 +183,7 @@ def test_api_tokens_network_admin_forbidden(client, tokens_env):
 
 def test_api_tokens_invalid_network_name(client, tokens_env):
     headers = {"x-api-token": "super-secret-token"}
-    r = client.post("/api/tokens", headers=headers, json={"network": " Cyrillic "})
+    r = client.post("/api/tokens", headers=headers, json={"network": " Сеть "})
     assert r.status_code == 400
     r = client.post("/api/tokens", headers=headers, json={"network": ""})
     assert r.status_code == 400

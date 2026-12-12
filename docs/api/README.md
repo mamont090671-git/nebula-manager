@@ -77,7 +77,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 | Супер-админ | сеть `default` | сеть `office` (или любое валидное имя) |
 | Админ сети (токен из tokens.yaml) | ПРИНУДИТЕЛЬНО его сеть | только своя сеть; чужая → 403 |
 
-- Имя сети в пути валидируется: `[a-z0-9_-]+`, 1-64 символа; иначе 400.
+- Имя сети в пути валидируется: `[a-zA-Z0-9_-]+`, 1-64 символа; иначе 400.
 - Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
 - Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
@@ -729,7 +729,7 @@ curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json"
 {"network": "office", "note": "shown once — save it now", "token": "***"}
 ```
 
-Имя сети: `[a-z0-9_-]+`, 1-64 символа. `ttl_days`: 1-3650 (по умолчанию 30).
+Имя сети: `[a-zA-Z0-9_-]+`, 1-64 символа. `ttl_days`: 1-3650 (по умолчанию 30).
 
 **Response `400`:** невалидное имя сети или `ttl_days`.
 **Response `403`:** `{"detail": "super-admin required"}`.
@@ -769,7 +769,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Создать сеть: `networks/<имя>.yaml` (уникальное имя `[a-z0-9_-]+`).
+Создать сеть: `networks/<имя>.yaml` (уникальное имя `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \

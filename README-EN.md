@@ -132,7 +132,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 
 **Storage:**
 - Network `default` — the existing `config-nebula.yaml` in the project root (original + `.bak` + `.config-protected` untouched).
-- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-z0-9_-]+`, 1–64 chars; the name `ca` is reserved.
+- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-zA-Z0-9_-]+`, 1–64 chars; the name `ca` is reserved.
 - Network tokens — `tokens.yaml` (0600, gitignored): only sha256 hashes are stored; the plaintext token is shown ONCE in the issuance response.
 
 **Output artifacts:**

@@ -77,7 +77,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 | Super-admin | network `default` | network `office` (or any valid name) |
 | Network admin (token from tokens.yaml) | FORCED to their network | only their network; foreign → 403 |
 
-- Network name in path is validated: `[a-z0-9_-]+`, 1-64 chars; otherwise 400.
+- Network name in path is validated: `[a-zA-Z0-9_-]+`, 1-64 chars; otherwise 400.
 - Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
 - Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
 - `GET /api/networks` is available to both roles (filtered by identity).
@@ -733,7 +733,7 @@ curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json"
 {"network": "office", "note": "shown once — save it now", "token": "***"}
 ```
 
-Network name: `[a-z0-9_-]+`, 1-64 chars. `ttl_days`: 1-3650 (default 30).
+Network name: `[a-zA-Z0-9_-]+`, 1-64 chars. `ttl_days`: 1-3650 (default 30).
 
 **Response `400`:** invalid network name or `ttl_days`.
 **Response `403`:** `{"detail": "super-admin required"}`.
@@ -773,7 +773,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Create a network: `networks/<name>.yaml` (unique name `[a-z0-9_-]+`).
+Create a network: `networks/<name>.yaml` (unique name `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \

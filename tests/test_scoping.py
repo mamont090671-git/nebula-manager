@@ -88,7 +88,7 @@ def test_net_prefix_super_scoped_config(client, iso):
 
 
 def test_net_prefix_invalid_name_400(client, iso):
-    r = client.get("/api/net/BAD/config", headers=SUPER)
+    r = client.get("/api/net/BAD.NET/config", headers=SUPER)
     assert r.status_code == 400
     r = client.get("/api/net/" + "x" * 65 + "/config", headers=SUPER)
     assert r.status_code == 400

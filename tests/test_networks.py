@@ -154,7 +154,7 @@ def test_create_network_default_409(client, iso):
 
 
 def test_create_network_invalid_name_400(client, iso):
-    for bad in ["", "   ", "Net1", "сеть", "my net", "a.b"]:
+    for bad in ["", "   ", "сеть", "my net", "a.b"]:
         r = client.post("/api/networks", headers=SUPER, json={"name": bad})
         assert r.status_code == 400, f"name={bad!r} → {r.status_code}"
 
@@ -195,7 +195,7 @@ def test_delete_network_admin_forbidden(client, iso):
 
 
 def test_delete_network_invalid_name_400(client, iso):
-    r = client.delete("/api/networks/Net1", headers=SUPER)
+    r = client.delete("/api/networks/Net.1", headers=SUPER)
     assert r.status_code == 400
 
 
