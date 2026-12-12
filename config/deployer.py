@@ -6,6 +6,7 @@ Based on deploy logic from generate_configs.py in nebula-config.
 архив+скрипт кладутся в /tmp узла, запуск detached, волны 1→2→3.
 """
 
+import json
 import shlex
 import subprocess
 import sys
@@ -103,11 +104,9 @@ class Deployer:
                 check=False,
             )
             if r.returncode == 0:
-                import json
-
                 data = json.loads(r.stdout)
                 return data.get("tag_name", "")
-        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+        except (FileNotFoundError, subprocess.TimeoutExpired, json.JSONDecodeError):
             pass
         return None
 
