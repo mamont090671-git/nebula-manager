@@ -73,6 +73,59 @@ def test_list_networks_unauthenticated(client, iso):
 # ── POST /api/networks ──
 
 
+def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypatch):
+    """Дизайн (2026-12-12): маяк ОДИН — машина приложения. Публичный IP и ssh-хост
+    во всех сетях одинаковы (копируются из default); сети отличаются только nebula IP
+    и портом. Папка деплоя новой сети на маяке: /etc/nebula-<имя-сети>."""
+    # В default-сети есть маяк с public_ip и ssh_target
+    monkeypatch.setattr(
+        shared,
+        "CONFIG_PATH",
+        iso["config_path"],
+    )
+    iso["config_path"].write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "nebula-net",
+                "hosts": {},
+                "lighthouse": {
+                    "RU": {
+                        "am_lighthouse": True,
+                        "public_ip": "203.0.113.9",
+                        "ssh_target": "root@203.0.113.9:/etc/nebula",
+                        "nebula_ip": {"ipv4": "192.168.10.101"},
+                        "port": "4242",
+                    }
+                },
+            }
+        )
+    )
+    r = client.post("/api/networks", headers=SUPER, json={"name": "office"})
+    assert r.status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    lh = data["lighthouse"]["office"]
+    # Публичный IP — единый для всех сетей (маяк один)
+    assert lh["public_ip"] == "203.0.113.9"
+    # ssh_target предзаполнен: тот же хост, папка /etc/nebula-<имя-сети>
+    assert lh["ssh_target"] == "root@203.0.113.9:/etc/nebula-office"
+    # Тип узла заполнен
+    assert lh["_node_type"] == "lighthouse"
+    # Отличие сети — только nebula IP и порт (заглушка ждёт реальных значений от супер-админа)
+    assert lh["nebula_ip"]["ipv4"] == "0.0.0.0/32"
+    assert lh["port"] == "4242"
+
+
+def test_placeholder_lighthouse_empty_default_gives_empty_fields(client, iso):
+    """Если в default нет маяка с public_ip — заглушка не выдумывает адрес."""
+    # фикстура iso уже пишет lighthouse: {} в default
+    r = client.post("/api/networks", headers=SUPER, json={"name": "guest"})
+    assert r.status_code == 200
+    data = yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())
+    lh = data["lighthouse"]["guest"]
+    assert lh["public_ip"] == ""
+    assert lh["ssh_target"] == ""
+
+
 def test_create_network_super(client, iso):
     r = client.post("/api/networks", headers=SUPER, json={"name": "office"})
     assert r.status_code == 200

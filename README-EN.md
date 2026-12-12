@@ -124,6 +124,35 @@ The generator builds `firewall.inbound` for each node's config from its Groups (
 - ⚠️ **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
 - Default: a node without groups gets its certificate signed with group `home` — all groupless nodes see each other. Set explicit unique groups for isolation.
 
+### Multiple Networks and Roles (multi-network + RBAC)
+
+The manager supports multiple independent Nebula overlay networks. Each network is isolated: its own master config, tokens, CA, and output artifacts directory.
+
+**Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse public IP and ssh host are identical across all networks; lighthouses of different networks differ only in nebula IP and port (set by the super-admin). The deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>`; the lighthouse `ssh_target` is not modifiable by a network admin (D5).
+
+**Storage:**
+- Network `default` — the existing `config-nebula.yaml` in the project root (original + `.bak` + `.config-protected` untouched).
+- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-z0-9_-]+`, 1–64 chars; the name `ca` is reserved.
+- Network tokens — `tokens.yaml` (0600, gitignored): only sha256 hashes are stored; the plaintext token is shown ONCE in the issuance response.
+
+**Output artifacts:**
+- Network `default` — flat layout `output/<node>/` (live data is not migrated).
+- Named network — `output/<network-name>/<node>/` + its own CA at `output/<network-name>/ca/`.
+
+**Roles:**
+- **Super-admin** (global `NEBULA_MANAGER_API_TOKEN`): sees all networks; the UI shows the network tab bar and the «Networks» button (create/delete networks, issue/revoke network tokens).
+- **Network admin** (token issued via `POST /api/tokens`): sees only their network; tabs hidden; lighthouse is read-only.
+
+**Network-admin restrictions (enforced on the backend; UI hiding is cosmetic only):**
+- The master config `lighthouse` section is ALWAYS taken from storage: `POST /api/config`, `POST /api/config/import`, `POST /api/map/import` ignore the admin's payload `lighthouse`.
+- `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a lighthouse node → 403; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
+- `GET /api/config/export-node/{lighthouse}` → 403; generation does not touch the lighthouse.
+- Server endpoints (`/api/env/set`, `/api/tokens`, `/api/backup/*`, `/api/ansible-inventory*`, `/api/shutdown`, `/api/auth/rotate`) → 403.
+
+**API scoping:** any network endpoint is available with the prefix `/api/net/<network-name>/...` (e.g. `/api/net/office/config`). The middleware rewrites the path and puts the network into a ContextVar — sync and async handlers see it identically. Foreign network for an admin → 403, invalid name → 400.
+
+**Docker:** volumes `./networks:/app/networks` and `./tokens.yaml:/app/tokens.yaml` are mounted in `docker-compose.yml`; recreating the container without these mounts loses network data and tokens.
+
 ### UI
 - CA certificate expiry display in toolbar (date, days remaining, color coding)
 - Separate Lighthouse and Relay checkboxes per node

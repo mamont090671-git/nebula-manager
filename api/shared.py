@@ -274,18 +274,55 @@ def ensure_networks_dir() -> None:
 # ── Фаза 4 (D5/A3): маяк read-only для админа сети ──
 
 
+def _default_lighthouse_public() -> tuple[str, str]:
+    """(public_ip, ssh_user) маяка сети default — единого маяка всего проекта.
+
+    Маяк ОДИН: машина, на которой работает это приложение. Публичный IP и
+    ssh-хост одинаковы во всех сетях; от сети к сети отличаются только
+    nebula IP и порт (задаёт супер-админ). Пустая строка, если в конфиге
+    default нет маяка с public_ip.
+    """
+    try:
+        import yaml
+
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+        for entry in (cfg.get("lighthouse") or {}).values():
+            if isinstance(entry, dict) and entry.get("public_ip"):
+                public_ip = str(entry["public_ip"]).strip()
+                ssh_user = "root"
+                st = str(entry.get("ssh_target") or "")
+                if "@" in st:
+                    ssh_user = st.split("@", 1)[0].strip() or ssh_user
+                return public_ip, ssh_user
+    except Exception:
+        pass
+    return "", "root"
+
+
 def placeholder_lighthouse(network_name: str) -> dict:
     """A3: маяк-заглушка — появляется в каждой новой сети автоматически при создании.
 
-    Точный IP/порт задаёт супер-админ; для админа сети маяк READ-ONLY (D5).
+    Дизайн (утверждён пользователем 2026-12-12): маяк ОДИН — машина, где
+    установлено это приложение. Публичный IP и ssh-хост маяка во всех сетях
+    ОДИНАКОВЫ (копируются из сети default); маяки разных сетей отличаются
+    только nebula IP и портом (их задаёт супер-админ). Папка деплоя конфига
+    новой сети на маяке: /etc/nebula-<имя-сети> — зашита в ssh_target
+    заглушки. Для админа сети маяк READ-ONLY (D5): вся секция lighthouse
+    принудительно берётся из хранилища, ssh_target он изменить не может.
     """
+    public_ip, ssh_user = _default_lighthouse_public()
+    ssh_target = f"{ssh_user}@{public_ip}:/etc/nebula-{network_name}" if public_ip else ""
     return {
         "am_lighthouse": True,
         "am_relay": False,
         "groups": [],
-        "nebula_ip": {"ipv4": "0.0.0.0/32"},  # заглушка до задания реального IP супер-админом
+        "nebula_ip": {"ipv4": "0.0.0.0/32"},  # nebula IP — отличие сети, задаёт супер-админ
         "ip_suffix": 1,
         "port": "4242",
+        "public_ip": public_ip,  # единый для всех сетей (маяк один)
+        "ssh_target": ssh_target,  # /etc/nebula-<имя-сети> на маяке; админ сети не меняет (D5)
+        "_node_type": "lighthouse",
         "_placeholder": True,
         "_map_id": network_name,
         "_map_x": 0,
