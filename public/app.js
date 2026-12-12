@@ -140,7 +140,12 @@ async function refreshNetworksModal() {
     let html = '';
     if (NETWORK_LIST.length) {
       html += NETWORK_LIST.map(n => {
-        const del = (n === 'default') ? '' : '<button onclick="deleteNetwork(\'' + n + '\')">Delete</button>';
+        // Токены админов выдаются ТОЛЬКО для именованных сетей: токен с network=default
+        // давал бы доступ к сети супер-админа — это ловушка, кнопка для default скрыта.
+        if (n === 'default') {
+          return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">default</span><span style="color:var(--text-dim);font-size:12px">сеть супер-админа — админ-токены не выдаются</span></div>';
+        }
+        const del = '<button onclick="deleteNetwork(\'' + n + '\')">Delete</button>';
         return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span><button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + del + '</div>';
       }).join('');
     } else {

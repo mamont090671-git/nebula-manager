@@ -130,6 +130,11 @@ def resolve_identity(headers: dict) -> dict | None:
         # Токен сети (sha256-хэш в tokens.yaml)
         rec = tokens.get(hashlib.sha256(provided.encode()).hexdigest())
         if rec:
+            # Токен, привязанный к 'default', = доступ к сети супер-админа.
+            # Админ-токены привязываются только к именованным сетям —
+            # такие записи отклоняются (401), включая legacy-записи.
+            if str(rec.get("network") or "").strip() == "default":
+                return None
             exp = int(rec.get("expires_at") or 0)
             if not exp or time.time() <= exp:
                 return {"role": "network", "network": rec.get("network")}

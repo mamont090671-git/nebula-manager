@@ -189,3 +189,14 @@ def test_api_tokens_invalid_network_name(client, tokens_env):
     assert r.status_code == 400
     r = client.post("/api/tokens", headers=headers, json={"network": "net1", "ttl_days": "abc"})
     assert r.status_code == 400
+
+
+def test_api_tokens_default_network_rejected(client, tokens_env):
+    """Токен для сети 'default' запрещён: он давал бы доступ к сети супер-админа."""
+    headers = {"x-api-token": "super-secret-token"}
+    for name in ("default", " default "):
+        r = client.post("/api/tokens", headers=headers, json={"network": name})
+        assert r.status_code == 400, name
+    # 'DEFAULT' — отдельное case-sensitive имя сети (как в get_config_path), выдача легитимна
+    r = client.post("/api/tokens", headers=headers, json={"network": "DEFAULT"})
+    assert r.status_code == 200

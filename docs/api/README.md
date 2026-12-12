@@ -731,7 +731,9 @@ curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json"
 
 Имя сети: `[a-zA-Z0-9_-]+`, 1-64 символа. `ttl_days`: 1-3650 (по умолчанию 30).
 
-**Response `400`:** невалидное имя сети или `ttl_days`.
+**Важно:** сеть `default` — сеть супер-админа; админ-токены выдаются только для именованных сетей. Запрос с `network: "default"` → `400`. Legacy-токены, привязанные к `default`, отклоняются при аутентификации (`401`).
+
+**Response `400`:** невалидное имя сети, `ttl_days` или `network: "default"`.
 **Response `403`:** `{"detail": "super-admin required"}`.
 
 </details>

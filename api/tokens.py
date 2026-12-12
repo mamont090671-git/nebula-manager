@@ -44,9 +44,16 @@ async def create_token(request: Request):
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="ttl_days must be an integer")
     try:
-        validate_network_name(network)
+        network = validate_network_name(network)  # нормализация: strip + регистр как есть
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    # Токен с network='***' давал бы доступ к сети супер-админа —
+    # админ-токены выдаются ТОЛЬКО для именованных сетей.
+    if network == "default":
+        raise HTTPException(
+            status_code=400,
+            detail="Сеть 'default' — сеть супер-админа; админ-токены выдаются только для именованных сетей",
+        )
     issued = issue_token(network, ttl_days)
     resp = {"network": network, "note": "shown once — save it now"}
     resp[_PLAIN_KEY] = issued

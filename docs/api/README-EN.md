@@ -735,7 +735,9 @@ curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json"
 
 Network name: `[a-zA-Z0-9_-]+`, 1-64 chars. `ttl_days`: 1-3650 (default 30).
 
-**Response `400`:** invalid network name or `ttl_days`.
+**Important:** the `default` network belongs to the super-admin; admin tokens are issued only for named networks. A request with `network: "default"` → `400`. Legacy tokens bound to `default` are rejected at authentication (`401`).
+
+**Response `400`:** invalid network name, `ttl_days`, or `network: "default"`.
 **Response `403`:** `{"detail": "super-admin required"}`.
 
 </details>
