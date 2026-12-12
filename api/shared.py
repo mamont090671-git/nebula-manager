@@ -322,7 +322,9 @@ def placeholder_lighthouse(network_name: str) -> dict:
         "port": "4242",
         "public_ip": public_ip,  # единый для всех сетей (маяк один)
         "ssh_target": ssh_target,  # /etc/nebula-<имя-сети> на маяке; админ сети не меняет (D5)
-        "_node_type": "lighthouse",
+        # Тип маяка ВСЕГДА "server" (единственный допустимый тип маяка —
+        # в UI-селекте типов нет значения "lighthouse", а боевой маяк RU имеет _node_type: server)
+        "_node_type": "server",
         "_placeholder": True,
         "_map_id": network_name,
         "_map_x": 0,

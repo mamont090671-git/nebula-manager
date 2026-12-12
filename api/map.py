@@ -239,7 +239,7 @@ def export_map():
             {
                 "id": data.get("_map_id", name),
                 "label": data.get("name", name),
-                "type": data.get("_node_type", "lighthouse"),
+                "type": data.get("_node_type", "server"),  # тип маяка всегда server (единственный тип маяка)
                 "ip_nebula": data.get("nebula_ip", {}).get("ipv4", ""),
                 "ipv6_nebula": data.get("nebula_ip", {}).get("ipv6", ""),
                 "port_nebula": data.get("port", "4242"),

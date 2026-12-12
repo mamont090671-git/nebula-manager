@@ -108,8 +108,8 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
     assert lh["public_ip"] == "203.0.113.9"
     # ssh_target предзаполнен: тот же хост, папка /etc/nebula-<имя-сети>
     assert lh["ssh_target"] == "root@203.0.113.9:/etc/nebula-office"
-    # Тип узла заполнен
-    assert lh["_node_type"] == "lighthouse"
+    # Тип маяка — всегда "server" (единственный тип маяка; в UI-селекте нет "lighthouse")
+    assert lh["_node_type"] == "server"
     # Отличие сети — только nebula IP и порт (заглушка ждёт реальных значений от супер-админа)
     assert lh["nebula_ip"]["ipv4"] == "0.0.0.0/32"
     assert lh["port"] == "4242"

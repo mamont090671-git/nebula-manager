@@ -1343,6 +1343,22 @@ function onTypeChange() {
   toggleBaseFields();
 }
 
+// Тип маяка всегда "server" (единственный тип маяка): чекбокс Lighthouse
+// автоматически выбирает server и блокирует селект типа до снятия чекбокса.
+function onLhToggle() {
+  const isLh = document.getElementById('nm-is-lh').checked;
+  const typeSel = document.getElementById('nm-type');
+  if (isLh) {
+    typeSel.value = 'server';
+    typeSel.disabled = true;
+    typeSel.style.opacity = '0.5';
+  } else {
+    typeSel.disabled = false;
+    typeSel.style.opacity = '';
+  }
+  onTypeChange();
+}
+
 function onPortToggle() {
   const isLh = document.getElementById('nm-is-lh').checked;
   const portField = document.getElementById('nm-port-nebula');
@@ -1398,6 +1414,7 @@ function openAddNode() {
   document.getElementById('nm-is-lh').checked = false;
   document.getElementById('nm-is-relay').checked = false;
   document.getElementById('nm-use-relays').checked = false;
+  onLhToggle();
   document.getElementById('nm-ip-public').value = '';
   document.getElementById('nm-ip-local').value = '';
   document.getElementById('nm-ssh-target').value = '';
@@ -1488,6 +1505,7 @@ function openEditNode(id) {
   document.getElementById('nm-adv-routes').value = (n.advertised_routes || []).join(', ');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
+  if (n.is_lh) { document.getElementById('nm-type').value = 'server'; }
   document.getElementById('nm-is-relay').checked = !!n.is_relay;
   document.getElementById('nm-use-relays').checked = !!n.use_relays;
   document.getElementById('nm-ip-public').value = n.ip_public || '';
@@ -1497,7 +1515,7 @@ function openEditNode(id) {
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
   updateLhCheckboxVisibility();
-  onPortToggle();
+  onLhToggle();
   toggleBaseFields();
 }
 
