@@ -85,6 +85,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - **Lighthouse read-only for network admin (D5, Phase 4):** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A placeholder lighthouse is seeded automatically on network creation (`POST /api/networks`, A3); the exact IP/port is set by the super-admin.
 - **Lighthouse deploy — super-admin only (A5):** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
+- **Per-network output (Phase 5):** artifacts are isolated per network — a named network writes `output/<network-name>/<node>/` and its own CA at `output/<network-name>/ca/`; network `default` keeps the flat layout `output/<node>/` (live data is not migrated). The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
 
 ---
 

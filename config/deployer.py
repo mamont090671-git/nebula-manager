@@ -221,6 +221,7 @@ systemctl enable nebula
         hosts: dict,
         dry_run: bool = False,
         max_workers: int = 5,
+        output_root: Path | None = None,
     ) -> dict:
         """Волновой деплой (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1).
 
@@ -231,6 +232,9 @@ systemctl enable nebula
         """
         import concurrent.futures
 
+        # Фаза 5: корень выходных артефактов per-network (api/deploy.py передаёт
+        # shared.active_output_dir()); None → плоская раскладка output/<узел> (default).
+        out_root = Path(output_root) if output_root else PROJECT_DIR / "output"
         all_nodes = {**lighthouses, **hosts}
         lh_names = set(lighthouses)
         results: dict = {"deployed": [], "failed": [], "skipped": [], "waves": []}
@@ -249,7 +253,7 @@ systemctl enable nebula
                 continue
 
             remote_host, remote_base = parts
-            node_dir = PROJECT_DIR / "output" / node_name
+            node_dir = out_root / node_name
             if not node_dir.exists():
                 results["failed"].append({"node": node_name, "error": f"output dir not found: {node_dir}"})
                 continue
@@ -273,7 +277,7 @@ systemctl enable nebula
 
             def _deploy_one(task):
                 node_name, remote_host, remote_base = task
-                return self.stage_and_launch(remote_host, remote_base, node_name)
+                return self.stage_and_launch(remote_host, remote_base, node_name, output_root=out_root)
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
                 futures = {pool.submit(_deploy_one, t): t[0] for t in wave_tasks}
@@ -293,7 +297,9 @@ systemctl enable nebula
 
         return results
 
-    def stage_and_launch(self, host: str, remote_base: str, node_name: str, dry_run: bool = False) -> dict:
+    def stage_and_launch(
+        self, host: str, remote_base: str, node_name: str, dry_run: bool = False, output_root: Path | None = None
+    ) -> dict:
         """Fire-and-forget деплой (D4/D5): scp архив+скрипт в /tmp узла, запуск detached.
 
         Возвращает {"node", "launched": bool, "message"}.
@@ -303,7 +309,7 @@ systemctl enable nebula
         if dry_run:
             return {"node": node_name, "launched": False, "dry_run": True, "message": "dry run"}
 
-        node_dir = PROJECT_DIR / "output" / node_name
+        node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
         archive = node_dir / f"{node_name}.tar.gz"
         script = node_dir / "deploy.sh"
         if not archive.is_file() or not script.is_file():

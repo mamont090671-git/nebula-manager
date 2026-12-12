@@ -189,12 +189,12 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             raise HTTPException(status_code=500, detail=f"Failed to download nebula-cert: {e}")
 
     # Generate CA
-    ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
+    ca_crt = shared.active_output_dir() / "ca" / "ca.crt"
     ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
     if not ca_passphrase:
         ca_passphrase = body.get("passphrase", "") if body else ""
     if not ca_crt.exists():
-        ca_dir = shared.OUTPUT_DIR / "ca"
+        ca_dir = shared.active_output_dir() / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
         cmd = [
@@ -227,7 +227,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             cert_result = shared.gen.generate_host_certs(
                 cert_config,
                 ca_passphrase,
-                output_dir=shared.OUTPUT_DIR,
+                output_dir=shared.active_output_dir(),
                 find_nebula_cert=shared.find_nebula_cert,
                 output_dir_cls=type(shared.OUTPUT_DIR),
             )
@@ -277,7 +277,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
             )
-            node_dir = shared.OUTPUT_DIR / lh_name
+            node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
             generated["lighthouses"].append(lh_name)
@@ -306,7 +306,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
             )
-            node_dir = shared.OUTPUT_DIR / host_name
+            node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
             (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
             generated["hosts"].append(host_name)
@@ -319,7 +319,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         raise HTTPException(status_code=500, detail="deploy.sh template not found")
     deploy_script_template = template_path.read_text(encoding="utf-8")
 
-    ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
+    ca_crt = shared.active_output_dir() / "ca" / "ca.crt"
 
     for node_name, node_data in gen_nodes.items():
         ssh_target = node_data.get("ssh_target", "")
@@ -328,7 +328,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             continue
         if node_data.get("_deployable") is False:
             continue
-        node_dir = shared.OUTPUT_DIR / node_name
+        node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
         # D1 (2026-12-10): для узлов без ssh_target — backend-константа /etc/nebula
         # (форма редактирования узла и поле ssh_target НЕ трогаем).
@@ -348,7 +348,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     if gw_template is None:
         generated["errors"].append("gateway-setup.sh template not found")
     for node_name, node_data in gen_nodes.items():
-        node_dir = shared.OUTPUT_DIR / node_name
+        node_dir = shared.active_output_dir() / node_name
         script = render_gateway_setup(gw_template, node_name, node_data, network_dev, network_subnet)
         if script is None:
             # Убрать устаревший gateway-setup.sh, если маршруты больше не объявлены
@@ -365,7 +365,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     for node_name, node_data in gen_nodes.items():
         if not node_data.get("_deployable", False):
             continue
-        node_dir = shared.OUTPUT_DIR / node_name
+        node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             shutil.copy2(ca_crt, node_dir / "ca.crt")
@@ -379,7 +379,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     packed = []
     for node_name, node_data in gen_nodes.items():
-        node_dir = shared.OUTPUT_DIR / node_name
+        node_dir = shared.active_output_dir() / node_name
         if not node_dir.is_dir():
             continue
         # Явный список: только то, что нужно узлу (plan A1/A6)
@@ -406,7 +406,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     generated["packed_no_ssh"] = packed
 
-    shared.secure_output_dir(shared.OUTPUT_DIR)
+    shared.secure_output_dir(shared.active_output_dir())
     return generated
 
 
@@ -426,7 +426,7 @@ def export_node_archive(node_name: str, request: Request):
         cfg = shared.val.load_config() or {}
         if node_name in (cfg.get("lighthouse") or {}):
             raise HTTPException(status_code=403, detail="super-admin required")
-    archive_path = shared.OUTPUT_DIR / node_name / f"{node_name}.tar.gz"
+    archive_path = shared.active_output_dir() / node_name / f"{node_name}.tar.gz"
     if not archive_path.exists():
         raise HTTPException(
             status_code=404,

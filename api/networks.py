@@ -72,6 +72,10 @@ async def create_network(request: Request):
     path = shared.NETWORKS_DIR / f"{name}.yaml"
     if path.exists():
         raise HTTPException(status_code=409, detail=f"Сеть '{name}' уже существует")
+    # Фаза 5: имя сети не должно коллизировать с каталогом output/<имя> —
+    # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
+    if (shared.OUTPUT_DIR / name).exists():
+        raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
 
     shared.ensure_networks_dir()
     path.write_text(yaml.safe_dump(_empty_network(name), default_flow_style=False, sort_keys=True, allow_unicode=True))

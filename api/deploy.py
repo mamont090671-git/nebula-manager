@@ -56,7 +56,7 @@ def deploy_dry_run(request: Request):
             continue
 
         remote_host, remote_base = parts
-        node_dir = shared.OUTPUT_DIR / node_name
+        node_dir = shared.active_output_dir() / node_name
         if not node_dir.exists():
             results["errors"].append({"node": node_name, "error": "output dir not found"})
             continue
@@ -92,7 +92,9 @@ def deploy_push(request: Request):
     lh_to_deploy = {} if is_admin else lighthouses
 
     # Use shared Deployer
-    result = shared.dep.deploy_configs(config, lh_to_deploy, hosts, dry_run=False)
+    result = shared.dep.deploy_configs(
+        config, lh_to_deploy, hosts, dry_run=False, output_root=shared.active_output_dir()
+    )
     if is_admin:
         skipped = result.setdefault("skipped", [])
         for name in lighthouses:
@@ -183,8 +185,10 @@ async def deploy_single(request: Request):
 
     remote_host, remote_base = parts
 
+    output_root = shared.active_output_dir()
+
     def _blocking_work():
-        res = shared.dep.stage_and_launch(remote_host, remote_base, node_name)
+        res = shared.dep.stage_and_launch(remote_host, remote_base, node_name, output_root=output_root)
         return res["launched"], res["message"]
 
     ok, msg = await asyncio.to_thread(_blocking_work)

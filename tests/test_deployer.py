@@ -213,7 +213,7 @@ class TestWaveOrder:
 
         calls: list[str] = []
 
-        def fake_stage(host, remote_base, node_name):
+        def fake_stage(host, remote_base, node_name, output_root=None):
             calls.append(node_name)
             return {"node": node_name, "launched": True, "message": "ok"}
 

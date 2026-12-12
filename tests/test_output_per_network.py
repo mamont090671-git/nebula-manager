@@ -1,0 +1,169 @@
+"""Фаза 5: output per-network (output/<имя-сети>/<узел>/, свой CA на сеть).
+
+Сеть "default" сохраняет плоскую раскладку output/<узел>/ (A4: боевые данные
+и существующие тесты не трогаются). Именованные сети получают изолированный
+каталог output/<имя>/.
+"""
+
+import os
+import sys
+from unittest.mock import MagicMock, patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+import config.security as sec
+from api import shared
+from main import app
+
+
+@pytest.fixture
+def iso(tmp_path, monkeypatch):
+    networks_dir = tmp_path / "networks"
+    tokens_path = tmp_path / "tokens.yaml"
+    config_path = tmp_path / "config-nebula.yaml"
+    output_dir = tmp_path / "output"
+    output_dir.mkdir()
+    config_path.write_text(yaml.safe_dump({"net-name": "default-net", "hosts": {}, "lighthouse": {}}))
+
+    monkeypatch.setattr(shared, "NETWORKS_DIR", networks_dir)
+    monkeypatch.setattr(shared, "CONFIG_PATH", config_path)
+    monkeypatch.setattr(shared, "OUTPUT_DIR", output_dir)
+    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+    monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
+    monkeypatch.setattr(sec, "API_TOKEN", "***" + "secret-token")
+    monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
+    return {
+        "networks_dir": networks_dir,
+        "tokens_path": tokens_path,
+        "config_path": config_path,
+        "output_dir": output_dir,
+    }
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+SUPER = {"x-api-token": "***" + "secret-token"}
+
+
+def _net_config(net_name="office-net", lh_name="lh-office"):
+    return {
+        "net-name": net_name,
+        "dev": "nebula1",
+        "lighthouse": {
+            lh_name: {
+                "groups": "home",
+                "nebula_ip": {"ipv4": "192.168.20.101/24"},
+                "ip_suffix": 101,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+        "blocklist": [],
+    }
+
+
+# ── active_output_dir ──
+
+
+def test_active_output_dir_default_is_flat(iso):
+    shared.set_current_network("default")
+    assert shared.active_output_dir() == iso["output_dir"]
+
+
+def test_active_output_dir_named_network(iso):
+    shared.set_current_network("office")
+    try:
+        assert shared.active_output_dir() == iso["output_dir"] / "office"
+    finally:
+        shared.set_current_network("default")
+
+
+# ── reserved name "ca" ──
+
+
+def test_network_name_ca_reserved_400(client, iso):
+    r = client.post("/api/networks", headers=SUPER, json={"name": "ca"})
+    assert r.status_code == 400
+
+
+def test_network_name_ca_reserved_via_token(client, iso):
+    # Выдача токена для зарезервированного имени — 400 (validate_network_name)
+    r = client.post("/api/tokens", headers=SUPER, json={"network": "ca"})
+    assert r.status_code == 400
+
+
+# ── коллизия имени сети с каталогом output/<узел> ──
+
+
+def test_network_name_collides_with_output_dir_409(client, iso):
+    (iso["output_dir"] / "asus").mkdir()
+    r = client.post("/api/networks", headers=SUPER, json={"name": "asus"})
+    assert r.status_code == 409
+
+
+# ── генерация per-network ──
+
+
+def test_generate_writes_per_network_output(client, iso):
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    # Артефакты сети office — в output/office/<узел>/
+    node_dir = iso["output_dir"] / "office" / "lh-office"
+    assert (node_dir / "config.yaml").exists()
+    # Плоский output/<узел> для именованной сети НЕ создаётся
+    assert not (iso["output_dir"] / "lh-office").exists()
+
+
+def test_generate_default_stays_flat(client, iso):
+    # Регресс A4: default-сеть пишет в плоский output/<узел>/
+    cfg_path = iso["config_path"]
+    cfg_path.write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    assert (iso["output_dir"] / "lh-default" / "config.yaml").exists()
+    assert not (iso["output_dir"] / "default").exists()
+
+
+def test_export_node_archive_per_network(client, iso):
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    # Кладём архив в per-network каталог и скачиваем через префикс сети
+    node_dir = iso["output_dir"] / "office" / "n1"
+    node_dir.mkdir(parents=True)
+    (node_dir / "n1.tar.gz").write_bytes(b"fake-archive")
+    r = client.get("/api/net/office/config/export-node/n1", headers=SUPER)
+    assert r.status_code == 200
+    assert r.content == b"fake-archive"
+    # Старый путь (default) — архива там нет → 404
+    r = client.get("/api/config/export-node/n1", headers=SUPER)
+    assert r.status_code == 404
+
+
+def test_certs_status_per_network(client, iso):
+    # CA-каталог сети office изолирован от default
+    ca_dir = iso["output_dir"] / "office" / "ca"
+    ca_dir.mkdir(parents=True)
+    (ca_dir / "ca.crt").write_text("-----BEGIN CERTIFICATE-----\nfake\n-----END CERTIFICATE-----\n")
+    with patch("api.certs.subprocess.run", return_value=MagicMock(returncode=1, stdout="")):
+        r = client.get("/api/net/office/certs/status", headers=SUPER)
+    assert r.status_code == 200
+    # default: CA нет → 404
+    r = client.get("/api/certs/status", headers=SUPER)
+    assert r.status_code == 404

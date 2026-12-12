@@ -143,6 +143,10 @@ def resolve_identity(headers: dict) -> dict | None:
 
 NETWORK_NAME_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 
+# A6 (Фаза 5): "ca" зарезервировано — output/ca/ является каталогом CA сети default;
+# имя сети "ca" collided бы с ним (DELETE сети удалил бы CA боевой сети).
+RESERVED_NETWORK_NAMES = frozenset({"ca"})
+
 
 def _tokens_path() -> Path:
     """Путь к tokens.yaml. Override через NEBULA_MANAGER_TOKENS_PATH (тесты)."""
@@ -155,6 +159,8 @@ def validate_network_name(name: str) -> str:
     name = str(name or "").strip()
     if not NETWORK_NAME_RE.match(name):
         raise ValueError("Имя сети должно соответствовать [a-z0-9_-]+ (ASCII, 1-64 символа)")
+    if name in RESERVED_NETWORK_NAMES:
+        raise ValueError(f"Имя сети '{name}' зарезервировано")
     return name
 
 

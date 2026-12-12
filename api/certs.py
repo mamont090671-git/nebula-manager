@@ -45,7 +45,7 @@ async def generate_ca(request: Request):
         if not nebula_cert:
             raise HTTPException(status_code=500, detail="nebula-cert not found. Install in for-all/ or PATH.")
 
-        ca_dir = shared.OUTPUT_DIR / "ca"
+        ca_dir = shared.active_output_dir() / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
 
         ca_crt = ca_dir / "ca.crt"
@@ -74,7 +74,7 @@ async def generate_ca(request: Request):
             result = _subp.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
             if result.returncode != 0:
                 raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
-            shared.secure_output_dir(shared.OUTPUT_DIR)
+            shared.secure_output_dir(shared.active_output_dir())
             return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(ca_passphrase)}
         except _subp.TimeoutExpired:
             raise HTTPException(status_code=500, detail="CA generation timed out")
@@ -106,7 +106,7 @@ async def generate_host_certs(request: Request):
         return shared.gen.generate_host_certs(
             config,
             passphrase,
-            output_dir=shared.OUTPUT_DIR,
+            output_dir=shared.active_output_dir(),
             find_nebula_cert=shared.find_nebula_cert,
             output_dir_cls=type(shared.OUTPUT_DIR),
         )
@@ -117,7 +117,7 @@ async def generate_host_certs(request: Request):
 @router.get("/status")
 def certs_status():
     """Get status of all certificates."""
-    ca_crt = shared.OUTPUT_DIR / "ca" / "ca.crt"
+    ca_crt = shared.active_output_dir() / "ca" / "ca.crt"
     if not ca_crt.exists():
         raise HTTPException(status_code=404, detail="CA not found")
 
@@ -138,7 +138,7 @@ def certs_status():
     except Exception:
         results["ca"] = {"error": "could not read"}
 
-    for node_dir in shared.OUTPUT_DIR.glob("*/"):
+    for node_dir in shared.active_output_dir().glob("*/"):
         if node_dir.name == "ca":
             continue
         for crt_file in node_dir.glob("*.crt"):
@@ -177,7 +177,7 @@ def certs_status():
 @router.get("/ca-key-status")
 def ca_key_status():
     """Check if CA key is encrypted."""
-    ca_key = shared.OUTPUT_DIR / "ca" / "ca.key"
+    ca_key = shared.active_output_dir() / "ca" / "ca.key"
     if not ca_key.exists():
         return {"exists": False}
     with open(ca_key) as f:
@@ -196,7 +196,7 @@ def renew_expiring_certs(days: int = 30):
 @router.get("/download-ca")
 def download_ca():
     """Download CA certificate only (ca.key must stay on server)."""
-    ca_dir = shared.OUTPUT_DIR / "ca"
+    ca_dir = shared.active_output_dir() / "ca"
     ca_crt = ca_dir / "ca.crt"
 
     if not ca_crt.exists():

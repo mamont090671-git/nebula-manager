@@ -232,7 +232,7 @@ def test_admin_push_skips_lighthouse(client, iso, monkeypatch):
     # Подменяем деплоер: проверяем, что админу не передаётся lighthouses
     captured = {}
 
-    def fake_deploy(config, lighthouses, hosts, dry_run=False, max_workers=5):
+    def fake_deploy(config, lighthouses, hosts, dry_run=False, max_workers=5, **kwargs):
         captured["lighthouses"] = lighthouses
         return {"deployed": [], "failed": [], "skipped": [], "waves": []}
 
@@ -251,7 +251,7 @@ def test_admin_push_lighthouse_skipped_with_reason(client, iso, monkeypatch):
     monkeypatch.setattr(
         shared.dep,
         "deploy_configs",
-        lambda config, lighthouses, hosts, dry_run=False, max_workers=5: {
+        lambda config, lighthouses, hosts, dry_run=False, max_workers=5, **kwargs: {
             "deployed": [],
             "failed": [],
             "skipped": [],

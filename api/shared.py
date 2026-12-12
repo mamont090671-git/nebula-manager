@@ -251,6 +251,19 @@ def active_config_path() -> Path:
     return get_config_path(current_network())
 
 
+def active_output_dir() -> Path:
+    """Каталог выходных артефактов сети текущего запроса (Фаза 5).
+
+    - "default" → OUTPUT_DIR (плоская раскладка output/<узел>/ — существующее
+      поведение и боевые данные не трогаются, A4).
+    - именованная сеть → OUTPUT_DIR/<имя-сети>/ (изоляция: свой CA, свои узлы).
+    """
+    net = current_network()
+    if not net or net == "default":
+        return OUTPUT_DIR
+    return OUTPUT_DIR / net
+
+
 def ensure_networks_dir() -> None:
     """Каталог networks/ с правами 0700 (для записи конфигов новых сетей)."""
     NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
