@@ -142,6 +142,7 @@ flowchart LR
 - **Админ сети** (токен, выданный через `POST /api/tokens`): видит только свою сеть; вкладки скрыты; маяк read-only.
 
 **Ограничения админа сети (принудительно на бэкенде, UI-скрытие — лишь косметика):**
+- Админ-токены выдаются ТОЛЬКО для именованных сетей: `POST /api/tokens` с сетью `default` → 400; токен, привязанный к `default` (legacy-запись в `tokens.yaml`), отклоняется при аутентификации → 401. Сеть `default` — сеть супер-админа, админского токена для неё не существует.
 - Секция `lighthouse` мастер-конфига всегда берётся из хранилища: `POST /api/config`, `POST /api/config/import`, `POST /api/map/import` игнорируют `lighthouse` в payload админа.
 - `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла-маяка → 403; `POST /api/deploy/push` и dry-run пропускают маяки с причиной `lighthouse — super-admin only`.
 - `GET /api/config/export-node/{маяк}` → 403; генерация не трогает маяк.

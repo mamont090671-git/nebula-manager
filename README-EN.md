@@ -144,6 +144,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 - **Network admin** (token issued via `POST /api/tokens`): sees only their network; tabs hidden; lighthouse is read-only.
 
 **Network-admin restrictions (enforced on the backend; UI hiding is cosmetic only):**
+- Admin tokens are issued ONLY for named networks: `POST /api/tokens` with network `default` → 400; a token bound to `default` (legacy entry in `tokens.yaml`) is rejected at authentication → 401. The `default` network belongs to the super-admin; there is no admin token for it.
 - The master config `lighthouse` section is ALWAYS taken from storage: `POST /api/config`, `POST /api/config/import`, `POST /api/map/import` ignore the admin's payload `lighthouse`.
 - `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a lighthouse node → 403; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - `GET /api/config/export-node/{lighthouse}` → 403; generation does not touch the lighthouse.
