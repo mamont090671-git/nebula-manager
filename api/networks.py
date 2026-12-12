@@ -25,6 +25,25 @@ def _identity(request: Request) -> dict:
     return getattr(request.state, "identity", None) or {"role": "anonymous", "network": None}
 
 
+def _net_name_of(name: str) -> str:
+    """Отображаемое имя сети (net-name из её конфига), fallback — внутреннее имя.
+
+    Требование пользователя 2026-12-12: кнопки переключения сетей показывают
+    ИМЯ СЕТИ, которое она показывает (net-name), а не внутренний идентификатор;
+    «default» как надпись — нет.
+    """
+    try:
+        path = shared.get_config_path(name)
+        if path.exists():
+            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            nn = str(data.get("net-name") or "").strip()
+            if nn:
+                return nn
+    except Exception:
+        pass
+    return name
+
+
 def _empty_network(name: str) -> dict:
     """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml).
 
@@ -43,11 +62,19 @@ def _empty_network(name: str) -> dict:
 
 @router.get("")
 def get_networks(request: Request):
-    """Список сетей. Супер-админ видит все; админ сети — только свою (даже до создания файла)."""
+    """Список сетей. Супер-админ видит все; админ сети — только свою (даже до создания файла).
+
+    net_names: отображаемое имя каждой сети (net-name из её конфига) — для кнопок
+    переключения в UI (требование 2026-12-12: кнопки показывают ИМЯ СЕТИ).
+    """
     ident = _identity(request)
-    if ident.get("role") == "network":
-        return {"role": "network", "networks": [ident.get("network")]}
-    return {"role": ident.get("role"), "networks": shared.list_networks()}
+    is_network = ident.get("role") == "network"
+    names = [str(ident.get("network") or "")] if is_network else shared.list_networks()
+    return {
+        "role": "network" if is_network else ident.get("role"),
+        "networks": names,
+        "net_names": {n: _net_name_of(n) for n in names},
+    }
 
 
 @router.post("")

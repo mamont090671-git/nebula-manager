@@ -767,8 +767,10 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 
 **Response:**
 ```json
-{"role": "super", "networks": ["default", "office", "guest"]}
+{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}}
 ```
+
+`net_names` — display name of each network (`net-name` from its config; fallback — internal name). The UI network-switch buttons show exactly this name.
 
 </details>
 

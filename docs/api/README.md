@@ -763,8 +763,10 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 
 **Response:**
 ```json
-{"role": "super", "networks": ["default", "office", "guest"]}
+{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}}
 ```
+
+`net_names` — отображаемое имя каждой сети (`net-name` из её конфига; fallback — внутреннее имя). Кнопки переключения сетей в UI показывают именно это имя.
 
 </details>
 

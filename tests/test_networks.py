@@ -70,6 +70,26 @@ def test_list_networks_unauthenticated(client, iso):
     assert client.get("/api/networks").status_code == 401
 
 
+def test_list_networks_net_names(client, iso):
+    """Требование 2026-12-12: net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
+
+    Кнопки переключения сетей в UI показывают net-name; «default» как надпись — нет.
+    """
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    # Меняем net-name созданной сети — вкладки должны показать новое имя
+    cfg = iso["networks_dir"] / "office.yaml"
+    data = yaml.safe_load(cfg.read_text())
+    data["net-name"] = "MyOffice"
+    cfg.write_text(yaml.safe_dump(data))
+    body = client.get("/api/networks", headers=SUPER).json()
+    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига
+    assert body["net_names"]["office"] == "MyOffice"
+    # Админ сети видит свою сеть с её именем
+    net_token = sec.issue_token("office")
+    body2 = client.get("/api/networks", headers={"x-api-token": net_token}).json()
+    assert body2["net_names"] == {"office": "MyOffice"}
+
+
 # ── POST /api/networks ──
 
 

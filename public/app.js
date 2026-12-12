@@ -25,6 +25,10 @@ function setToken(token) {
 // включается только когда супер-админ явно выбрал НЕ-default вкладку.
 let ACTIVE_NETWORK = 'default';
 let NETWORK_LIST = [];
+// Отображаемые имена сетей (net-name из конфига каждой сети). Требование
+// пользователя 2026-12-12: ВСЕ кнопки переключения сетей показывают ИМЯ СЕТИ,
+// которое она показывает; «default» как надпись — нет. Ключ — внутреннее имя.
+let NET_NAMES = {};
 const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory'];
 function scopedUrl(url) {
   if (!url.startsWith('/api/')) return url;
@@ -86,6 +90,7 @@ async function loadServerRole() {
       const d = await res.json();
       SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
       NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
+      NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
     }
   } catch (e) { /* 401 обрабатывает apiFetch */ }
   renderNetTabs();
@@ -105,8 +110,10 @@ function renderNetTabs() {
   row.style.display = 'flex';
   if (btn) btn.style.display = '';
   const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
+  // Метка кнопки = ИМЯ СЕТИ (net-name), которое она показывает; не внутренний
+  // идентификатор. esc() — net-name приходит из пользовательского конфига.
   row.innerHTML = nets.map(n =>
-    '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + n + '</button>'
+    '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + esc(NET_NAMES[n] || n) + '</button>'
   ).join('');
 }
 
@@ -136,6 +143,7 @@ async function refreshNetworksModal() {
     const d = await res.json();
     SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
     NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
+    NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
     renderNetTabs();
     let html = '';
     if (NETWORK_LIST.length) {
@@ -2080,6 +2088,8 @@ async function saveNetSettings() {
     if (res.ok) {
       showStatus('Settings saved ✓', true);
       closeNetSettings();
+      // net-name мог измениться — обновить метки кнопок вкладок сетей
+      await loadServerRole();
     } else {
       const err = await res.json();
       showStatus('Error: ' + err.detail, false);
