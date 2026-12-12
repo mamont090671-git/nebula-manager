@@ -11,10 +11,11 @@ pki:
   # blocklist (populated automatically from config-nebula.yaml):
   # blocklist-placeholder:
   #   - "sha256:..."
-
-# Initiating version (controls certificate version for handshakes)
-# Must be set to 2 once all hosts have v2 certificates
-# {{INITIATING_VERSION}}
+  # Initiating version (controls certificate version for handshakes)
+  # Must be set to 2 once all hosts have v2 certificates
+  # nebula читает ТОЛЬКО pki.initiating_version (pki.go: c.GetUint32("pki.initiating_version"))
+  # — ключ верхнего уровня игнорируется. Требование 2026-12-13: держать внутри pki.
+  # {{INITIATING_VERSION}}
 
 # Static host map (populated by generator)
 # STATIC_HOST_MAP
