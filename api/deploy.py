@@ -140,7 +140,9 @@ async def deploy_remove(request: Request):
 
     def _blocking_work():
         ok, msg = shared.dep.remove_nebula(
-            remote_host, remote_base, node_name,
+            remote_host,
+            remote_base,
+            node_name,
             service_name=f"nebula-{shared.current_network()}.service",
         )
         return ok, msg

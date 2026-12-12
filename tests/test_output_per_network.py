@@ -155,7 +155,7 @@ def test_deploy_sh_service_name_per_network(client, iso):
     assert r.status_code == 200, r.text
     script = (iso["output_dir"] / "office" / "lh-office" / "deploy.sh").read_text()
     assert "/etc/systemd/system/nebula-office.service" in script
-    assert "systemctl enable \"nebula-office.service\"" in script
+    assert 'systemctl enable "nebula-office.service"' in script
     assert "{{SERVICE_NAME}}" not in script
     # Миграция legacy-юнита на месте
     assert "legacy nebula.service removed" in script

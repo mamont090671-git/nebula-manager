@@ -177,9 +177,7 @@ done
             return False, f"Invalid remote path: {remote_path}"
         if ".." in remote_path.split("/"):
             return False, f"Invalid remote path (contains '..'): {remote_path}"
-        service_content = template.replace("{{NEBULA_PATH}}", remote_path).replace(
-            "{{SERVICE_NAME}}", service_name
-        )
+        service_content = template.replace("{{NEBULA_PATH}}", remote_path).replace("{{SERVICE_NAME}}", service_name)
 
         script = f"""cat > /etc/systemd/system/{shlex.quote(service_name)} << 'EOF'
 {service_content}
