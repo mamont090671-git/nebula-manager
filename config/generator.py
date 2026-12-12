@@ -15,6 +15,30 @@ TEMPLATE_PATH = TEMPLATE_DIR / "config.yaml"
 # и все узлы сети принимают от него входящие.
 ADMIN_GROUP = "admin"
 
+# Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
+CERT_VERSION = "2"
+
+
+def run_ca_cmd(nebula_cert: str, network_name: str, ca_dir: Path, passphrase: str = "") -> subprocess.CompletedProcess:
+    """Единственная точка генерации CA: всегда -version 2. Вызывается из api/certs.py и api/config.py."""
+    cmd = [
+        nebula_cert,
+        "ca",
+        "-name",
+        network_name,
+        "-version",
+        CERT_VERSION,
+        "-out-key",
+        str(ca_dir / "ca.key"),
+        "-out-crt",
+        str(ca_dir / "ca.crt"),
+    ]
+    env = {}
+    if passphrase:
+        cmd.append("-encrypt")
+        env["NEBULA_CA_PASSPHRASE"] = passphrase
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
+
 
 def _norm_groups(groups) -> list[str]:
     """groups из мастер-конфига: строка 'a,b' или список -> список имён."""

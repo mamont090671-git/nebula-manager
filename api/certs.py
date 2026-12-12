@@ -9,6 +9,8 @@ import subprocess
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
+from config.generator import run_ca_cmd
+
 from . import shared
 
 router = APIRouter(prefix="/api/certs", tags=["certs"])
@@ -27,8 +29,6 @@ async def generate_ca(request: Request):
     passphrase = body.get("passphrase", "") if body else ""
 
     def _blocking_work():
-        import subprocess as _subp
-
         if not shared.active_config_path().exists():
             raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -53,30 +53,13 @@ async def generate_ca(request: Request):
         if ca_crt.exists() and ca_key.exists():
             return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(ca_passphrase), "exists": True}
 
-        cmd = [
-            nebula_cert,
-            "ca",
-            "-name",
-            network_name,
-            "-version",
-            "2",
-            "-out-key",
-            str(ca_dir / "ca.key"),
-            "-out-crt",
-            str(ca_dir / "ca.crt"),
-        ]
-        env = {}
-        if ca_passphrase:
-            cmd.append("-encrypt")
-            env["NEBULA_CA_PASSPHRASE"] = ca_passphrase
-
         try:
-            result = _subp.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
+            result = run_ca_cmd(nebula_cert, network_name, ca_dir, ca_passphrase)
             if result.returncode != 0:
                 raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
             shared.secure_output_dir(shared.active_output_dir())
             return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(ca_passphrase)}
-        except _subp.TimeoutExpired:
+        except subprocess.TimeoutExpired:
             raise HTTPException(status_code=500, detail="CA generation timed out")
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"CA generation error: {e}")

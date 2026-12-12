@@ -3,9 +3,28 @@ Tests for config generator.
 Tests template rendering, static_host_map, relay, firewall.
 """
 
+from unittest.mock import MagicMock, patch
+
 import pytest
 
-from config.generator import ConfigGenerator
+from config.generator import ConfigGenerator, run_ca_cmd
+
+
+class TestRunCaCmd:
+    """Требование 2026-12-12: CA генерируется ТОЛЬКО -version 2, единственная точка."""
+
+    def test_ca_cmd_always_version_2(self, tmp_path):
+        with patch("config.generator.subprocess.run", return_value=MagicMock(returncode=0)) as mrun:
+            run_ca_cmd("/bin/true", "net", tmp_path)
+        cmd = mrun.call_args[0][0]
+        assert cmd[cmd.index("-version") + 1] == "2"
+
+    def test_ca_cmd_encrypt_with_passphrase(self, tmp_path):
+        with patch("config.generator.subprocess.run", return_value=MagicMock(returncode=0)) as mrun:
+            run_ca_cmd("/bin/true", "net", tmp_path, passphrase="secret")
+        cmd = mrun.call_args[0][0]
+        assert "-encrypt" in cmd
+        assert mrun.call_args.kwargs["env"]["NEBULA_CA_PASSPHRASE"] == "secret"
 
 
 class TestConfigGenerator:

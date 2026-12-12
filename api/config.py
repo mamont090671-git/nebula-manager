@@ -13,6 +13,8 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
+from config.generator import run_ca_cmd
+
 from . import shared
 
 router = APIRouter(prefix="/api/config", tags=["config"])
@@ -194,22 +196,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         ca_dir = shared.active_output_dir() / "ca"
         ca_dir.mkdir(parents=True, exist_ok=True)
         network_name = config.get("net-name", "nebula-net")
-        cmd = [
-            nebula_cert,
-            "ca",
-            "-name",
-            network_name,
-            "-out-key",
-            str(ca_dir / "ca.key"),
-            "-out-crt",
-            str(ca_dir / "ca.crt"),
-        ]
-        ca_env = {}
-        if ca_passphrase:
-            cmd.append("-encrypt")
-            ca_env["NEBULA_CA_PASSPHRASE"] = ca_passphrase
         try:
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **ca_env})
+            result = run_ca_cmd(nebula_cert, network_name, ca_dir, ca_passphrase)
             if result.returncode != 0:
                 raise HTTPException(status_code=500, detail=f"CA generation failed: {result.stderr}")
         except subprocess.TimeoutExpired:
