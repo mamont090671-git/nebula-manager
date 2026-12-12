@@ -58,39 +58,12 @@ class ConfigGenerator:
         return "\n".join(lines)
 
     def build_static_host_map_for_lighthouse(self, lighthouses: dict, current_name: str) -> str:
-        """Строит static_host_map для маяка."""
-        lines = ["static_host_map:"]
+        """Строит static_host_map для маяка.
 
-        # Добавляем самого себя
-        current = lighthouses[current_name]
-        ipv4_raw = current.get("nebula_ip", {}).get("ipv4", "")
-        ipv6_raw = current.get("nebula_ip", {}).get("ipv6", "")
-        public_ip = current.get("public_ip", "")
-        port = current.get("port", "")
-
-        if ipv4_raw and public_ip and port:
-            ipv4 = ipv4_raw.split("/")[0]
-            lines.append(f'  "{ipv4}": ["{public_ip}:{port}"]')
-        if ipv6_raw and public_ip and port:
-            ipv6 = ipv6_raw.split("/")[0]
-            lines.append(f'  "{ipv6}": ["{public_ip}:{port}"]')
-
-        # Добавляем другие маяки
-        for lh_name, lh_data in lighthouses.items():
-            if lh_name != current_name:
-                ipv4_raw = lh_data.get("nebula_ip", {}).get("ipv4", "")
-                ipv6_raw = lh_data.get("nebula_ip", {}).get("ipv6", "")
-                public_ip = lh_data.get("public_ip", "")
-                port = lh_data.get("port", "")
-
-                if ipv4_raw and public_ip and port:
-                    ipv4 = ipv4_raw.split("/")[0]
-                    lines.append(f'  "{ipv4}": ["{public_ip}:{port}"]')
-                if ipv6_raw and public_ip and port:
-                    ipv6 = ipv6_raw.split("/")[0]
-                    lines.append(f'  "{ipv6}": ["{public_ip}:{port}"]')
-
-        return "\n".join(lines)
+        Содержимое идентично клиентскому (маяк — тоже lighthouse и уже включён
+        в обход всех); порядок записей в static_host_map семантически не важен.
+        """
+        return self.build_static_host_map_for_client(lighthouses)
 
     def build_lighthouse_hosts_for_client(self, lighthouses: dict) -> str:
         """Строит hosts для клиента (список всех маяков)."""
