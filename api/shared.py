@@ -287,25 +287,165 @@ def _default_lighthouse_public() -> tuple[str, str]:
     return "", "root"
 
 
+def _network_of(addr: str, default_prefix: int):
+    """Адрес/база → сеть (с учётом явного префикса, если он задан; иначе — конвенция проекта).
+
+    Конвенция проекта: IPv4 — /24, IPv6 — /64 (те же, что используют generator
+    и ip_allocator при вычислении сетей узлов). Пустая строка/мусор → None.
+    """
+    import ipaddress
+
+    addr = str(addr or "").strip()
+    if not addr:
+        return None
+    try:
+        if "/" in addr:
+            return ipaddress.ip_network(addr, strict=False)
+        return ipaddress.ip_network(f"{addr}/{default_prefix}", strict=False)
+    except ValueError:
+        return None
+
+
+def _default_nebula_anchor() -> tuple:
+    """(IPv4Network|None, IPv6Network|None, ip_suffix) маяка сети default.
+
+    Якорь авто-адресации новых сетей (требование пользователя 2026-12-12):
+    если у сети супер-админа 192.168.10.0/24, созданная сеть получает
+    следующую свободную /24 (192.168.11.0/24); IPv6 — следующую /64.
+    Хост-часть маяка новой сети повторяет ip_suffix якоря.
+    """
+    net4 = net6 = None
+    suffix = 1
+    try:
+        with open(CONFIG_PATH, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f) or {}
+    except Exception:
+        return None, None, 1
+    for entry in (cfg.get("lighthouse") or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        neb = entry.get("nebula_ip") or {}
+        if net4 is None:
+            net4 = _network_of(str(entry.get("base_ipv4") or neb.get("ipv4") or ""), 24)
+        if net6 is None:
+            net6 = _network_of(str(entry.get("base_ipv6") or neb.get("ipv6") or ""), 64)
+        s = entry.get("ip_suffix")
+        if suffix == 1 and isinstance(s, int) and 1 <= s <= 254:
+            suffix = s
+        if net4 is not None and net6 is not None and suffix != 1:
+            break
+    return net4, net6, suffix
+
+
+def _used_base_networks() -> tuple[set, set]:
+    """(занятые v4-сети, занятые v6-сети) как множества int(network_address).
+
+    Сканирует default-конфиг и все networks/*.yaml — чтобы новая сеть не
+    коллировала с уже существующими подсетями.
+    """
+    used4: set = set()
+    used6: set = set()
+    paths = []
+    if CONFIG_PATH.exists():
+        paths.append(CONFIG_PATH)
+    try:
+        if NETWORKS_DIR.exists():
+            paths.extend(sorted(NETWORKS_DIR.glob("*.yaml")))
+    except OSError:
+        pass
+    for path in paths:
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except Exception:
+            continue
+        if not isinstance(cfg, dict):
+            continue
+        for entry in (cfg.get("lighthouse") or {}).values():
+            if not isinstance(entry, dict):
+                continue
+            neb = entry.get("nebula_ip") or {}
+            net4 = _network_of(str(entry.get("base_ipv4") or neb.get("ipv4") or ""), 24)
+            if net4 is not None:
+                used4.add(int(net4.network_address))
+            net6 = _network_of(str(entry.get("base_ipv6") or neb.get("ipv6") or ""), 64)
+            if net6 is not None:
+                used6.add(int(net6.network_address))
+    return used4, used6
+
+
+def _next_free_network(anchor_net, used: set):
+    """Следующая свободная сеть того же префикса: якорь+1 шаг, пропуская занятые.
+
+    Возвращает IPv4Network/IPv6Network или None, если якоря нет.
+    """
+    if anchor_net is None:
+        return None
+    import ipaddress
+
+    cand = int(anchor_net.network_address)
+    step = anchor_net.num_addresses
+    while cand in used:
+        cand += step
+    if anchor_net.version == 4:
+        return ipaddress.ip_network(f"{ipaddress.IPv4Address(cand)}/{anchor_net.prefixlen}", strict=False)
+    return ipaddress.ip_network(f"{ipaddress.IPv6Address(cand)}/{anchor_net.prefixlen}", strict=False)
+
+
+def _derive_network_nebula() -> tuple[dict, str, str, int]:
+    """(nebula_ip, base_ipv4, base_ipv6, ip_suffix) для новой сети — от якоря default.
+
+    Требование пользователя 2026-12-12: новая сеть АВТОМАТИЧЕСКИ получает
+    nebula-адресацию, производную от сети супер-админа:
+      IPv4: 192.168.10.0/24 → 192.168.11.0/24 (следующая свободная, без коллизий);
+      IPv6: fd00:1234:5678:abcd:: → fd00:1234:5678:abce:: (следующая /64).
+    Хост маяка новой сети = base + ip_suffix якоря (маяк ОДИН — та же машина,
+    тот же хост-номер, другая подсеть). Фолбэк без якоря: 0.0.0.0/32 (как было).
+    """
+    from config.ip_allocator import _replace_last_octet_ipv4, _replace_last_segment_ipv6
+
+    anchor4, anchor6, suffix = _default_nebula_anchor()
+    used4, used6 = _used_base_networks()
+    nebula_ip: dict = {}
+    base_ipv4 = base_ipv6 = ""
+    if anchor4 is not None:
+        net4 = _next_free_network(anchor4, used4)
+        nebula_ip["ipv4"] = _replace_last_octet_ipv4(net4, suffix).split("/")[0]
+        base_ipv4 = str(net4.network_address)
+    else:
+        nebula_ip["ipv4"] = "0.0.0.0/32"
+    if anchor6 is not None:
+        net6 = _next_free_network(anchor6, used6)
+        nebula_ip["ipv6"] = _replace_last_segment_ipv6(net6, suffix).split("/")[0]
+        base_ipv6 = str(net6.network_address)
+    return nebula_ip, base_ipv4, base_ipv6, suffix
+
+
 def placeholder_lighthouse(network_name: str) -> dict:
     """A3: маяк-заглушка — появляется в каждой новой сети автоматически при создании.
 
     Дизайн (утверждён пользователем 2026-12-12): маяк ОДИН — машина, где
     установлено это приложение. Публичный IP и ssh-хост маяка во всех сетях
     ОДИНАКОВЫ (копируются из сети default); маяки разных сетей отличаются
-    только nebula IP и портом (их задаёт супер-админ). Папка деплоя конфига
-    новой сети на маяке: /etc/nebula-<имя-сети> — зашита в ssh_target
-    заглушки. Для админа сети маяк READ-ONLY (D5): вся секция lighthouse
-    принудительно берётся из хранилища, ssh_target он изменить не может.
+    только nebula IP и портом. Папка деплоя конфига новой сети на маяке:
+    /etc/nebula-<имя-сети> — зашита в ssh_target заглушки. Для админа сети
+    маяк READ-ONLY (D5): вся секция lighthouse принудительно берётся из
+    хранилища, ssh_target он изменить не может.
+
+    Авто-адресация (требование пользователя 2026-12-12): nebula IP новой сети
+    выводится из якоря (сети супер-админа) — следующая свободная подсеть того же
+    префикса (192.168.10.0/24 → 192.168.11.0/24; fd00:...:abcd:: → fd00:...:abce::),
+    хост маяка повторяет ip_suffix якоря. Без якоря — фолбэк 0.0.0.0/32.
     """
     public_ip, ssh_user = _default_lighthouse_public()
     ssh_target = f"{ssh_user}@{public_ip}:/etc/nebula-{network_name}" if public_ip else ""
-    return {
+    nebula_ip, base_ipv4, base_ipv6, ip_suffix = _derive_network_nebula()
+    node = {
         "am_lighthouse": True,
         "am_relay": False,
         "groups": [],
-        "nebula_ip": {"ipv4": "0.0.0.0/32"},  # nebula IP — отличие сети, задаёт супер-админ
-        "ip_suffix": 1,
+        "nebula_ip": nebula_ip,
+        "ip_suffix": ip_suffix,
         "port": "4242",
         "public_ip": public_ip,  # единый для всех сетей (маяк один)
         "ssh_target": ssh_target,  # /etc/nebula-<имя-сети> на маяке; админ сети не меняет (D5)
@@ -317,6 +457,11 @@ def placeholder_lighthouse(network_name: str) -> dict:
         "_map_x": 0,
         "_map_y": 0,
     }
+    if base_ipv4:
+        node["base_ipv4"] = base_ipv4
+    if base_ipv6:
+        node["base_ipv6"] = base_ipv6
+    return node
 
 
 def stored_lighthouse_section() -> dict:

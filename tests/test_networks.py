@@ -90,6 +90,91 @@ def test_list_networks_net_names(client, iso):
     assert body2["net_names"] == {"office": "MyOffice"}
 
 
+# ── Авто-адресация новых сетей (требование пользователя 2026-12-12) ──
+
+
+def _anchor_config(path, v4="192.168.10.0", v6="fd00:1234:5678:abcd::", suffix=101):
+    """Default-конфиг с якорем: base-поля маяка (как в боевом config-nebula.yaml)."""
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "nebula-net",
+                "hosts": {},
+                "lighthouse": {
+                    "RU": {
+                        "am_lighthouse": True,
+                        "base_ipv4": v4,
+                        "base_ipv6": v6,
+                        "nebula_ip": {"ipv4": f"{v4.rsplit('.', 1)[0]}.{suffix}", "ipv6": f"{v6}{suffix}"},
+                        "ip_suffix": suffix,
+                        "public_ip": "203.0.113.9",
+                    }
+                },
+            }
+        )
+    )
+
+
+def test_new_network_gets_derived_nebula_addresses(client, iso, monkeypatch):
+    """Якорь 192.168.10.0/24 + fd00:1234:5678:abcd:: → новая сеть 192.168.11.0/24 + fd00:1234:5678:abce::."""
+    _anchor_config(iso["config_path"])
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    assert lh["nebula_ip"]["ipv4"] == "192.168.11.101"
+    assert lh["nebula_ip"]["ipv6"] == "fd00:1234:5678:abce::101"
+    assert lh["base_ipv4"] == "192.168.11.0"
+    assert lh["base_ipv6"] == "fd00:1234:5678:abce::"
+    assert lh["ip_suffix"] == 101
+
+
+def test_second_network_gets_next_free_subnet(client, iso, monkeypatch):
+    """Вторая сеть — следующая свободная подсеть (192.168.12.0/24), без коллизий."""
+    _anchor_config(iso["config_path"])
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/networks", headers=SUPER, json={"name": "guest"}).status_code == 200
+    office = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    guest = yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())["lighthouse"]["guest"]
+    assert office["nebula_ip"]["ipv4"] == "192.168.11.101"
+    assert guest["nebula_ip"]["ipv4"] == "192.168.12.101"
+    assert office["nebula_ip"]["ipv6"] == "fd00:1234:5678:abce::101"
+    assert guest["nebula_ip"]["ipv6"] == "fd00:1234:5678:abcf::101"
+
+
+def test_existing_subnet_collision_is_skipped(client, iso, monkeypatch):
+    """Занятая вручную подсеть 192.168.11.0 пропускается: новая сеть получает 192.168.12.0."""
+    _anchor_config(iso["config_path"])
+    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
+    occupied = iso["networks_dir"] / "occupied.yaml"
+    occupied.write_text(
+        yaml.safe_dump(
+            {
+                "net-name": "occupied",
+                "lighthouse": {
+                    "lh": {
+                        "am_lighthouse": True,
+                        "base_ipv4": "192.168.11.0",
+                        "ip_suffix": 101,
+                        "nebula_ip": {"ipv4": "192.168.11.101"},
+                    }
+                },
+            }
+        )
+    )
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    assert lh["nebula_ip"]["ipv4"] == "192.168.12.101"
+    assert lh["base_ipv4"] == "192.168.12.0"
+
+
+def test_no_anchor_falls_back_to_placeholder(client, iso):
+    """Без якоря (пустой lighthouse в default) — фолбэк 0.0.0.0/32, как раньше."""
+    # фикстура iso уже пишет lighthouse: {} в default
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    assert lh["nebula_ip"]["ipv4"] == "0.0.0.0/32"
+    assert "base_ipv4" not in lh
+
+
 # ── POST /api/networks ──
 
 
@@ -130,8 +215,11 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
     assert lh["ssh_target"] == "root@203.0.113.9:/etc/nebula-office"
     # Тип маяка — всегда "server" (единственный тип маяка; в UI-селекте нет "lighthouse")
     assert lh["_node_type"] == "server"
-    # Отличие сети — только nebula IP и порт (заглушка ждёт реальных значений от супер-админа)
-    assert lh["nebula_ip"]["ipv4"] == "0.0.0.0/32"
+    # Авто-адресация (требование 2026-12-12): новая сеть получает следующую
+    # свободную подсеть от якоря default: 192.168.10.0/24 → 192.168.11.0/24,
+    # хост маяка = base + ip_suffix якоря (нет suffix → 1)
+    assert lh["nebula_ip"]["ipv4"] == "192.168.11.1"
+    assert lh["base_ipv4"] == "192.168.11.0"
     assert lh["port"] == "4242"
 
 
