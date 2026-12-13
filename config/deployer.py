@@ -21,6 +21,17 @@ TEMPLATE_DIR = PROJECT_DIR / "templates"
 SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
 
 
+def _render_template(name: str, replacements: dict[str, str]) -> str:
+    """Читает templates/<name> и подставляет {{PLACEHOLDER}}. FileNotFoundError, если шаблона нет."""
+    path = TEMPLATE_DIR / name
+    if not path.exists():
+        raise FileNotFoundError(f"Template {name} not found in {TEMPLATE_DIR}")
+    text = path.read_text(encoding="utf-8")
+    for key, value in replacements.items():
+        text = text.replace("{{" + key + "}}", value)
+    return text
+
+
 def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
     """Волна деплоя (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1: admin — последний)."""
     groups = _norm_groups(node_data.get("groups", []))
@@ -142,23 +153,17 @@ class Deployer:
             stderr=subprocess.PIPE,
             text=True,
         )
-        script = f"""set -e
-REMOTE_DIR={remote_path_q}
-mkdir -p "$REMOTE_DIR"
-TMPDIR=$(mktemp -d)
-trap 'rm -rf "$TMPDIR"' EXIT
-curl -fsSL --retry 3 --retry-delay 2 {shlex.quote(url)} -o "$TMPDIR/{shlex.quote(archive)}"
-tar xzf "$TMPDIR/{shlex.quote(archive)}" -C "$TMPDIR"
-for bin in nebula nebula-cert; do
-    src=$(find "$TMPDIR" -name "$bin" -type f ! -name "*_test" 2>/dev/null | head -1)
-    if [ -n "$src" ]; then
-        dest="$REMOTE_DIR/$bin"
-        cp -v "$src" "$dest".new
-        chmod +x "$dest".new
-        mv -f "$dest".new "$dest"
-    fi
-done
-"""
+        try:
+            script = _render_template(
+                "install_binaries.sh",
+                {
+                    "REMOTE_DIR": remote_path_q,
+                    "URL": shlex.quote(url),
+                    "ARCHIVE": shlex.quote(archive),
+                },
+            )
+        except FileNotFoundError as e:
+            return False, str(e)
         stdout, stderr = proc.communicate(script, timeout=120)
         if proc.returncode != 0:
             return False, f"Установка бинарников FAILED (rc={proc.returncode}): {stderr.strip()[:300]}"
@@ -179,12 +184,13 @@ done
             return False, f"Invalid remote path (contains '..'): {remote_path}"
         service_content = template.replace("{{NEBULA_PATH}}", remote_path).replace("{{SERVICE_NAME}}", service_name)
 
-        script = f"""cat > /etc/systemd/system/{shlex.quote(service_name)} << 'EOF'
-{service_content}
-EOF
-systemctl daemon-reload
-systemctl enable {shlex.quote(service_name)}
-"""
+        try:
+            script = _render_template(
+                "setup_service.sh",
+                {"SERVICE_NAME": shlex.quote(service_name), "SERVICE_CONTENT": service_content},
+            )
+        except FileNotFoundError as e:
+            return False, str(e)
         proc = subprocess.Popen(
             ["ssh", *SSH_BASE, host],
             stdin=subprocess.PIPE,

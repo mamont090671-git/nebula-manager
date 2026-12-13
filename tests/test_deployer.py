@@ -7,7 +7,69 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from config.deployer import Deployer
+from config.deployer import Deployer, _render_template
+
+
+class TestRenderTemplate:
+    """Тесты рендера bash-шаблонов из templates/ (F2: инлайн-скрипты вынесены в файлы)."""
+
+    def test_renders_install_binaries_placeholders(self):
+        text = _render_template(
+            "install_binaries.sh",
+            {"REMOTE_DIR": "'/etc/nebula'", "URL": "'https://example.com/a.tgz'", "ARCHIVE": "'a.tgz'"},
+        )
+        assert "{{" not in text
+        assert "REMOTE_DIR='/etc/nebula'" in text
+        assert "curl -fsSL --retry 3 --retry-delay 2 'https://example.com/a.tgz'" in text
+
+    def test_renders_setup_service_placeholders(self):
+        text = _render_template(
+            "setup_service.sh",
+            {"SERVICE_NAME": "nebula-net.service", "SERVICE_CONTENT": "[Unit]\nDescription=x\n"},
+        )
+        assert "{{" not in text
+        assert "cat > /etc/systemd/system/nebula-net.service << 'EOF'" in text
+        assert "systemctl enable nebula-net.service" in text
+
+    def test_missing_template_raises(self, tmp_path):
+        with patch("config.deployer.TEMPLATE_DIR", tmp_path), pytest.raises(FileNotFoundError):
+            _render_template("no-such-template.sh", {})
+
+    def test_deploy_binaries_uses_template(self):
+        """deploy_binaries шлёт по SSH скрипт из templates/install_binaries.sh."""
+        d = Deployer()
+        with (
+            patch.object(Deployer, "detect_arch", return_value="amd64"),
+            patch.object(Deployer, "get_latest_release", return_value="v1.12.0"),
+            patch("subprocess.run") as mock_run,
+            patch("subprocess.Popen") as mock_popen,
+        ):
+            mock_run.return_value = MagicMock(returncode=1)  # бинарников нет → ставим
+            proc = MagicMock()
+            proc.communicate.return_value = ("", "")
+            proc.returncode = 0
+            mock_popen.return_value = proc
+            ok, msg = d.deploy_binaries("root@h", "/etc/nebula")
+        assert ok is True
+        script = proc.communicate.call_args[0][0]
+        assert "set -e" in script
+        assert "mkdir -p" in script
+        assert "{{" not in script
+
+    def test_deploy_service_uses_template(self):
+        """deploy_service шлёт по SSH скрипт из templates/setup_service.sh."""
+        d = Deployer()
+        with patch("subprocess.Popen") as mock_popen:
+            proc = MagicMock()
+            proc.communicate.return_value = ("", "")
+            proc.returncode = 0
+            mock_popen.return_value = proc
+            ok, msg = d.deploy_service("root@h", "/etc/nebula", "nebula-net.service")
+        assert ok is True
+        script = proc.communicate.call_args[0][0]
+        assert "cat > /etc/systemd/system/nebula-net.service << 'EOF'" in script
+        assert "systemctl daemon-reload" in script
+        assert "{{" not in script
 
 
 class TestDeployerArchDetect:
