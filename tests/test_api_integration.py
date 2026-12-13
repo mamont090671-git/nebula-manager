@@ -186,7 +186,7 @@ class TestCertsGenerateCA:
             r.returncode = 0
             return r
 
-        with patch("main.OUTPUT_DIR", clean_output), patch("subprocess.run", side_effect=side_effect):
+        with patch("api.shared.OUTPUT_DIR", clean_output), patch("subprocess.run", side_effect=side_effect):
             resp = client.post("/api/certs/generate-ca")
             assert resp.status_code in (404, 500)
 
@@ -355,3 +355,25 @@ class TestAnsibleInventory:
             body = resp.json()
             assert "all" in body
             assert "children" in body["all"]
+
+
+class TestLifespanPaths:
+    """B3: lifespan использует shared.CONFIG_PATH (учитывает NEBULA_CONFIG_PATH), а не хардкод main.py."""
+
+    async def test_lifespan_restores_backup_into_override_path(self, tmp_path, monkeypatch):
+        from fastapi import FastAPI
+
+        from main import lifespan
+
+        cfg = tmp_path / "config-nebula.yaml"
+        bak = tmp_path / "config-nebula.yaml.bak"
+        cfg.write_text("")  # пустой конфиг → триггер восстановления
+        bak.write_text("net-name: restored-net\n")
+        monkeypatch.setattr("api.shared.CONFIG_PATH", cfg)
+
+        async with lifespan(FastAPI()):
+            pass
+
+        # Суть B3: восстановление из .bak прошло В OVERRIDE-путь (monkeypatched CONFIG_PATH).
+        # Миграция dev-имён дополнительно добавляет строку dev — не предмет этого теста.
+        assert "net-name: restored-net" in cfg.read_text()

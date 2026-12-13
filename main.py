@@ -23,11 +23,9 @@ from config.security import (  # noqa: E402
 )
 from config.server_config import get_host, get_port  # noqa: E402
 
-# Project paths
-PROJECT_DIR = __import__("pathlib").Path(__file__).resolve().parent
-CONFIG_PATH = PROJECT_DIR / "config-nebula.yaml"
-OUTPUT_DIR = PROJECT_DIR / "output"
-FOR_ALL_DIR = PROJECT_DIR / "for-all"
+# Project paths — единый источник: api.shared (чтёт NEBULA_CONFIG_PATH / NEBULA_MANAGER_NETWORKS_DIR).
+# B3: main.py больше не хардкодит CONFIG_PATH/OUTPUT_DIR/FOR_ALL_DIR — lifespan
+# целил НЕ в тот путь при override. Пути читаются в момент вызова (атрибут модуля).
 
 
 @asynccontextmanager
@@ -40,16 +38,16 @@ async def lifespan(app: FastAPI):
     _refresh_token_vars()
 
     # Restore from backup if needed
-    if CONFIG_PATH.exists() and CONFIG_PATH.stat().st_size == 0:
-        backup = CONFIG_PATH.with_suffix(".yaml.bak")
+    if shared.CONFIG_PATH.exists() and shared.CONFIG_PATH.stat().st_size == 0:
+        backup = shared.CONFIG_PATH.with_name(shared.CONFIG_PATH.name + ".bak")
         if backup.exists():
-            __import__("shutil").copy2(backup, CONFIG_PATH)
+            __import__("shutil").copy2(backup, shared.CONFIG_PATH)
 
     # Secure output dir
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    shared.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     from config.security import secure_output_dir
 
-    secure_output_dir(OUTPUT_DIR)
+    secure_output_dir(shared.OUTPUT_DIR)
 
     # Миграция дублей listen-портов между сетями (Фаза 2, 2026-12-12):
     # идемпотентно при каждом старте; порт default-сети не трогается.
@@ -157,7 +155,7 @@ app.include_router(tokens.router)
 app.include_router(networks.router)
 
 # ── Serve frontend ──
-PUBLIC_DIR = PROJECT_DIR / "public"
+PUBLIC_DIR = shared.PROJECT_DIR / "public"
 if PUBLIC_DIR.exists():
     app.mount("/", StaticFiles(directory=str(PUBLIC_DIR), html=True), name="public")
 
