@@ -26,7 +26,6 @@ TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
 TEMPLATES_DIR = PROJECT_DIR / "templates"
 OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
-BACKUP_PATH = PROJECT_DIR / "config-nebula.yaml.bak"
 _BACKUP_SENTINEL = PROJECT_DIR / ".config-protected"
 ENV_PATH = PROJECT_DIR / ".env"
 ALLOWED_ENV_KEYS = {
