@@ -132,6 +132,22 @@ def test_identity_expired_super_token_rejected(tokens_env, monkeypatch):
     assert sec.resolve_identity({"x-api-token": "super-secret-token"}) is None
 
 
+def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
+    """B2: _set_env_var(NEBULA_MANAGER_API_TOKEN) должен обновлять sec.API_TOKEN глобально,
+    иначе resolve_identity продолжит сравнивать со старым токеном до перезапуска."""
+    from api import shared
+
+    monkeypatch.setattr(shared, "ENV_PATH", tmp_path / ".env")
+    monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
+    # регистрируем исходное значение, чтобы monkeypatch откатил os.environ после теста
+    monkeypatch.setenv("NEBULA_MANAGER_API_TOKEN", "old-token-value")
+    monkeypatch.setattr(sec, "API_TOKEN", "old-token-value")
+    shared._set_env_var("NEBULA_MANAGER_API_TOKEN", "new-token-value")
+    assert sec.API_TOKEN == "new-token-value"
+    assert sec.resolve_identity({"x-api-token": "new-token-value"}) == {"role": "super", "network": None}
+    assert sec.resolve_identity({"x-api-token": "old-token-value"}) is None
+
+
 # ── /api/tokens endpoints ──
 
 

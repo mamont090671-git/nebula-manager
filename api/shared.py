@@ -11,6 +11,7 @@ import yaml
 
 from config.security import (
     _load_token,  # noqa: E402
+    _refresh_token_vars,  # noqa: E402
     secure_output_dir,  # noqa: F401,E402
     validate_network_name,  # noqa: F401,E402
 )
@@ -188,6 +189,9 @@ def _set_env_var(key: str, value: str):
         lines.append(f"{key}={value}")
     _write_env("\n".join(lines) + "\n")
     os.environ[key] = value
+    # B2: синхронизировать модульные глобалы security.API_TOKEN / expires —
+    # иначе resolve_identity продолжит сравнивать со СТАРЫМ токеном до перезапуска.
+    _refresh_token_vars()
 
 
 def find_nebula_cert():
