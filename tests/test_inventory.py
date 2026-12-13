@@ -78,6 +78,23 @@ class TestInventoryManager:
         assert "server-1" in inventory["home"]["hosts"]
         assert "server-1" in inventory["ssh"]["hosts"]
 
+    def test_build_inventory_groups_list_form(self, manager):
+        """B1: UI сохраняет groups как массив — str(list) давал мусорные имена групп."""
+        config = {
+            "net-name": "test-network",
+            "lighthouse": {},
+            "hosts": {
+                "h-1": {"groups": ["home", "web"], "nebula_ip": {"ipv4": "192.168.10.5/24"}},
+            },
+        }
+        inventory = manager.build_inventory(config)
+        assert "home" in inventory
+        assert "web" in inventory
+        assert "h-1" in inventory["home"]["hosts"]
+        assert "h-1" in inventory["web"]["hosts"]
+        # мусорные имена вида "['home'" отсутствуют
+        assert not any("[" in g for g in inventory if g not in ("all", "Nebula"))
+
     def test_lighthouse_type(self, manager, config):
         inventory = manager.build_inventory(config)
         hostvars = inventory["_meta"]["hostvars"]

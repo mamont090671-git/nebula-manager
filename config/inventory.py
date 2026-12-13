@@ -6,6 +6,7 @@ Based on nebula_inventory.py from nebula-config.
 from typing import Any
 
 from api import shared
+from config.generator import _norm_groups
 
 
 def load_config() -> dict | None:
@@ -64,9 +65,8 @@ class InventoryManager:
             elif nebula_ip.get("ipv4"):
                 hostvars["ansible_host"] = nebula_ip["ipv4"].split("/")[0]
 
-            # Группы из конфига -> группы Ansible
-            for g in str(data.get("groups", "home")).split(","):
-                g = g.strip()
+            # Группы из конфига -> группы Ansible (str или list — через _norm_groups)
+            for g in _norm_groups(data.get("groups", "home")):
                 if g and g not in inventory:
                     inventory[g] = {"hosts": [], "vars": {}}
                 if name not in inventory[g]["hosts"]:
