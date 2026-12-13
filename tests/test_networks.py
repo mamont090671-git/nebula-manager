@@ -435,6 +435,105 @@ def test_create_network_admin_only_own(client, iso):
     assert r.status_code == 403
 
 
+# ── ЖЁСТКИЙ ЗАПРЕТ: дубли имён и пересечение overlay-подсетей (требование 2026-12-13) ──
+
+
+def test_create_network_duplicate_case_insensitive_409(client, iso):
+    """ЖЁСТКИЙ ЗАПРЕТ: двух сетей с одинаковым именем не быть (без учёта регистра)."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/networks", headers=SUPER, json={"name": "OFFICE"}).status_code == 409
+    assert client.post("/api/networks", headers=SUPER, json={"name": "Office"}).status_code == 409
+    assert sorted(p.stem for p in iso["networks_dir"].glob("*.yaml")) == ["office"]
+
+
+def test_save_config_overlay_overlap_400(client, iso):
+    """ЖЁСТКИЙ ЗАПРЕТ: сохранение конфига с overlay-подсетью, пересекающей чужую сеть → 400 + рекомендация."""
+    _anchor_config(iso["config_path"])  # default: 192.168.10.0/24
+    assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200  # → 192.168.11.0/24
+    evil = {
+        "net-name": "nebula-net",
+        "lighthouse": {
+            "RU": {
+                "base_ipv4": "192.168.11.0",
+                "nebula_ip": {"ipv4": "192.168.11.101"},
+                "ip_suffix": 101,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+    }
+    r = client.post("/api/config", headers=SUPER, json=evil)
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert "192.168.11.0" in detail
+    assert "netq" in detail
+    assert "Рекомендация" in detail
+
+
+def test_save_config_overlay_overlap_admin_400(client, iso):
+    """ЖЁСТКИЙ ЗАПРЕТ: админ сети не сохранит конфиг с пересекающей подсетью (host base_ipv4 = подсеть default)."""
+    _anchor_config(iso["config_path"])  # default: 192.168.10.0/24
+    assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200
+    token = sec.issue_token("netq")
+    evil = {
+        "net-name": "netq",
+        "lighthouse": {},
+        "hosts": {
+            "h1": {
+                "base_ipv4": "192.168.10.0",
+                "nebula_ip": {"ipv4": "192.168.10.1"},
+                "ip_suffix": 1,
+                "port": "1194",
+                "ssh_target": "root@1.2.3.4",
+            }
+        },
+    }
+    r = client.post("/api/config", headers={"x-api-token": token}, json=evil)
+    assert r.status_code == 400
+    assert "192.168.10.0" in r.json()["detail"]
+
+
+def test_save_config_overlay_partial_overlap_400(client, iso):
+    """Частичное пересечение (192.168.11.128/25 внутри 192.168.11.0/24) — тоже ЖЁСТКИЙ ЗАПРЕТ."""
+    _anchor_config(iso["config_path"])
+    assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200  # 192.168.11.0/24
+    evil = {
+        "net-name": "n",
+        "lighthouse": {
+            "L": {
+                "base_ipv4": "192.168.11.128/25",
+                "nebula_ip": {"ipv4": "192.168.11.200"},
+                "ip_suffix": 200,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+    }
+    assert client.post("/api/config", headers=SUPER, json=evil).status_code == 400
+
+
+def test_save_config_overlay_no_overlap_200(client, iso):
+    """Нет пересечения → сохранение успешно (ЖЁСТКИЙ ЗАПРЕТ не блокирует законную подсеть)."""
+    _anchor_config(iso["config_path"])
+    assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200
+    good = {
+        "net-name": "nebula-net",
+        "lighthouse": {
+            "RU": {
+                "base_ipv4": "192.168.20.0",
+                "nebula_ip": {"ipv4": "192.168.20.101"},
+                "ip_suffix": 101,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+    }
+    assert client.post("/api/config", headers=SUPER, json=good).status_code == 200
+
+
 # ── DELETE /api/networks/{name} ──
 
 

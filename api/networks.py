@@ -110,15 +110,35 @@ async def create_network(request: Request):
         raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
 
     path = shared.NETWORKS_DIR / f"{name}.yaml"
-    if path.exists():
-        raise HTTPException(status_code=409, detail=f"Сеть '{name}' уже существует")
+    # ЖЁСТКИЙ ЗАПРЕТ (2026-12-13): двух сетей с одинаковым именем не быть.
+    # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя (на Linux это
+    # два файла, а tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
+    if shared.NETWORKS_DIR.exists():
+        for p in sorted(shared.NETWORKS_DIR.glob("*.yaml")):
+            if p.stem.lower() == name.lower():
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Сеть '{name}' уже существует (файл {p.name}); имена сетей уникальны без учёта регистра",
+                )
     # Фаза 5: имя сети не должно коллизировать с каталогом output/<имя> —
     # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
     if (shared.OUTPUT_DIR / name).exists():
         raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
 
+    empty = _empty_network(name)
+    # ЖЁСТКИЙ ЗАПРЕТ (2026-12-13): overlay-подсети разных сетей не пересекаются.
+    # Авто-адресация обычно уже выдаёт свободную подсеть — это страховка (напр.,
+    # две сети без якоря получили бы одинаковый фолбэк 0.0.0.0/32).
+    conflicts = shared.find_overlay_conflicts(name, empty)
+    if conflicts:
+        raise HTTPException(
+            status_code=400,
+            detail="ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — "
+            + "; ".join(conflicts)
+            + ". Выберите другую подсеть.",
+        )
     shared.ensure_networks_dir()
-    path.write_text(yaml.safe_dump(_empty_network(name), default_flow_style=False, sort_keys=True, allow_unicode=True))
+    path.write_text(yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
 
 

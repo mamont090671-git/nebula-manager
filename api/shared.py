@@ -138,6 +138,17 @@ def save_validated_config(data: dict) -> None:
     is_valid, error = val.validate(data)
     if not is_valid:
         raise ValueError(error)
+    # ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между сетями (требование 2026-12-13):
+    # маяк поднимает отдельный TUN на каждую сеть; одинаковые/пересекающиеся подсети
+    # на разных TUN-интерфейсах → конфликт таблицы маршрутизации ядра.
+    conflicts = find_overlay_conflicts(current_network(), data)
+    if conflicts:
+        raise ValueError(
+            "ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — " + "; ".join(conflicts) + ". "
+            "Разные сети на одном маяке не должны иметь пересекающихся overlay-подсетей "
+            "(конфликт таблицы маршрутизации ядра: одинаковые подсети на разных TUN-интерфейсах). "
+            "Рекомендация: выберите для своей сети ДРУГУЮ overlay-подсеть, не пересекающуюся с занятыми."
+        )
     # Требование 2026-12-13: am_relay маяка принудительно true во всех сетях.
     # ЕДИНСТВЕННАЯ точка записи — ни один путь (super/network/evil payload) не выключит relay.
     for _lh in (data.get("lighthouse") or {}).values():
@@ -435,6 +446,81 @@ def _next_free_network(anchor_net, used: set):
     if anchor_net.version == 4:
         return ipaddress.ip_network(f"{ipaddress.IPv4Address(cand)}/{anchor_net.prefixlen}", strict=False)
     return ipaddress.ip_network(f"{ipaddress.IPv6Address(cand)}/{anchor_net.prefixlen}", strict=False)
+
+
+def _overlay_cidrs_of(cfg) -> set:
+    """Overlay-подсети конфига сети: {(version, "CIDR")} из base_ipv4/base_ipv6 или nebula_ip.
+
+    Сканирует обе секции (lighthouse и hosts) — у любого узла сети может быть base-поле.
+    Нормализация: IPv4 → /24, IPv6 → /64 (конвенция проекта, как в _network_of).
+    Требование 2026-12-13 (ЖЁСТКИЙ ЗАПРЕТ): overlay-подсети РАЗНЫХ сетей на одном
+    маяке не должны пересекаться — одинаковые подсети на разных TUN-интерфейсах
+    дают конфликт таблицы маршрутизации ядра.
+    """
+    out: set = set()
+    if not isinstance(cfg, dict):
+        return out
+    for section in ("lighthouse", "hosts"):
+        nodes = cfg.get(section)
+        if not isinstance(nodes, dict):
+            continue
+        for data in nodes.values():
+            if not isinstance(data, dict):
+                continue
+            neb = data.get("nebula_ip")
+            if not isinstance(neb, dict):
+                neb = {}
+            for key, neb_key, prefix in (("base_ipv4", "ipv4", 24), ("base_ipv6", "ipv6", 64)):
+                addr = str(data.get(key) or "").strip()
+                if not addr:
+                    addr = str(neb.get(neb_key) or "").strip()
+                net = _network_of(addr, prefix)
+                # 0.0.0.0/:: — фолбэк-маркер «адрес не назначен» (нет якоря), а не overlay-подсеть.
+                if net is not None and not net.network_address.is_unspecified:
+                    out.add((net.version, str(net)))
+    return out
+
+
+def _read_network_config(name: str) -> dict:
+    """Сохранённый конфиг сети name из хранилища ({} если файла нет/он битый)."""
+    try:
+        path = get_config_path(name)
+        if not path.exists():
+            return {}
+        with open(path, encoding="utf-8") as f:
+            cfg = yaml.safe_load(f)
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
+
+
+def find_overlay_conflicts(net_name: str, data: dict | None = None) -> list:
+    """ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между РАЗНЫМИ сетями (2026-12-13).
+
+    Сравнивает overlay-подсети сохраняемого конфига (data; если None — сохранённый
+    конфиг сети net_name) с overlay-подсетями всех ДРУГИХ сетей на этом маяке.
+    Возвращает список конфликтов "моя подсеть ↔ сеть 'X': чужая подсеть" (пусто = конфликтов нет).
+    """
+    import ipaddress
+
+    mine = _overlay_cidrs_of(data if data is not None else _read_network_config(net_name))
+    if not mine:
+        return []
+    conflicts: list = []
+    for other in list_networks():
+        if other == net_name:
+            continue
+        theirs = _overlay_cidrs_of(_read_network_config(other))
+        if not theirs:
+            continue
+        for ver, net_s in sorted(mine):
+            net = ipaddress.ip_network(net_s)
+            for over_ver, other_s in sorted(theirs):
+                if over_ver != ver:
+                    continue
+                if net.overlaps(ipaddress.ip_network(other_s)):
+                    conflicts.append(f"{net_s} ↔ сеть '{other}': {other_s}")
+    return conflicts
 
 
 def _used_nebula_ports() -> set:
