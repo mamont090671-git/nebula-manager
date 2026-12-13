@@ -1,22 +1,14 @@
 """
 Ansible dynamic inventory for nebula-manager.
 Based on nebula_inventory.py from nebula-config.
+
+A4: слой config/ не импортирует api/ — мёртвая зависимость (load_config +
+from api import shared) удалена; InventoryManager работает только на входе.
 """
 
 from typing import Any
 
-from api import shared
 from config.generator import _norm_groups
-
-
-def load_config() -> dict | None:
-    config_path = shared.active_config_path()
-    if not config_path.exists():
-        return None
-    import yaml
-
-    with open(config_path, encoding="utf-8") as f:
-        return yaml.safe_load(f)
 
 
 class InventoryManager:
