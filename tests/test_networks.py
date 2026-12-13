@@ -306,6 +306,43 @@ def test_save_config_forces_dev_name(client, iso):
     assert saved["dev"] == "n"
 
 
+def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
+    """N5: boot-конфиг map/import пишет dev = <net-name> БЕЗ префикса "nebula-"."""
+    missing = tmp_path / "missing-config.yaml"
+    monkeypatch.setattr(shared, "CONFIG_PATH", missing)
+    payload = {
+        "nodes": [
+            {
+                "label": "lh-1",
+                "type": "lighthouse",
+                "is_lh": True,
+                "ip_nebula": "192.168.10.101",
+                "ip_suffix": 101,
+                "port_nebula": "4242",
+            }
+        ],
+        "links": [],
+    }
+    assert client.post("/api/map/import", headers=SUPER, json=payload).status_code == 200
+    data = yaml.safe_load(missing.read_text())
+    # dev == net-name (у default net-name = "nebula-net"), НЕ "nebula-default"
+    assert data["dev"] == data["net-name"] == "nebula-net"
+
+
+def test_map_import_boot_named_network_dev(client, iso, monkeypatch):
+    """N5: boot именованной сети (админский токен, файла ещё нет) → dev = <имя-сети>."""
+    monkeypatch.setattr(shared, "CONFIG_PATH", iso["networks_dir"] / "nonexistent-default.yaml")
+    admin_token = sec.issue_token("office")
+    payload = {"nodes": [], "links": []}
+    client.post("/api/map/import", headers={"x-api-token": admin_token}, json=payload)
+    # Валидация может отказать (пустая сеть без валидного маяка → 400), но boot-файл уже записан
+    office = iso["networks_dir"] / "office.yaml"
+    assert office.exists(), "boot-файл сети не создан"
+    data = yaml.safe_load(office.read_text())
+    assert data["dev"] == "office"
+    assert data["net-name"] == "office"
+
+
 def test_long_network_name_rejected_400(client, iso):
     """Имя сети длиннее 15 символов → tun.dev = <имя> > 15 (IFNAMSIZ=16) → 400."""
     r = client.post("/api/networks", headers=SUPER, json={"name": "verylongnetworkname"})

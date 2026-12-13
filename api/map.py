@@ -61,7 +61,12 @@ def import_map(data: dict, request: Request):
     is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
-        boot = {"net-name": "nebula-net", "dev": f"nebula-{shared.current_network()}"}
+        # Требование 2026-12-13: dev = <net-name> БЕЗ префикса "nebula-" (tun.dev = имя сети).
+        # У default net-name = "nebula-net" (конвенция бутстрапа); у именованной сети
+        # net-name = имя сети (как в api/networks.py::_empty_network).
+        _name = shared.current_network()
+        _net_name = "nebula-net" if _name == "default" else _name
+        boot = {"net-name": _net_name, "dev": _net_name}
         if is_net_admin:
             # A3/D5: маяк-заглушка для сети админа появляется автоматически
             boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}
@@ -76,6 +81,11 @@ def import_map(data: dict, request: Request):
     links = data.get("links", [])
 
     config = shared.val.load_config() or {}
+    # N5 (требование 2026-12-13): dev = <net-name> БЕЗ префикса "nebula-" — та же
+    # инвариантность, что в save_config (api/config.py). Заменяем ЛЮБОЕ значение из
+    # хранилища/payload: boot-файл мог быть записан без dev, load_config() возвращает
+    # None на конфиге без lighthouse — здесь dev всегда приводится к net-name.
+    config["dev"] = shared.current_net_name()
     new_lighthouse = {}
     new_hosts = {}
 
