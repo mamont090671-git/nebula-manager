@@ -52,9 +52,9 @@ def _empty_network(name: str) -> dict:
     """
     return {
         "net-name": name,
-        # Имя TUN-интерфейса = nebula-<имя-сети> (требование 2026-12-12):
-        # две сети на одном маяке не могут делить одно имя интерфейса.
-        "dev": f"nebula-{name}",
+        # Требование 2026-12-13: tun.dev = <net-name> (имя сети), БЕЗ префикса "nebula-".
+        # У новой сети net-name == внутреннему имени, поэтому dev = name.
+        "dev": name,
         "lighthouse": {name: shared.placeholder_lighthouse(name)},
         "hosts": {},
         "blocklist": [],

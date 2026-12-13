@@ -560,11 +560,12 @@ def placeholder_lighthouse(network_name: str) -> dict:
 
 
 def migrate_network_dev_names() -> list[str]:
-    """Идемпотентная миграция: dev каждой сети = nebula-<имя-сети> (требование 2026-12-12).
+    """Идемпотентная миграция: dev каждой сети = <net-name> (требование 2026-12-13).
 
-    Две сети на одном маяке не могут делить одно имя TUN-интерфейса. Приводит
-    dev всех сетей (default + networks/*.yaml) к виду nebula-<имя-сети>; уже
-    верные значения не трогаются. Возвращает строки лога (пусто — всё уже верно).
+    tun.dev = ОТОБРАЖАЕМОЕ имя сети (net-name из её конфига), БЕЗ префикса "nebula-".
+    У сети default net-name = "nebula-net" → dev = "nebula-net". Приводит dev всех
+    сетей (default + networks/*.yaml) к виду <net-name>; уже верные значения не трогаются.
+    Возвращает строки лога (пусто — всё уже верно).
     """
     paths: list[tuple[str, Path]] = []
     if CONFIG_PATH.exists():
@@ -576,7 +577,6 @@ def migrate_network_dev_names() -> list[str]:
         pass
     lines: list[str] = []
     for name, path in paths:
-        expected = f"nebula-{name}"
         try:
             with open(path, encoding="utf-8") as f:
                 cfg = yaml.safe_load(f) or {}
@@ -584,6 +584,8 @@ def migrate_network_dev_names() -> list[str]:
             continue
         if not isinstance(cfg, dict):
             continue
+        # dev = <net-name> (отображаемое имя сети); фолбэк — внутреннее имя.
+        expected = str(cfg.get("net-name") or name).strip()
         if cfg.get("dev") == expected:
             continue
         old = cfg.get("dev")
