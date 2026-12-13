@@ -44,3 +44,6 @@ config-nebula.yaml.bak
 /progress.md
 /docs/task_plan.md
 /docs/findings.md
+
+# uv.lock — uv не используется (CI/Docker/run.sh на pip)
+uv.lock
