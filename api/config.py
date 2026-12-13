@@ -232,7 +232,11 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
-    network_dev = config.get("dev") or shared.current_net_name()
+    # A6: current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
+    # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
+    # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
+    net_name = shared.current_net_name()
+    network_dev = config.get("dev") or net_name
     network_subnet = "192.168.10.0/24"
 
     for _name, data in gen_nodes.items():
@@ -260,7 +264,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
-                network_name=shared.current_net_name(),
+                network_name=net_name,
             )
             node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -290,7 +294,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
-                network_name=shared.current_net_name(),
+                network_name=net_name,
             )
             node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -317,7 +321,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_dir.mkdir(parents=True, exist_ok=True)
         # Требование 2026-12-13: деплой-каталог ОДИНАКОВ для всех узлов сети =
         # /etc/nebula-<имя_сети> (путь из имени сети, не из ssh_target).
-        remote_base = node_remote_dir(shared.current_net_name())
+        remote_base = node_remote_dir(net_name)
         remote_base_q = shlex.quote(remote_base)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)

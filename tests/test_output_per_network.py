@@ -175,6 +175,38 @@ def test_export_node_archive_per_network(client, iso):
     assert r.status_code == 404
 
 
+def test_generate_reads_net_name_once(client, iso, monkeypatch):
+    """A6: current_net_name() вызывается ОДИН раз на generate (вынесен из циклов), а не на каждый узел."""
+    calls = {"n": 0}
+    orig = shared.current_net_name
+
+    def counting():
+        calls["n"] += 1
+        return orig()
+
+    monkeypatch.setattr(shared, "current_net_name", counting)
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    cfg = _net_config()
+    cfg["hosts"] = {
+        f"h{i}": {
+            "groups": "home",
+            "nebula_ip": {"ipv4": f"192.168.20.{100 + i}/24"},
+            "ip_suffix": 100 + i,
+            "port": "0",
+        }
+        for i in range(5)
+    }
+    assert client.post("/api/net/office/config", headers=SUPER, json=cfg).status_code == 200
+    calls["n"] = 0  # save_config выше тоже зовёт current_net_name — считаем только окно generate
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    assert calls["n"] == 1, f"current_net_name вызван {calls['n']} раз (ожидался 1)"
+
+
 def test_ansible_inventory_download_per_network(client, iso):
     """A2: inventory именованной сети пишется в output/<сеть>/, не в плоский output/."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
