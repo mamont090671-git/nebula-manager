@@ -47,3 +47,6 @@ config-nebula.yaml.bak
 
 # uv.lock — uv не используется (CI/Docker/run.sh на pip)
 uv.lock
+
+# .config-protected — рантайм-сентинел защиты конфига (api/shared.py)
+.config-protected
