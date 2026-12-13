@@ -912,9 +912,20 @@
       </div>
     </div>
 
+    <div class="modal-overlay" id="passphrase-modal">
+      <div class="modal">
+        <h3>CA Passphrase</h3>
+        <div class="field"><label>Passphrase</label><input type="password" id="passphrase-input" placeholder="CA key passphrase" /></div>
+        <div class="btns">
+          <button onclick="closePassphraseModal()">Cancel</button>
+          <button class="primary" onclick="savePassphraseModal()">Save</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=26"></script>
+    <script src="app.js?v=27"></script>
   </body>
 </html>

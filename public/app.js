@@ -269,6 +269,31 @@ function confirmYes() {
 
 document.getElementById('confirm-confirm-btn')?.addEventListener('click', confirmYes);
 
+// ── Passphrase Modal (парольная фраза CA — вместо prompt()) ──
+let _passphraseResolve = null;
+
+function askPassphrase() {
+  document.getElementById('passphrase-input').value = '';
+  document.getElementById('passphrase-modal').classList.add('open');
+  setTimeout(() => document.getElementById('passphrase-input').focus(), 100);
+  return new Promise(r => { _passphraseResolve = r; });
+}
+
+function closePassphraseModal() {
+  document.getElementById('passphrase-modal').classList.remove('open');
+  if (_passphraseResolve) { _passphraseResolve(''); _passphraseResolve = null; }
+}
+
+function savePassphraseModal() {
+  const v = document.getElementById('passphrase-input').value;
+  document.getElementById('passphrase-modal').classList.remove('open');
+  if (_passphraseResolve) { _passphraseResolve(v); _passphraseResolve = null; }
+}
+
+document.getElementById('passphrase-input')?.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { savePassphraseModal(); }
+});
+
 // ── Ping status (fast_ping через /api/ping) ──
 let _pingTimer = null;
 let pingResults = {};  // ip → 'up' | 'down' — снимок последнего пинга
@@ -380,6 +405,9 @@ document.addEventListener('keydown', e => {
     closeLinkPopup();
     if (document.getElementById('confirm-modal').classList.contains('open')) {
       hideConfirm();
+    }
+    if (document.getElementById('passphrase-modal').classList.contains('open')) {
+      closePassphraseModal();
     }
   }
 });
@@ -1944,7 +1972,7 @@ async function exportNebulaConfig() {
           const envRes = await apiFetch('/api/env/get?key=NEBULA_CA_PASSPHRASE');
           const envData = await envRes.json();
           if (!envData.is_set) {
-            passphrase = prompt('Введите парольную фразу для CA ключа:') || '';
+            passphrase = await askPassphrase();
           }
         } catch {}
       }
