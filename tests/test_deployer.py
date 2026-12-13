@@ -1,5 +1,10 @@
 """
 Tests for deployer (mock SSH).
+
+D1 (2026-12-13): якоря мёртвой цепочки удалены вместе с кодом —
+TestRenderTemplate, TestDeployerArchDetect, TestDeployerLatestRelease,
+патчи deploy_binaries/deploy_service. Production-деплой: stage_and_launch
+→ templates/deploy.sh на узле (юнит и бинарники ставит сам deploy.sh).
 """
 
 import subprocess
@@ -7,134 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from config.deployer import Deployer, _render_template
-
-
-class TestRenderTemplate:
-    """Тесты рендера bash-шаблонов из templates/ (F2: инлайн-скрипты вынесены в файлы)."""
-
-    def test_renders_install_binaries_placeholders(self):
-        text = _render_template(
-            "install_binaries.sh",
-            {"REMOTE_DIR": "'/etc/nebula'", "URL": "'https://example.com/a.tgz'", "ARCHIVE": "'a.tgz'"},
-        )
-        assert "{{" not in text
-        assert "REMOTE_DIR='/etc/nebula'" in text
-        assert "curl -fsSL --retry 3 --retry-delay 2 'https://example.com/a.tgz'" in text
-
-    def test_renders_setup_service_placeholders(self):
-        text = _render_template(
-            "setup_service.sh",
-            {"SERVICE_NAME": "nebula-net.service", "SERVICE_CONTENT": "[Unit]\nDescription=x\n"},
-        )
-        assert "{{" not in text
-        assert "cat > /etc/systemd/system/nebula-net.service << 'EOF'" in text
-        assert "systemctl enable nebula-net.service" in text
-
-    def test_missing_template_raises(self, tmp_path):
-        with patch("config.deployer.TEMPLATE_DIR", tmp_path), pytest.raises(FileNotFoundError):
-            _render_template("no-such-template.sh", {})
-
-    def test_deploy_binaries_uses_template(self):
-        """deploy_binaries шлёт по SSH скрипт из templates/install_binaries.sh."""
-        d = Deployer()
-        with (
-            patch.object(Deployer, "detect_arch", return_value="amd64"),
-            patch.object(Deployer, "get_latest_release", return_value="v1.12.0"),
-            patch("subprocess.run") as mock_run,
-            patch("subprocess.Popen") as mock_popen,
-        ):
-            mock_run.return_value = MagicMock(returncode=1)  # бинарников нет → ставим
-            proc = MagicMock()
-            proc.communicate.return_value = ("", "")
-            proc.returncode = 0
-            mock_popen.return_value = proc
-            ok, msg = d.deploy_binaries("root@h", "/etc/nebula")
-        assert ok is True
-        script = proc.communicate.call_args[0][0]
-        assert "set -e" in script
-        assert "mkdir -p" in script
-        assert "{{" not in script
-
-    def test_deploy_service_uses_template(self):
-        """deploy_service шлёт по SSH скрипт из templates/setup_service.sh."""
-        d = Deployer()
-        with patch("subprocess.Popen") as mock_popen:
-            proc = MagicMock()
-            proc.communicate.return_value = ("", "")
-            proc.returncode = 0
-            mock_popen.return_value = proc
-            ok, msg = d.deploy_service("root@h", "/etc/nebula", "nebula-net.service")
-        assert ok is True
-        script = proc.communicate.call_args[0][0]
-        assert "cat > /etc/systemd/system/nebula-net.service << 'EOF'" in script
-        assert "systemctl daemon-reload" in script
-        assert "{{" not in script
-
-
-class TestDeployerArchDetect:
-    """Тесты автоопределения архитектуры."""
-
-    @pytest.fixture
-    def deployer(self):
-        return Deployer()
-
-    def test_x86_64(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="x86_64\n")
-            result = deployer.detect_arch("user@host:/path")
-            assert result == "amd64"
-
-    def test_aarch64(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="aarch64\n")
-            result = deployer.detect_arch("user@host:/path")
-            assert result == "arm64"
-
-    def test_armv7l(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="armv7l\n")
-            result = deployer.detect_arch("user@host:/path")
-            assert result == "arm-7"
-
-    def test_failed_ssh(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=1, stdout="")
-            result = deployer.detect_arch("user@host:/path")
-            assert result is None
-
-
-class TestDeployerLatestRelease:
-    """Тесты получения версии релиза."""
-
-    @pytest.fixture
-    def deployer(self):
-        return Deployer()
-
-    def test_gh_cli_works(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="v1.8.0\n")
-            result = deployer.get_latest_release()
-            assert result == "v1.8.0"
-
-    def test_gh_fails_curl_works(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            # gh fails
-            mock_run.side_effect = [
-                MagicMock(returncode=1, stdout=""),
-                MagicMock(returncode=0, stdout='{"tag_name": "v1.8.0"}'),
-            ]
-            result = deployer.get_latest_release()
-            assert result == "v1.8.0"
-
-    def test_both_fail(self, deployer):
-        with patch.object(subprocess, "run") as mock_run:
-            mock_run.side_effect = [
-                MagicMock(returncode=1, stdout=""),
-                MagicMock(returncode=1, stdout=""),
-            ]
-            result = deployer.get_latest_release()
-            assert result is None
+from config.deployer import Deployer
 
 
 class TestDeployerDeployConfigs:
@@ -169,16 +47,7 @@ class TestDeployerDeployConfigs:
 
     def test_dry_run(self, deployer, config):
         """Dry-run должен показать что будет сделано."""
-        with (
-            patch.object(Deployer, "deploy_binaries") as mock_bin,
-            patch.object(Deployer, "deploy_service") as mock_svc,
-            patch("config.deployer.PROJECT_DIR"),
-            patch("pathlib.Path.exists", return_value=True),
-            patch("pathlib.Path.iterdir", return_value=[]),
-        ):
-            mock_bin.return_value = (True, "v1.8.0")
-            mock_svc.return_value = (True, "ok")
-
+        with patch("config.deployer.PROJECT_DIR"), patch("pathlib.Path.exists", return_value=True):
             result = deployer.deploy_configs(config, config["lighthouse"], config["hosts"], dry_run=True)
             assert len(result["deployed"]) == 2
             assert all(e.get("dry_run") for e in result["deployed"])
@@ -194,9 +63,8 @@ class TestDeployerDeployConfigs:
                 }
             },
         }
-        with patch.object(Deployer, "deploy_binaries"):
-            result = deployer.deploy_configs(config_no_ssh, {}, config_no_ssh["hosts"], dry_run=True)
-            assert len(result["skipped"]) == 1
+        result = deployer.deploy_configs(config_no_ssh, {}, config_no_ssh["hosts"], dry_run=True)
+        assert len(result["skipped"]) == 1
 
     def test_invalid_ssh_target(self, deployer, config):
         """Невалидный ssh_target должен быть ошибкой."""
@@ -210,9 +78,8 @@ class TestDeployerDeployConfigs:
                 }
             },
         }
-        with patch.object(Deployer, "deploy_binaries"):
-            result = deployer.deploy_configs(config_bad, {}, config_bad["hosts"], dry_run=True)
-            assert len(result["failed"]) == 1
+        result = deployer.deploy_configs(config_bad, {}, config_bad["hosts"], dry_run=True)
+        assert len(result["failed"]) == 1
 
     def test_b4_physical_types_skipped_in_deploy_configs(self, deployer):
         """B4: физические типы и _deployable=False фильтруются В deploy_configs —

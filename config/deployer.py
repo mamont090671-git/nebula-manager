@@ -4,32 +4,24 @@ Based on deploy logic from generate_configs.py in nebula-config.
 
 Деплой по плану task_plan.md (2026-12-08): fire-and-forget (D4),
 архив+скрипт кладутся в /tmp узла, запуск detached, волны 1→2→3.
+
+D1 (2026-12-13): удалена мёртвая цепочка без боевых вызовов —
+parse_ssh_target, detect_arch, get_latest_release, deploy_binaries,
+deploy_service, _render_template, TEMPLATE_DIR, dry_run у stage_and_launch.
+Production-деплой идёт единственно через stage_and_launch → templates/deploy.sh
+на узле (юнит и бинарники создаёт/скачивает сам deploy.sh).
 """
 
-import json
 import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-from config.arch_map import NEBULA_ARCH_MAP
 from config.generator import ADMIN_GROUP, _norm_groups, node_remote_dir
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-TEMPLATE_DIR = PROJECT_DIR / "templates"
 
 SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
-
-
-def _render_template(name: str, replacements: dict[str, str]) -> str:
-    """Читает templates/<name> и подставляет {{PLACEHOLDER}}. FileNotFoundError, если шаблона нет."""
-    path = TEMPLATE_DIR / name
-    if not path.exists():
-        raise FileNotFoundError(f"Template {name} not found in {TEMPLATE_DIR}")
-    text = path.read_text(encoding="utf-8")
-    for key, value in replacements.items():
-        text = text.replace("{{" + key + "}}", value)
-    return text
 
 
 def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
@@ -44,164 +36,6 @@ def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
 
 class Deployer:
     """Деплой конфигов Nebula на удалённые сервера."""
-
-    @staticmethod
-    def parse_ssh_target(ssh_target: str) -> tuple[str, str] | None:
-        """Парсит 'user@host:path' -> ('user@host', '/path')."""
-        # Формат: user@host:path или user@host
-        if ":" not in ssh_target:
-            return None
-        user_host, path = ssh_target.rsplit(":", 1)
-        if "@" not in user_host:
-            return None
-        return user_host, path
-
-    def detect_arch(self, host: str) -> str | None:
-        """Определяет архитекцию удалённой машины через SSH."""
-        args = ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, "uname -m"]
-        result = subprocess.run(args, capture_output=True, text=True, timeout=10)
-        if result.returncode != 0:
-            sys.stderr.write(f"Deploy detect_arch ERROR: {result.stderr.strip()}\n")
-            sys.stderr.flush()
-            return None
-        arch = result.stdout.strip()
-        return NEBULA_ARCH_MAP.get(arch)
-
-    def get_latest_release(self) -> str | None:
-        """Получает последний релиз Nebula."""
-        try:
-            r = subprocess.run(
-                [
-                    "gh",
-                    "release",
-                    "list",
-                    "--repo",
-                    "slackhq/nebula",
-                    "--limit",
-                    "1",
-                    "--json",
-                    "tagName",
-                    "--jq",
-                    ".[0].tagName",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
-            if r.returncode == 0:
-                tag = r.stdout.strip()
-                if tag and "v" in tag:
-                    return tag
-        except (FileNotFoundError, subprocess.TimeoutExpired):
-            pass
-
-        try:
-            r = subprocess.run(
-                ["curl", "-sL", "https://api.github.com/repos/slackhq/nebula/releases/latest"],
-                capture_output=True,
-                text=True,
-                timeout=15,
-                check=False,
-            )
-            if r.returncode == 0:
-                data = json.loads(r.stdout)
-                return data.get("tag_name", "")
-        except (FileNotFoundError, subprocess.TimeoutExpired, json.JSONDecodeError):
-            pass
-        return None
-
-    def deploy_binaries(self, host: str, remote_path: str) -> tuple[bool, str]:
-        """Автоопределяет архитекцию, скачивает и устанавливает бинарники Nebula."""
-        arch = self.detect_arch(host)
-        if not arch:
-            return False, "Не удалось определить архитекцию"
-
-        version = self.get_latest_release()
-        if not version:
-            return False, "Не удалось получить версию релиза"
-
-        # Проверяем есть ли бинарники
-        check_args = [
-            "ssh",
-            *SSH_BASE,
-            host,
-            f"test -f {shlex.quote(remote_path)}/nebula && test -f {shlex.quote(remote_path)}/nebula-cert",
-        ]
-        rp = shlex.quote(remote_path)
-        r = subprocess.run(check_args, capture_output=True, text=True, timeout=10)
-        if r.returncode == 0:
-            ver_args = [
-                "ssh",
-                *SSH_BASE,
-                host,
-                f"{rp}/nebula-cert version 2>&1 || {rp}/nebula version 2>&1 || echo unknown",
-            ]
-            vr = subprocess.run(ver_args, capture_output=True, text=True, timeout=10)
-            current = vr.stdout.strip().split()[0] if vr.stdout.strip() else "unknown"
-            if current == version:
-                return True, f"Nebula {current} уже установлена"
-
-        archive = f"nebula-linux-{arch}.tar.gz"
-        url = f"https://github.com/slackhq/nebula/releases/download/{version}/{archive}"
-
-        remote_path_q = shlex.quote(remote_path)
-        proc = subprocess.Popen(
-            ["ssh", *SSH_BASE, host],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        try:
-            script = _render_template(
-                "install_binaries.sh",
-                {
-                    "REMOTE_DIR": remote_path_q,
-                    "URL": shlex.quote(url),
-                    "ARCHIVE": shlex.quote(archive),
-                },
-            )
-        except FileNotFoundError as e:
-            return False, str(e)
-        stdout, stderr = proc.communicate(script, timeout=120)
-        if proc.returncode != 0:
-            return False, f"Установка бинарников FAILED (rc={proc.returncode}): {stderr.strip()[:300]}"
-        return True, f"Установлено {version}"
-
-    def deploy_service(self, host: str, remote_path: str, service_name: str = "nebula.service") -> tuple[bool, str]:
-        """Создаёт systemd-сервис из единого шаблона (имя сервиса — параметр, 2026-12-12)."""
-        template_path = TEMPLATE_DIR / "nebula.service"
-        if not template_path.exists():
-            return False, "Шаблон nebula.service не найден"
-
-        with open(template_path) as f:
-            template = f.read()
-
-        if not remote_path.startswith("/"):
-            return False, f"Invalid remote path: {remote_path}"
-        if ".." in remote_path.split("/"):
-            return False, f"Invalid remote path (contains '..'): {remote_path}"
-        service_content = template.replace("{{NEBULA_PATH}}", remote_path).replace("{{SERVICE_NAME}}", service_name)
-
-        try:
-            script = _render_template(
-                "setup_service.sh",
-                {"SERVICE_NAME": shlex.quote(service_name), "SERVICE_CONTENT": service_content},
-            )
-        except FileNotFoundError as e:
-            return False, str(e)
-        proc = subprocess.Popen(
-            ["ssh", *SSH_BASE, host],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        stdout, stderr = proc.communicate(script, timeout=30)
-        if proc.returncode != 0:
-            return False, f"Создание сервиса FAILED: {stderr[:300]}"
-        return True, "Сервис создан"
 
     def deploy_configs(
         self,
@@ -298,18 +132,13 @@ class Deployer:
 
         return results
 
-    def stage_and_launch(
-        self, host: str, remote_base: str, node_name: str, dry_run: bool = False, output_root: Path | None = None
-    ) -> dict:
+    def stage_and_launch(self, host: str, remote_base: str, node_name: str, output_root: Path | None = None) -> dict:
         """Fire-and-forget деплой (D4/D5): scp архив+скрипт в /tmp узла, запуск detached.
 
         Возвращает {"node", "launched": bool, "message"}.
         Ошибка scp (узел недоступен) → launched=False.
         Ошибка запуска (тунель умер вместе с командой) → по D4 НЕ провал.
         """
-        if dry_run:
-            return {"node": node_name, "launched": False, "dry_run": True, "message": "dry run"}
-
         node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
         archive = node_dir / f"{node_name}.tar.gz"
         script = node_dir / "deploy.sh"
