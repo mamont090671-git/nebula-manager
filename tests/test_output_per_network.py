@@ -175,6 +175,22 @@ def test_export_node_archive_per_network(client, iso):
     assert r.status_code == 404
 
 
+def test_ansible_inventory_download_per_network(client, iso):
+    """A2: inventory именованной сети пишется в output/<сеть>/, не в плоский output/."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
+    r = client.get("/api/net/office/ansible-inventory/download", headers=SUPER)
+    assert r.status_code == 200
+    assert (iso["output_dir"] / "office" / "ansible_inventory.json").exists()
+    # Плоский output/ansible_inventory.json для именованной сети НЕ создаётся
+    assert not (iso["output_dir"] / "ansible_inventory.json").exists()
+    # default-сеть сохраняет плоскую раскладку (A4)
+    iso["config_path"].write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
+    r = client.get("/api/ansible-inventory/download", headers=SUPER)
+    assert r.status_code == 200
+    assert (iso["output_dir"] / "ansible_inventory.json").exists()
+
+
 def test_certs_status_per_network(client, iso):
     # CA-каталог сети office изолирован от default
     ca_dir = iso["output_dir"] / "office" / "ca"

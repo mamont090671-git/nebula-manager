@@ -66,7 +66,12 @@ def ansible_inventory_download():
         raise HTTPException(status_code=400, detail="Invalid config")
 
     inventory = shared.inv.build_inventory(config)
-    inv_path = shared.OUTPUT_DIR / "ansible_inventory.json"
+    # A2: per-network изоляция (Фаза 5) — файл сети пишется в её output-каталог,
+    # а не в плоский output/ (иначе две сети перезатирают файл друг друга).
+    # Каталог мог не создаваться (generate ещё не было) — mkdir перед записью.
+    inv_dir = shared.active_output_dir()
+    inv_dir.mkdir(parents=True, exist_ok=True)
+    inv_path = inv_dir / "ansible_inventory.json"
     with open(inv_path, "w", encoding="utf-8") as f:
         json.dump(inventory, f, indent=2, ensure_ascii=False)
     return FileResponse(str(inv_path), media_type="application/json", filename="ansible_inventory.json")
