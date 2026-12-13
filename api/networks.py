@@ -148,6 +148,8 @@ def delete_network(request: Request, name: str):
     path = shared.NETWORKS_DIR / f"{name}.yaml"
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+    # N6: сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
+    path.with_name(path.name + ".bak").unlink(missing_ok=True)
     path.unlink()
     out = shared.OUTPUT_DIR / name
     if out.exists():

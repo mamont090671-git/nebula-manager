@@ -576,9 +576,12 @@ def test_save_config_overlay_no_overlap_200(client, iso):
 
 def test_delete_network_super(client, iso):
     client.post("/api/networks", headers=SUPER, json={"name": "office"})
+    # N6: сирота .bak (как создаёт migrate_duplicate_network_ports) удаляется вместе с сетью
+    (iso["networks_dir"] / "office.yaml.bak").write_text("stale")
     r = client.delete("/api/networks/office", headers=SUPER)
     assert r.status_code == 200
     assert not (iso["networks_dir"] / "office.yaml").exists()
+    assert not (iso["networks_dir"] / "office.yaml.bak").exists()
     # Повторное удаление → 404
     assert client.delete("/api/networks/office", headers=SUPER).status_code == 404
 
