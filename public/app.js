@@ -854,9 +854,9 @@ function renderNodes() {
     const lan_attr = n.ip_local ? ` data-ip="${String(n.ip_local).split('/')[0]}"` : '';
     const pub_attr = n.ip_public ? ` data-ip="${String(n.ip_public).split('/')[0]}"` : '';
     const nebula_rows = has_nebula ? `
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${n.ip_nebula || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + n.port_nebula + '</span>' : ''}</span></div>
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${n.ipv6_nebula || '—'}</span></span></div>` : `
-      <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${n.ip_local || '—'}</span></span></div>`;
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${esc(n.ip_nebula) || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + esc(n.port_nebula) + '</span>' : ''}</span></div>
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${esc(n.ipv6_nebula) || '—'}</span></span></div>` : `
+      <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${esc(n.ip_local) || '—'}</span></span></div>`;
     const lh_readonly = SERVER_ROLE === 'network' && n.is_lh;
     const can_deploy = has_nebula && (n.ssh_target || n.is_local) && !lh_readonly;
     const deploy_buttons = can_deploy ? `
@@ -881,8 +881,8 @@ function renderNodes() {
         ${has_nebula ? '' : '<span class="badge badge-yellow" style="margin-left:4px;font-size:9px">Net device</span>'}
       </div>
       ${nebula_rows}
-      <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span${pub_attr}>${n.ip_public || '—'}</span></span></div>
-      ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${n.groups.join(', ')}</span></span></div>` : ''}
+      <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span${pub_attr}>${esc(n.ip_public) || '—'}</span></span></div>
+      ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${esc(n.groups.join(', '))}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
         ${download_button}
