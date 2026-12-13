@@ -309,3 +309,30 @@ class TestGenerateConfigs:
         monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
         resp = client.post("/api/config/generate")
         assert resp.status_code == 404
+
+
+class TestBrokenJsonBody:
+    """A10: битый JSON в теле → 400, а не 500 (единый хелпер shared._json_body)."""
+
+    BROKEN = b'{"name": "office", broken'
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "/api/config/generate",
+            "/api/tokens",
+            "/api/networks",
+            "/api/env/set",
+            "/api/deploy/remove",
+            "/api/deploy/deploy-single",
+        ],
+    )
+    def test_broken_json_400(self, client, monkeypatch, path):
+        monkeypatch.setattr("api.env.allow_env_edit", lambda: True)
+        resp = client.post(path, content=self.BROKEN, headers={"Content-Type": "application/json"})
+        assert resp.status_code == 400, f"{path}: {resp.status_code} {resp.text[:200]}"
+
+    def test_empty_body_not_500(self, client):
+        # пустое тело → {} → валидация имени сети даёт 400 (не 500)
+        resp = client.post("/api/networks", content=b"", headers={"Content-Type": "application/json"})
+        assert resp.status_code == 400

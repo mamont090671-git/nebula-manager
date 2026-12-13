@@ -4,11 +4,11 @@
 Открытый текст показывается ОДИН раз — в ответе на POST /api/tokens.
 """
 
-import json
-
 from fastapi import APIRouter, HTTPException, Request
 
 from config.security import issue_token, list_tokens, revoke_token, validate_network_name
+
+from . import shared
 
 router = APIRouter(prefix="/api/tokens", tags=["tokens"])
 
@@ -35,8 +35,7 @@ def get_tokens(request: Request):
 async def create_token(request: Request):
     """Выдать токен админу сети. Открытый текст возвращается ОДИН раз."""
     _require_super(request)
-    body_text = await request.body()
-    body = json.loads(body_text) if body_text else {}
+    body = await shared._json_body(request)
     network = str(body.get("network", ""))
     ttl_days = body.get("ttl_days", 30)
     try:

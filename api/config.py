@@ -2,7 +2,6 @@
 
 import asyncio
 import ipaddress
-import json
 import os
 import shlex
 import shutil
@@ -107,10 +106,7 @@ def get_template():
 @router.post("/generate")
 async def generate_configs(request: Request):
     """Generate configs + certs + binaries for all nodes."""
-    body_text = await request.body()
-    body = {}
-    if body_text:
-        body = json.loads(body_text)
+    body = await shared._json_body(request)
     # Весь генератор (download CA-бинарника, subprocess nebula-cert, рендер) — в thread,
     # чтобы не блокировать event loop на время генерации.
     return await asyncio.to_thread(_generate_configs_impl, body, shared.is_network_admin(request))

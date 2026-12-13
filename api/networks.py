@@ -8,7 +8,6 @@
 - админ сети: видит только свою сеть (фильтр по identity), создание — только своей.
 """
 
-import json
 import shutil
 
 import yaml
@@ -86,8 +85,7 @@ async def create_network(request: Request):
     Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
     """
     ident = _identity(request)
-    body_text = await request.body()
-    body = json.loads(body_text) if body_text else {}
+    body = await shared._json_body(request)
     name = str(body.get("name", ""))
     try:
         name = validate_network_name(name)

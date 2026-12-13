@@ -16,7 +16,7 @@ async def set_env_var(request: Request):
     """Set CA passphrase in .env file. Requires ALLOW_ENV_EDIT=true."""
     if not allow_env_edit():
         raise HTTPException(status_code=403, detail="Environment editing is disabled. Set ALLOW_ENV_EDIT=true in .env")
-    body = await request.json()
+    body = await shared._json_body(request)
     key = body.get("key", "")
     value = body.get("value", "")
     if not key or not value:

@@ -96,7 +96,7 @@ async def deploy_remove(request: Request):
     """Remove Nebula from a single node."""
     import asyncio
 
-    body = await request.json()
+    body = await shared._json_body(request)
     node_name = body.get("node", "")
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")
@@ -147,7 +147,7 @@ async def deploy_single(request: Request):
     """Deploy Nebula configs to a single node."""
     import asyncio
 
-    body = await request.json()
+    body = await shared._json_body(request)
     node_name = body.get("node", "")
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")

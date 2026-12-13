@@ -2,12 +2,14 @@
 
 import contextlib
 import contextvars
+import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import yaml
+from fastapi import HTTPException
 
 from config.security import (
     _load_token,  # noqa: E402
@@ -214,6 +216,22 @@ def _set_env_var(key: str, value: str):
     # B2: синхронизировать модульные глобалы security.API_TOKEN / expires —
     # иначе resolve_identity продолжит сравнивать со СТАРЫМ токеном до перезапуска.
     _refresh_token_vars()
+
+
+async def _json_body(request) -> dict:
+    """A10: единый разбор JSON-тела запроса.
+
+    Битый JSON → 400 (раньше json.loads/request.json() давал 500);
+    пустое тело → {}; JSON не-объект (массив/строка) → {}.
+    """
+    raw = await request.body()
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid JSON in request body")
+    return data if isinstance(data, dict) else {}
 
 
 def find_nebula_cert():
