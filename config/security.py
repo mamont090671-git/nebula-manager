@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+from config.server_config import load_env_file
+
 # ─────────────────────────────────────────────
 # API Authentication
 # ─────────────────────────────────────────────
@@ -32,17 +34,9 @@ def _refresh_token_vars() -> None:
 
 
 def _load_token(env_dir: Path) -> str | None:
-    _env_path = env_dir / ".env"
-    try:
-        # B5: is_file() + try/except — если .env был заменён на каталог (docker
-        # создаёт каталог при монтировании несуществующего файла), старт не падает.
-        if _env_path.is_file():
-            for line in _env_path.read_text().splitlines():
-                if line.startswith("NEBULA_MANAGER_API_TOKEN="):
-                    return line.split("=", 1)[1]
-    except OSError:
-        pass
-    return None
+    # A7: единственный парсер .env — server_config.load_env_file (B5: .env как
+    # каталог/недоступен best-effort внутри парсера, старт не падает)
+    return load_env_file(env_dir / ".env").get("NEBULA_MANAGER_API_TOKEN") or None
 
 
 def _write_token_to_env(token: str, expires_at: int) -> None:
@@ -89,12 +83,8 @@ def ensure_initial_token() -> None:
     token = _load_token(_get_project_dir())
     if token:
         # Токен есть — только синхронизировать expires_at из .env, не трогаем файл
-        expires_at = 0
-        env_path = _get_project_dir() / ".env"
-        for line in env_path.read_text().splitlines():
-            if line.startswith("NEBULA_MANAGER_TOKEN_EXPIRES_AT="):
-                expires_at = int(line.split("=", 1)[1])
-                break
+        # A7: expires_at тоже через единственный парсер load_env_file
+        expires_at = int(load_env_file().get("NEBULA_MANAGER_TOKEN_EXPIRES_AT") or 0)
         os.environ["NEBULA_MANAGER_API_TOKEN"] = token
         os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
         _refresh_token_vars()

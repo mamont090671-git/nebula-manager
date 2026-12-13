@@ -4,7 +4,7 @@ import time
 
 from fastapi import APIRouter, HTTPException, Request
 
-from config.server_config import allow_env_edit  # noqa: E402
+from config.server_config import allow_env_edit, load_env_file  # noqa: E402
 
 from . import shared
 
@@ -32,13 +32,10 @@ def get_env_var(key: str):
     """Get value of a whitelisted env var from .env file."""
     if key not in shared.ALLOWED_ENV_KEYS:
         return {"is_set": False}
-    content = shared._read_env()
-    prefix = f"{key}="
-    for line in content.splitlines():
-        if line.startswith(prefix):
-            value = line.split("=", 1)[1].strip()
-            return {"is_set": bool(value)}
-    return {"is_set": False}
+    # A7: через единственный парсер server_config.load_env_file (ENV_PATH читается
+    # в момент вызова — monkeypatch shared.ENV_PATH в тестах работает)
+    value = load_env_file(shared.ENV_PATH).get(key, "")
+    return {"is_set": bool(value)}
 
 
 @router.get("/token-status")

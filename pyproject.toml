@@ -23,7 +23,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["api*", "config*", "tests*"]
+include = ["api*", "config*"]
 exclude = ["public*", "templates*"]
 
 [tool.ruff]

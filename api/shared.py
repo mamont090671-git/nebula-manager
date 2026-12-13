@@ -15,6 +15,7 @@ from config.security import (
     secure_output_dir,  # noqa: F401,E402
     validate_network_name,  # noqa: F401,E402
 )
+from config.server_config import load_env_file  # noqa: E402
 
 # ── Project paths ──
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -93,17 +94,11 @@ if not _AT:
         sec.API_TOKEN = loaded
 
 # ── Load NEBULA_CA_PASSPHRASE from .env at startup ──
-# B5: try/except OSError — если .env заменён каталогом (docker-монтирование
-# несуществующего файла), import не должен падать
-try:
-    if ENV_PATH.is_file():
-        for line in ENV_PATH.read_text().splitlines():
-            if "=" in line and not line.startswith("#"):
-                k, v = line.split("=", 1)
-                if k in ("NEBULA_CA_PASSPHRASE",):
-                    os.environ[k] = v
-except OSError:
-    pass
+# A7: через единственный парсер server_config.load_env_file (B5: .env как
+# каталог/недоступен — best-effort внутри парсера, import не падает)
+for _k, _v in load_env_file(ENV_PATH).items():
+    if _k == "NEBULA_CA_PASSPHRASE":
+        os.environ[_k] = _v
 
 
 # ── Helper functions ──

@@ -188,6 +188,20 @@ class TestB5DockerEnvResilience:
         assert "NEBULA_MANAGER_PORT" in cmd_line[0]
         assert "NEBULA_MANAGER_HOST" in cmd_line[0]
 
+    def test_nebula_version_single_source(self):
+        """A7: NEBULA_VERSION в Dockerfile ARG должен совпадать с api/config.py — расхождение версий не проходит CI."""
+        import re
+        from pathlib import Path
+
+        from api.config import NEBULA_VERSION
+
+        dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
+        m = re.search(r"^ARG NEBULA_VERSION=(\S+)", dockerfile, re.MULTILINE)
+        assert m, "ARG NEBULA_VERSION не найден в Dockerfile"
+        assert m.group(1) == NEBULA_VERSION, (
+            f"Расхождение версий nebula: Dockerfile={m.group(1)} != api/config.py={NEBULA_VERSION}"
+        )
+
     def test_set_env_var_survives_env_readonly(self, monkeypatch, tmp_path):
         """N1: .env read-only (compose :ro) → _set_env_var не бросает, значение попадает в os.environ."""
         from api import shared

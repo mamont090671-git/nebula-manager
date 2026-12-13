@@ -11,7 +11,6 @@ WORKDIR /build
 COPY pyproject.toml .
 COPY api/ api/
 COPY config/ config/
-COPY tests/ tests/
 RUN pip install --no-cache-dir --prefix=/install .
 
 COPY main.py .
