@@ -188,6 +188,41 @@ class TestB5DockerEnvResilience:
         assert "NEBULA_MANAGER_PORT" in cmd_line[0]
         assert "NEBULA_MANAGER_HOST" in cmd_line[0]
 
+    def test_set_env_var_survives_env_readonly(self, monkeypatch, tmp_path):
+        """N1: .env read-only (compose :ro) → _set_env_var не бросает, значение попадает в os.environ."""
+        from api import shared
+
+        env_file = tmp_path / ".env"
+        env_file.write_text("")
+        env_file.chmod(0o444)
+        monkeypatch.setattr(shared, "ENV_PATH", env_file)
+        monkeypatch.setenv("ALLOW_SHUTDOWN", "false")
+        shared._set_env_var("ALLOW_SHUTDOWN", "true")  # не должно бросать
+        import os
+
+        assert os.environ["ALLOW_SHUTDOWN"] == "true"
+
+    def test_set_env_var_survives_env_is_directory(self, monkeypatch, tmp_path):
+        """N1: .env — каталог (docker-монтирование) → _set_env_var не бросает."""
+        from api import shared
+
+        (tmp_path / ".env").mkdir()
+        monkeypatch.setattr(shared, "ENV_PATH", tmp_path / ".env")
+        monkeypatch.setenv("ALLOW_SHUTDOWN", "false")
+        shared._set_env_var("ALLOW_SHUTDOWN", "true")  # не должно бросать
+        import os
+
+        assert os.environ["ALLOW_SHUTDOWN"] == "true"
+
+    def test_write_env_chmods_0600(self, monkeypatch, tmp_path):
+        """N2: .env, созданный через API, получает права 0600 (содержит токены)."""
+        from api import shared
+
+        env_file = tmp_path / ".env"
+        monkeypatch.setattr(shared, "ENV_PATH", env_file)
+        shared._write_env("NEBULA_MANAGER_API_TOKEN=***\n")
+        assert env_file.stat().st_mode & 0o777 == 0o600
+
 
 # ── /api/tokens endpoints ──
 

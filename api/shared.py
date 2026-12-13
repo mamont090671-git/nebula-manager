@@ -166,14 +166,37 @@ def save_validated_config(data: dict) -> None:
         yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
 
 
-def _read_env():
+def _read_env() -> str:
     if ENV_PATH.exists():
-        return ENV_PATH.read_text()
+        # N1: .env может быть каталогом (docker-монтирование) или недоступен —
+        # тот же паттерн best-effort, что в security._load_token
+        try:
+            return ENV_PATH.read_text()
+        except OSError:
+            pass
     return ""
 
 
 def _write_env(text: str):
-    ENV_PATH.write_text(text)
+    """N1/N2: best-effort запись .env — паттерн security._write_token_to_env.
+
+    compose монтирует .env как :ro → write_text бросает OSError; без catch
+    POST /api/env/set давал бы 500 и значение не попадало даже в os.environ.
+    После успешной записи chmod 0600 (N2: файл содержит токены).
+    """
+    try:
+        ENV_PATH.write_text(text)
+    except OSError as e:
+        import sys
+
+        sys.stderr.write(
+            f"WARNING: cannot write .env ({e}) — значение живёт только в памяти процесса. "
+            "Создайте .env на хосте до запуска (см. docker-compose.yml).\n"
+        )
+        sys.stderr.flush()
+        return
+    with contextlib.suppress(OSError):
+        os.chmod(ENV_PATH, 0o600)
 
 
 def _set_env_var(key: str, value: str):
