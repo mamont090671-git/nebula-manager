@@ -264,6 +264,33 @@ class TestDeployDryRun:
             assert "would_skip" in body
             assert any(s.get("node") == "lh-1" for s in body["would_skip"])
 
+    def test_b4_dry_run_skips_physical(self, client, tmp_path, monkeypatch):
+        """B4: printer/storage с ssh_target пропускаются в dry-run И в push
+        (единый фильтр deploy_configs) — раньше push их деплоил."""
+        import yaml
+
+        config = {
+            "net-name": "test-net",
+            "lighthouse": {"lh-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.101/24"}, "port": "4242"}},
+            "hosts": {
+                "printer-1": {"groups": "home", "_node_type": "printer", "ssh_target": "root@10.0.0.5"},
+                "ok-1": {"groups": "home", "ssh_target": "root@10.0.0.8"},
+            },
+        }
+        cfg = tmp_path / "config-nebula.yaml"
+        cfg.write_text(yaml.safe_dump(config))
+        monkeypatch.setattr("api.shared.CONFIG_PATH", cfg)
+        output_dir = tmp_path / "output"
+        (output_dir / "ok-1").mkdir(parents=True)
+        (output_dir / "ok-1" / "ok-1.tar.gz").write_text("fake")
+        monkeypatch.setattr("api.shared.OUTPUT_DIR", output_dir)
+
+        resp = client.post("/api/deploy/dry-run")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert [d["node"] for d in body["would_deploy"]] == ["ok-1"]
+        assert any(s.get("node") == "printer-1" for s in body["would_skip"])
+
 
 class TestDeployPush:
     """Тесты push деплоя с mock SSH."""

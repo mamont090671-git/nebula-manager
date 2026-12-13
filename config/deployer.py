@@ -237,6 +237,18 @@ class Deployer:
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
+            # B4: ЕДИНЫЙ фильтр превью и исполнения — физические устройства и
+            # узлы без Nebula не деплоятся ни в dry-run, ни в push (ранее фильтр
+            # жил только в dry-run эндпоинте, push их деплоил).
+            # C1: состав типов будет схлопнут в единую константу.
+            node_type = node_data.get("_node_type", "host")
+            if node_type in ("printer", "storage"):
+                results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
+                continue
+            if node_data.get("_deployable") is False:
+                results["skipped"].append({"node": node_name, "reason": "no nebula IP (net device)"})
+                continue
+
             # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
             # Старый формат user@host:/path — терпим: берём user@host-часть.
             remote_host = ssh_target.split(":", 1)[0]

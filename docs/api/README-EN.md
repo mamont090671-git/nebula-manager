@@ -427,7 +427,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
 
-Deploy configs to all nodes with `ssh_target`. Wave deploy (plan B): wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel.
+Deploy configs to all nodes with `ssh_target`. Wave deploy (plan B): wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel. Nodes with `_node_type` of `printer`/`storage` or `_deployable: false` are skipped (reason: `physical device — no nebula agent` / `no nebula IP (net device)`) — the same filter as `dry-run` (single source: `deploy_configs`).
 
 Fire-and-forget (D4): the manager scp's the archive + script to the node's `/tmp`, launches it detached (`setsid nohup ... &`) and forgets about it. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
 

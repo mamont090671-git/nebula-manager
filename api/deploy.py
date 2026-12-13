@@ -18,7 +18,12 @@ _LH_SKIP_REASON = "lighthouse — super-admin only"
 
 @router.post("/dry-run")
 def deploy_dry_run(request: Request):
-    """Dry-run deployment: show what would change."""
+    """Dry-run deployment: show what would change.
+
+    B4: превью использует ТЕ ЖЕ фильтры, что и push — эндпоинт делегирует
+    deploy_configs(dry_run=True), единый источник фильтрации (фильтры живут
+    в config/deployer.py::deploy_configs, а не здесь).
+    """
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -29,49 +34,32 @@ def deploy_dry_run(request: Request):
     is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
-    all_nodes = {**lighthouses, **hosts}
 
-    results = {"would_deploy": [], "would_skip": [], "errors": []}
+    # A5: админ сети не деплоит маяк — тот же приём, что в /push
+    lh_to_deploy = {} if is_admin else lighthouses
 
-    for node_name, node_data in all_nodes.items():
-        if is_admin and node_name in lighthouses:
-            # A5: админ сети не деплоит маяк
-            results["would_skip"].append({"node": node_name, "reason": _LH_SKIP_REASON})
-            continue
-        ssh_target = node_data.get("ssh_target", "")
-        if not ssh_target:
-            results["would_skip"].append({"node": node_name, "reason": "no ssh_target"})
-            continue
+    result = shared.dep.deploy_configs(
+        config,
+        lh_to_deploy,
+        hosts,
+        dry_run=True,
+        output_root=shared.active_output_dir(),
+        network_name=shared.current_net_name(),
+    )
+    if is_admin:
+        for name in lighthouses:
+            result["skipped"].append({"node": name, "reason": _LH_SKIP_REASON})
 
-        node_type = node_data.get("_node_type", "host")
-        if node_type in ("printer", "storage"):
-            results["would_skip"].append({"node": node_name, "reason": "physical device — no nebula agent"})
-            continue
-        # Узлы без Nebula (роутеры, свитчи и т.д.)
-        if node_data.get("_deployable") is False:
-            results["would_skip"].append({"node": node_name, "reason": "no nebula IP (net device)"})
-            continue
-
-        # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
-        # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
-        remote_host = ssh_target.split(":", 1)[0]
-        remote_base = node_remote_dir(shared.current_net_name())
-        node_dir = shared.active_output_dir() / node_name
-        if not node_dir.exists():
-            results["errors"].append({"node": node_name, "error": "output dir not found"})
-            continue
-
-        files = [f.name for f in node_dir.iterdir() if f.is_file()]
-        results["would_deploy"].append(
-            {
-                "node": node_name,
-                "host": remote_host,
-                "files": files,
-                "remote_path": remote_base,
-            }
+    # Презентационный маппинг в документированный формат {would_deploy, would_skip, errors}
+    would_deploy = []
+    for entry in result["deployed"]:
+        node_dir = shared.active_output_dir() / entry["node"]
+        files = sorted(f.name for f in node_dir.iterdir() if f.is_file()) if node_dir.is_dir() else []
+        would_deploy.append(
+            {"node": entry["node"], "host": entry["host"], "files": files, "remote_path": entry["remote_path"]}
         )
 
-    return results
+    return {"would_deploy": would_deploy, "would_skip": result["skipped"], "errors": result["failed"]}
 
 
 @router.post("/push")

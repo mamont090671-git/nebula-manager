@@ -214,6 +214,38 @@ class TestDeployerDeployConfigs:
             result = deployer.deploy_configs(config_bad, {}, config_bad["hosts"], dry_run=True)
             assert len(result["failed"]) == 1
 
+    def test_b4_physical_types_skipped_in_deploy_configs(self, deployer):
+        """B4: физические типы и _deployable=False фильтруются В deploy_configs —
+        единый фильтр для dry-run и push (ранее жил только в dry-run эндпоинте)."""
+        config_mixed = {
+            "hosts": {
+                "printer-1": {
+                    "groups": "home",
+                    "_node_type": "printer",
+                    "ssh_target": "root@10.0.0.5",
+                },
+                "storage-1": {
+                    "groups": "home",
+                    "_node_type": "storage",
+                    "ssh_target": "root@10.0.0.6",
+                },
+                "router-1": {
+                    "groups": "home",
+                    "_deployable": False,
+                    "ssh_target": "root@10.0.0.7",
+                },
+                "ok-1": {
+                    "groups": "home",
+                    "ssh_target": "root@10.0.0.8",
+                },
+            },
+        }
+        with patch("pathlib.Path.exists", return_value=True), patch("pathlib.Path.iterdir", return_value=[]):
+            result = deployer.deploy_configs(config_mixed, {}, config_mixed["hosts"], dry_run=True)
+        skipped = {s["node"] for s in result["skipped"]}
+        assert skipped == {"printer-1", "storage-1", "router-1"}
+        assert [d["node"] for d in result["deployed"]] == ["ok-1"]
+
 
 class TestStageAndLaunch:
     """Тесты fire-and-forget деплоя (D4/D5)."""
