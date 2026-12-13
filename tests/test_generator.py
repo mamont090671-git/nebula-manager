@@ -85,7 +85,7 @@ class TestConfigGenerator:
 
     def test_build_static_host_map_for_lighthouse(self, generator, lighthouses):
         """static_host_map для lighthouse должен включать самого себя."""
-        result = generator.build_static_host_map_for_lighthouse(lighthouses, "lh-1")
+        result = generator.build_static_host_map_for_lighthouse(lighthouses)
         assert "static_host_map:" in result
         # Должен включать самого себя
         assert "192.168.10.101" in result

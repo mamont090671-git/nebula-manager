@@ -138,7 +138,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     for node_name, node_data in all_nodes.items():
         suffix = node_data.get("ip_suffix")
         if suffix is None:
-            if node_data.get("nebula_ip") or node_data.get("ipv6_nebula"):
+            if node_data.get("nebula_ip"):
                 warnings_list.append(f"Узел '{node_name}' имеет IP, но без ip_suffix")
             continue
         alloc_result = IPAllocator.allocate(node_data, lighthouses, hosts, exclude_node=node_name)

@@ -1,14 +1,10 @@
 """Deployment endpoints."""
 
-import logging
-
 from fastapi import APIRouter, HTTPException, Request
 
 from config.generator import node_remote_dir
 
 from . import shared
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 

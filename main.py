@@ -5,6 +5,7 @@ Visual editor and deployment manager for Nebula VPN.
 """
 
 import re
+import time
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -103,8 +104,6 @@ async def auth_middleware(request: Request, call_next):
         request.state.identity = identity
         if request.url.path not in public_paths and identity is None:
             # Check if token expired
-            import time
-
             expires_at = get_token_expires_at()
             detail = "unauthorized"
             if expires_at and time.time() > expires_at:

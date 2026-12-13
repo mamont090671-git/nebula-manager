@@ -108,7 +108,7 @@ class IPAllocator:
         suffix = node_data.get("ip_suffix")
         if suffix is None:
             # Нет suffix — IPv4/IPv6 из данных, проверяем только если есть
-            if not (node_data.get("nebula_ip") or node_data.get("ipv6_nebula")):
+            if not (node_data.get("nebula_ip")):
                 return result
             # Есть IP но нет suffix — warning, не ошибка
             result["warning"] = "Узел имеет IP, но без ip_suffix"
@@ -141,7 +141,7 @@ class IPAllocator:
         ipv4_raw = lh_nebula.get("ipv4", "")
         if ipv4_raw:
             try:
-                network, prefix_len = _extract_prefix_ipv4(ipv4_raw)
+                network, _ = _extract_prefix_ipv4(ipv4_raw)
                 result["ipv4"] = _replace_last_octet_ipv4(network, suffix)
             except (ValueError, TypeError):
                 result["warning"] = (result["warning"] or "") + " | Неверный IPv4 lighthouse"
@@ -150,7 +150,7 @@ class IPAllocator:
         ipv6_raw = lh_nebula.get("ipv6", "")
         if ipv6_raw:
             try:
-                network, prefix_len = _extract_prefix_ipv6(ipv6_raw)
+                network, _ = _extract_prefix_ipv6(ipv6_raw)
                 result["ipv6"] = _replace_last_segment_ipv6(network, suffix)
             except (ValueError, TypeError):
                 result["warning"] = (result["warning"] or "") + " | Неверный IPv6 lighthouse"

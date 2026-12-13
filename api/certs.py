@@ -170,9 +170,13 @@ def ca_key_status():
 
 @router.get("/renew-expiring")
 def renew_expiring_certs(days: int = 30):
-    """Renew certificates expiring within N days."""
+    """Renew certificates expiring within N days. D3: параметр days теперь используется."""
     status = certs_status()
-    expiring = [h for h in status.get("hosts", []) if h.get("expiring_soon") or h.get("expired")]
+    expiring = [
+        h
+        for h in status.get("hosts", [])
+        if h.get("expired") or (isinstance(h.get("daysLeft"), int) and h["daysLeft"] <= days)
+    ]
     return {"expiring": len(expiring), "certs": expiring}
 
 

@@ -21,7 +21,6 @@ CERT_VERSION = "2"
 # Требование пользователя 2026-12-13: ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ путь
 # деплоя /etc/nebula-<имя_сети>/. Путь выводится из ИМЕНИ СЕТИ, а не из ssh_target.
 # ssh_target — только <пользователь>@IP (путь из поля убран по требованию пользователя).
-DEFAULT_REMOTE_DIR = "/etc/nebula"
 
 
 def node_remote_dir(network_name: str) -> str:
@@ -96,7 +95,7 @@ class ConfigGenerator:
 
         return "\n".join(lines)
 
-    def build_static_host_map_for_lighthouse(self, lighthouses: dict, current_name: str) -> str:
+    def build_static_host_map_for_lighthouse(self, lighthouses: dict) -> str:
         """Строит static_host_map для маяка.
 
         Содержимое идентично клиентскому (маяк — тоже lighthouse и уже включён
@@ -233,7 +232,7 @@ class ConfigGenerator:
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
         is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
-            static_map = self.build_static_host_map_for_lighthouse(lighthouses, node_name)
+            static_map = self.build_static_host_map_for_lighthouse(lighthouses)
             # По доке Nebula hosts на lighthouse ДОЛЖЕН быть пустым
             lh_hosts = None
             am_relay_val = str(node_data.get("am_relay", False)).lower()
@@ -270,8 +269,9 @@ class ConfigGenerator:
 
         node_port = node_data.get("port")
         public_ip = node_data.get("public_ip", "")
-        node_type = node_data.get("_node_type", "host")
-        is_network_device = node_type in ("router", "switch", "router-switch", "access-point")
+        # D3: локальная переменная не затеняет одноимённый параметр render_config
+        effective_type = node_data.get("_node_type", "host")
+        is_network_device = effective_type in ("router", "switch", "router-switch", "access-point")
 
         # Порт: если узел — сетевое устройство → 0; если есть public_ip и нет своего порта → берём от маяка
         if is_network_device:

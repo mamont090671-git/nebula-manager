@@ -80,7 +80,7 @@ class ConfigValidator:
                         # Путь деплоя выводится из имени сети: /etc/nebula-<имя_сети>/.
                         if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+$", st):
                             return False, f"{label} '{name}': ssh_target должен быть <пользователь>@IP (без пути): {st}"
-                        has_nebula = bool(data.get("nebula_ip") or data.get("ipv6_nebula"))
+                        has_nebula = bool(data.get("nebula_ip"))
                         suffix = data.get("ip_suffix")
                         if has_nebula and suffix is None:
                             return False, f"{label} '{name}': имеет IP, но без ip_suffix"
