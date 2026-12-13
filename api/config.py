@@ -259,7 +259,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
-                network_name=shared.current_network(),
+                network_name=shared.current_net_name(),
             )
             node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -289,7 +289,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
-                network_name=shared.current_network(),
+                network_name=shared.current_net_name(),
             )
             node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -316,7 +316,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_dir.mkdir(parents=True, exist_ok=True)
         # Требование 2026-12-13: деплой-каталог ОДИНАКОВ для всех узлов сети =
         # /etc/nebula-<имя_сети> (путь из имени сети, не из ssh_target).
-        remote_base = node_remote_dir(shared.current_network())
+        remote_base = node_remote_dir(shared.current_net_name())
         remote_base_q = shlex.quote(remote_base)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)

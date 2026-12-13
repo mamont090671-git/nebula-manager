@@ -562,10 +562,11 @@ class TestDeployShGeneration:
         out = self._generate(client, tmp_path, monkeypatch)
 
         # Требование 2026-12-13: deploy.sh сгенерирован для узла, отрендерен,
-        # NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети; здесь сеть default).
+        # NEBULA_DIR = /etc/nebula-<net-name> (путь из ОТОБРАЖАЕМОГО имени сети;
+        # здесь net-name фикстуры = "test-net").
         d = (out / "no-ssh" / "deploy.sh").read_text(encoding="utf-8")
         assert 'NODE_NAME="no-ssh"' in d
-        assert 'NEBULA_DIR="/etc/nebula-default"' in d
+        assert 'NEBULA_DIR="/etc/nebula-test-net"' in d
         assert "{{" not in d
 
         def members(node):

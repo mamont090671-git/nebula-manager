@@ -55,7 +55,7 @@ def deploy_dry_run(request: Request):
         # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
         # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
         remote_host = ssh_target.split(":", 1)[0]
-        remote_base = node_remote_dir(shared.current_network())
+        remote_base = node_remote_dir(shared.current_net_name())
         node_dir = shared.active_output_dir() / node_name
         if not node_dir.exists():
             results["errors"].append({"node": node_name, "error": "output dir not found"})
@@ -98,7 +98,7 @@ def deploy_push(request: Request):
         hosts,
         dry_run=False,
         output_root=shared.active_output_dir(),
-        network_name=shared.current_network(),
+        network_name=shared.current_net_name(),
     )
     if is_admin:
         skipped = result.setdefault("skipped", [])
@@ -140,7 +140,7 @@ async def deploy_remove(request: Request):
     # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
     # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
     remote_host = ssh_target.split(":", 1)[0]
-    remote_base = node_remote_dir(shared.current_network())
+    remote_base = node_remote_dir(shared.current_net_name())
 
     def _blocking_work():
         ok, msg = shared.dep.remove_nebula(
@@ -191,7 +191,7 @@ async def deploy_single(request: Request):
     # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
     # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
     remote_host = ssh_target.split(":", 1)[0]
-    remote_base = node_remote_dir(shared.current_network())
+    remote_base = node_remote_dir(shared.current_net_name())
 
     output_root = shared.active_output_dir()
 

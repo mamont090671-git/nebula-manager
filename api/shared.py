@@ -238,6 +238,28 @@ def set_current_network(name: str) -> None:
     _current_network.set(name)
 
 
+def current_net_name() -> str:
+    """Отображаемое имя текущей сети (net-name из конфига); фолбэк — внутреннее имя.
+
+    Требование 2026-12-13: путь деплоя = /etc/nebula-<net-name>/ (ОТОБРАЖАЕМОЕ
+    имя сети, не внутреннее). У сети default net-name = "nebula-net" →
+    /etc/nebula-nebula-net/. У net-x/net-y net-name совпадает с внутренним именем.
+    """
+    internal = current_network()
+    try:
+        path = active_config_path()
+        if path.exists():
+            with open(path, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+            if isinstance(cfg, dict):
+                nn = str(cfg.get("net-name") or "").strip()
+                if nn:
+                    return nn
+    except Exception:
+        pass
+    return internal
+
+
 def active_config_path() -> Path:
     """Путь к мастер-конфигу сети текущего запроса."""
     return get_config_path(current_network())
