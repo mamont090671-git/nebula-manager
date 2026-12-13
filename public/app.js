@@ -435,10 +435,6 @@ function toASCII(text) {
   };
   return text.split('').map(c => map[c] !== undefined ? map[c] : (c.match(/[a-zA-Z0-9_-]/) ? c : '')).join('');
 }
-function stripNonAscii(text) {
-  if (!text) return '';
-  return text.replace(/[^\x20-\x7E]/g, '');
-}
 let panX = 0, panY = 0, zoom = 1;
 
 function saveViewport() {
@@ -1913,32 +1909,8 @@ async function downloadNodeArchive(nodeId) {
 }
 
 // ═══════════════════════════════════════════
-//  EXPORT / IMPORT
+//  EXPORT
 // ═══════════════════════════════════════════
-function exportMap() {
-  const data = JSON.stringify({ nodes, links }, null, 2);
-  const blob = new Blob([data], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url; a.download = 'nebula-map-' + new Date().toISOString().slice(0, 10) + '.json';
-  a.click(); URL.revokeObjectURL(url);
-  showStatus('Map exported', true);
-}
-
-function importMap(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const data = JSON.parse(e.target.result);
-      nodes = data.nodes || []; links = data.links || [];
-      saveMap(); renderAll(); showStatus('Map imported', true);
-    } catch { showStatus('File read error', false); }
-  };
-  reader.readAsText(file); event.target.value = '';
-}
-
 async function exportNebulaConfig() {
   showStatus('Validating and generating...', false);
   try {
