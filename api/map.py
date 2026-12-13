@@ -9,6 +9,8 @@ import subprocess
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 
+from config.generator import PHYSICAL_TYPES
+
 from . import shared
 
 router = APIRouter(prefix="/api/map", tags=["map"])
@@ -146,8 +148,8 @@ def import_map(data: dict, request: Request):
             new_lighthouse[name] = entry
         else:
             entry["am_relay"] = node.get("is_relay", False)
-            # deployable: false для узлов без Nebula или физических устройств
-            entry["_deployable"] = has_nebula and node.get("type") not in ("printer", "phone", "storage")
+            # deployable: false для узлов без Nebula или физических типов (C1: PHYSICAL_TYPES)
+            entry["_deployable"] = has_nebula and node.get("type") not in PHYSICAL_TYPES
             new_hosts[name] = entry
 
         if "use_relays" in node:

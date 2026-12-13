@@ -18,6 +18,12 @@ ADMIN_GROUP = "admin"
 # Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
 CERT_VERSION = "2"
 
+# C1 (2026-12-13): ЕДИНСТВЕННЫЙ источник истины о «физических типах» — типы узлов,
+# которые НЕ запускают nebula-agent (нет конфига, сертификата, deploy.sh, не деплоятся).
+# Новый тип добавляется ТОЛЬКО здесь: все фильтры импортируют эту константу
+# (config/deployer.py, api/map.py, api/config.py, config/generator.py).
+PHYSICAL_TYPES = frozenset({"printer", "phone", "storage", "router", "switch", "router-switch", "access-point"})
+
 # Требование пользователя 2026-12-13: ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ путь
 # деплоя /etc/nebula-<имя_сети>/. Путь выводится из ИМЕНИ СЕТИ, а не из ssh_target.
 # ssh_target — только <пользователь>@IP (путь из поля убран по требованию пользователя).
@@ -271,10 +277,11 @@ class ConfigGenerator:
         public_ip = node_data.get("public_ip", "")
         # D3: локальная переменная не затеняет одноимённый параметр render_config
         effective_type = node_data.get("_node_type", "host")
-        is_network_device = effective_type in ("router", "switch", "router-switch", "access-point")
+        # C1: PHYSICAL_TYPES — единый источник; типы без nebula-agent получают порт 0
+        is_physical = effective_type in PHYSICAL_TYPES
 
-        # Порт: если узел — сетевое устройство → 0; если есть public_ip и нет своего порта → берём от маяка
-        if is_network_device:
+        # Порт: если узел — физический тип → 0; если есть public_ip и нет своего порта → берём от маяка
+        if is_physical:
             listen_port = "0"
         elif not node_port and public_ip and lighthouse_port:
             listen_port = lighthouse_port
@@ -359,8 +366,8 @@ class ConfigGenerator:
 
         for node_name, node_data in all_nodes.items():
             node_type = node_data.get("_node_type", "host")
-            # Сетевые устройства и физические — без nebula agent → пропускаем
-            if node_type in ("printer", "storage", "router", "switch", "router-switch", "access-point"):
+            # C1: PHYSICAL_TYPES — типы без nebula-agent → пропускаем
+            if node_type in PHYSICAL_TYPES:
                 continue
 
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")

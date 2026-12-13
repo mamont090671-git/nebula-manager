@@ -581,9 +581,11 @@ class TestDeployShGeneration:
         # у узла с ssh_target deploy.sh есть в папке (едет через деплоер scp)
         assert (out / "with-ssh" / "deploy.sh").exists()
 
-        # D3: device-тип (phone) deploy.sh не получает — фильтр сохранён
+        # C1: phone — физический тип (PHYSICAL_TYPES), узел полностью пропускается:
+        # ни конфига, ни сертификата, ни архива, ни deploy.sh (ранее phone
+        # не фильтровался в генерации сертификатов — расхождение схлопнуто).
         assert not (out / "phone-no-ssh" / "deploy.sh").exists()
-        assert "deploy.sh" not in members("phone-no-ssh")
+        assert not (out / "phone-no-ssh" / "phone-no-ssh.tar.gz").exists()
 
     def test_rendered_deploy_sh_syntax_and_root_check(self, client, tmp_path, monkeypatch):
         out = self._generate(client, tmp_path, monkeypatch)

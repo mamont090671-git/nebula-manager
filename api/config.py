@@ -13,7 +13,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from config.generator import node_remote_dir, run_ca_cmd
+from config.generator import PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
 
 from . import shared
 
@@ -271,7 +271,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     for host_name, host_data in hosts.items():
         node_type = host_data.get("_node_type", "host")
-        if node_type in ("printer", "storage", "router", "switch", "router-switch", "access-point"):
+        if node_type in PHYSICAL_TYPES:  # C1: единый источник — config.generator.PHYSICAL_TYPES
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
         if host_data.get("_deployable") is False:
@@ -309,7 +309,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")
-        if node_type in ("printer", "phone", "storage", "router", "switch", "router-switch", "access-point"):
+        if node_type in PHYSICAL_TYPES:  # C1: единый источник — config.generator.PHYSICAL_TYPES
             continue
         if node_data.get("_deployable") is False:
             continue
