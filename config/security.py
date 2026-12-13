@@ -135,7 +135,7 @@ def resolve_identity(headers: dict) -> dict | None:
 # Network admin tokens (tokens.yaml)
 # ─────────────────────────────────────────────
 
-NETWORK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+NETWORK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,15}$")
 
 # A6 (Фаза 5): "ca" зарезервировано — output/ca/ является каталогом CA сети default;
 # имя сети "ca" collided бы с ним (DELETE сети удалил бы CA боевой сети).
@@ -149,13 +149,15 @@ def _tokens_path() -> Path:
 
 
 def validate_network_name(name: str) -> str:
-    """Имя сети: [a-zA-Z0-9_-]+ (латиница в любом регистре, цифры, -, _), 1-64 символа.
+    """Имя сети: [a-zA-Z0-9_-]+ (латиница в любом регистре, цифры, -, _), 1-15 символов.
 
+    Лимит 15 — IFNAMSIZ=16 (ядро Linux): tun.dev = <net-name> = имя TUN-интерфейса,
+    имя сети и есть имя интерфейса, поэтому не длиннее 15 символов.
     ValueError иначе. Резервные имена сверяются регистронезависимо («ca» и «CA» — резерв).
     """
     name = str(name or "").strip()
     if not NETWORK_NAME_RE.match(name):
-        raise ValueError("Имя сети должно соответствовать [a-zA-Z0-9_-]+ (латиница, цифры, -, _, 1-64 символа)")
+        raise ValueError("Имя сети должно соответствовать [a-zA-Z0-9_-]+ (латиница, цифры, -, _, 1-15 символов)")
     if name.lower() in RESERVED_NETWORK_NAMES:
         raise ValueError(f"Имя сети '{name}' зарезервировано")
     return name

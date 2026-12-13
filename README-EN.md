@@ -132,11 +132,11 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 
 **Unique network ports (2026-12-12):** each network's lighthouse listen port is unique — two networks on one machine cannot share one UDP port (`bind: address already in use`). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports are respected. Duplicate ports across existing networks are migrated automatically at server start (idempotent, backup `networks/<name>.yaml.bak`, `[ports-migration]` log). Each network's systemd service is named `nebula-<network-name>.service`; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy.
 
-**dev = <net-name> (2026-12-13):** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. The network name is limited to 8 characters at creation: the Linux kernel limits interface names to 15 characters (IFNAMSIZ=16); a longer name is rejected with 400. Dev names of existing networks are migrated automatically at server start (idempotent, `[dev-migration]` log); POST /api/config forces dev on the server.
+**dev = <net-name> (2026-12-13):** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. The network name is limited to 15 characters at creation (IFNAMSIZ=16: the Linux kernel limits TUN interface names to 15 characters, and tun.dev = <net-name> = the network name); a longer name is rejected with 400. Dev names of existing networks are migrated automatically at server start (idempotent, `[dev-migration]` log); POST /api/config forces dev on the server.
 
 **Storage:**
 - Network `default` — the existing `config-nebula.yaml` in the project root (original + `.bak` + `.config-protected` untouched).
-- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-zA-Z0-9_-]+`, 1–64 chars; the name `ca` is reserved.
+- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-zA-Z0-9_-]+`, 1–15 chars (IFNAMSIZ=16 limit, see «dev = <net-name>» above); the name `ca` is reserved.
 - Network tokens — `tokens.yaml` (0600, gitignored): only sha256 hashes are stored; the plaintext token is shown ONCE in the issuance response.
 
 **Output artifacts:**

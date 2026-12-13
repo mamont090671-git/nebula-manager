@@ -37,12 +37,12 @@ def client():
 # ── validate_network_name ──
 
 
-@pytest.mark.parametrize("name", ["net1", "Net1", "XXX", "my-network", "a_b-c", "x" * 64])
+@pytest.mark.parametrize("name", ["net1", "Net1", "XXX", "my-network", "a_b-c", "x" * 15])
 def test_validate_network_name_ok(name):
     assert sec.validate_network_name(name) == name
 
 
-@pytest.mark.parametrize("name", ["", "   ", "сеть", "my net", "a.b", "x" * 65, "cyrilлица123"])
+@pytest.mark.parametrize("name", ["", "   ", "сеть", "my net", "a.b", "x" * 16, "cyrilлица123"])
 def test_validate_network_name_rejects(name):
     with pytest.raises(ValueError):
         sec.validate_network_name(name)

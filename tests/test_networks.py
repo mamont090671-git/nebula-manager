@@ -307,8 +307,8 @@ def test_save_config_forces_dev_name(client, iso):
 
 
 def test_long_network_name_rejected_400(client, iso):
-    """Имя сети длиннее 8 символов → интерфейс nebula-<имя> > 15 символов (IFNAMSIZ) → 400."""
-    r = client.post("/api/networks", headers=SUPER, json={"name": "verylongname"})
+    """Имя сети длиннее 15 символов → tun.dev = <имя> > 15 (IFNAMSIZ=16) → 400."""
+    r = client.post("/api/networks", headers=SUPER, json={"name": "verylongnetworkname"})
     assert r.status_code == 400
     assert "15 символов" in r.json()["detail"]
 

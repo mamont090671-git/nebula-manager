@@ -95,14 +95,15 @@ async def create_network(request: Request):
         raise HTTPException(status_code=400, detail=str(exc))
     if name == "default":
         raise HTTPException(status_code=409, detail="Имя 'default' зарезервировано под config-nebula.yaml")
-    # Лимит ядра Linux на имя интерфейса — 15 символов (IFNAMSIZ=16):
-    # 'nebula-' (7) + имя сети ≤ 8 символов, иначе tun не создаётся.
-    if len(f"nebula-{name}") > 15:
+    # Лимит ядра Linux на имя интерфейса — 15 символов (IFNAMSIZ=16).
+    # Требование 2026-12-13: tun.dev = <net-name> (имя сети), поэтому имя сети
+    # и есть имя TUN-интерфейса → не длиннее 15 символов, иначе tun не создаётся.
+    if len(name) > 15:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Имя сети '{name}' слишком длинное: интерфейс 'nebula-{name}' "
-                "превышает лимит ядра Linux (15 символов). Максимум 8 символов."
+                f"Имя сети '{name}' слишком длинное: tun.dev = '{name}' — имя TUN-интерфейса "
+                "не может превышать лимит ядра Linux (15 символов, IFNAMSIZ=16)."
             ),
         )
     if ident.get("role") == "network" and ident.get("network") != name:
