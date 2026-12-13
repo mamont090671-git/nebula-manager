@@ -17,7 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from config.generator import ADMIN_GROUP, PHYSICAL_TYPES, _norm_groups, node_remote_dir
+from config.generator import ADMIN_GROUP, NO_DEPLOY_TYPES, _norm_groups, node_remote_dir
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 
@@ -71,12 +71,13 @@ class Deployer:
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
-            # B4: ЕДИНЫЙ фильтр превью и исполнения — физические типы и
-            # узлы без Nebula не деплоятся ни в dry-run, ни в push (ранее фильтр
-            # жил только в dry-run эндпоинте, push их деплоил).
-            # C1: единый источник истины — config.generator.PHYSICAL_TYPES.
+            # B4: ЕДИНЫЙ фильтр превью и исполнения — типы без SSH-деплоя
+            # (C1: NO_DEPLOY_TYPES = PHYSICAL_TYPES + phone) и узлы без Nebula
+            # не деплоятся ни в dry-run, ни в push (ранее фильтр жил только
+            # в dry-run эндпоинте, push их деплоил).
+            # C1: единый источник истины — config.generator.NO_DEPLOY_TYPES.
             node_type = node_data.get("_node_type", "host")
-            if node_type in PHYSICAL_TYPES:
+            if node_type in NO_DEPLOY_TYPES:
                 results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
                 continue
             if node_data.get("_deployable") is False:

@@ -148,7 +148,9 @@ def import_map(data: dict, request: Request):
             new_lighthouse[name] = entry
         else:
             entry["am_relay"] = node.get("is_relay", False)
-            # deployable: false для узлов без Nebula или физических типов (C1: PHYSICAL_TYPES)
+            # deployable: false только для типов БЕЗ Nebula-агента (C1: PHYSICAL_TYPES).
+            # phone НЕ исключается: телефон — клиент Nebula, ему нужны config.yaml/ca.crt,
+            # но по SSH он не деплоится (фильтр NO_DEPLOY_TYPES в deployer.py и deploy.sh-цикле).
             entry["_deployable"] = has_nebula and node.get("type") not in PHYSICAL_TYPES
             new_hosts[name] = entry
 

@@ -532,6 +532,7 @@ class TestDeployShGeneration:
                         },
                         "phone-no-ssh": {
                             "groups": "home",
+                            "_deployable": True,
                             "nebula_ip": {"ipv4": "192.168.10.103/24"},
                             "port": "1196",
                             "ip_suffix": 103,
@@ -551,7 +552,19 @@ class TestDeployShGeneration:
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         out = tmp_path / "output"
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
-        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+
+        def _fake_cert_tool(cmd, **kwargs):
+            # Эмуляция nebula-cert: создаём файлы, указанные в -out-crt / -out-key
+            # (иначе тест не видит .crt/.key — реальный бинарник тут не запускается).
+            cmd = [str(c) for c in cmd]
+            for i, arg in enumerate(cmd):
+                if arg in ("-out-crt", "-out-key") and i + 1 < len(cmd):
+                    p = Path(cmd[i + 1])
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text("FAKE CERT MATERIAL\n", encoding="utf-8")
+            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        with patch("subprocess.run", side_effect=_fake_cert_tool):
             r = client.post("/api/config/generate", content=b"")
         assert r.status_code == 200, r.text
         return out
@@ -581,11 +594,18 @@ class TestDeployShGeneration:
         # у узла с ssh_target deploy.sh есть в папке (едет через деплоер scp)
         assert (out / "with-ssh" / "deploy.sh").exists()
 
-        # C1: phone — физический тип (PHYSICAL_TYPES), узел полностью пропускается:
-        # ни конфига, ни сертификата, ни архива, ни deploy.sh (ранее phone
-        # не фильтровался в генерации сертификатов — расхождение схлопнуто).
-        assert not (out / "phone-no-ssh" / "deploy.sh").exists()
-        assert not (out / "phone-no-ssh" / "phone-no-ssh.tar.gz").exists()
+        # Телефон — клиент Nebula (требование пользователя 2026-12-13): в папке
+        # ОБЯЗАНЫ лежать <узел>.crt, <узел>.key, <узел>.tar.gz, ca.crt, config.yaml;
+        # deploy.sh НЕ генерируется (фильтр NO_DEPLOY_TYPES).
+        pdir = out / "phone-no-ssh"
+        assert (pdir / "phone-no-ssh.crt").exists(), "phone: .crt missing"
+        assert (pdir / "phone-no-ssh.key").exists(), "phone: .key missing"
+        assert (pdir / "phone-no-ssh.tar.gz").exists(), "phone: tar.gz missing"
+        assert (pdir / "ca.crt").exists(), "phone: ca.crt missing"
+        assert (pdir / "config.yaml").exists(), "phone: config.yaml missing"
+        assert not (pdir / "deploy.sh").exists(), "phone: deploy.sh must NOT exist"
+        assert "config.yaml" in members("phone-no-ssh")
+        assert "deploy.sh" not in members("phone-no-ssh")
 
     def test_rendered_deploy_sh_syntax_and_root_check(self, client, tmp_path, monkeypatch):
         out = self._generate(client, tmp_path, monkeypatch)

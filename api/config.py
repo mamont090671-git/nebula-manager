@@ -13,7 +13,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
-from config.generator import PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
+from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
 
 from . import shared
 
@@ -309,7 +309,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")
-        if node_type in PHYSICAL_TYPES:  # C1: единый источник — config.generator.PHYSICAL_TYPES
+        if node_type in NO_DEPLOY_TYPES:  # C1: PHYSICAL_TYPES + phone — deploy.sh не нужен
             continue
         if node_data.get("_deployable") is False:
             continue

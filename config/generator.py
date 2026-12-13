@@ -20,9 +20,13 @@ CERT_VERSION = "2"
 
 # C1 (2026-12-13): ЕДИНСТВЕННЫЙ источник истины о «физических типах» — типы узлов,
 # которые НЕ запускают nebula-agent (нет конфига, сертификата, deploy.sh, не деплоятся).
-# Новый тип добавляется ТОЛЬКО здесь: все фильтры импортируют эту константу
-# (config/deployer.py, api/map.py, api/config.py, config/generator.py).
-PHYSICAL_TYPES = frozenset({"printer", "phone", "storage", "router", "switch", "router-switch", "access-point"})
+# ТРЕБОВАНИЕ ПОЛЬЗОВАТЕЛЯ: phone НЕ входит в этот набор — телефон запускает Nebula
+# (приложение), ему ГЕНЕРИРУЮТСЯ config.yaml + <узел>.crt/.key + ca.crt + tar.gz,
+# но он НЕ деплоится по SSH (нет ssh_target) → NO_DEPLOY_TYPES.
+# Новый тип добавляется ТОЛЬКО здесь: все фильтры импортируют эти константы.
+PHYSICAL_TYPES = frozenset({"printer", "storage", "router", "switch", "router-switch", "access-point"})
+# Типы, которые НЕ деплоятся по SSH: PHYSICAL_TYPES + phone (телефон — клиент Nebula).
+NO_DEPLOY_TYPES = PHYSICAL_TYPES | {"phone"}
 
 # Требование пользователя 2026-12-13: ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ путь
 # деплоя /etc/nebula-<имя_сети>/. Путь выводится из ИМЕНИ СЕТИ, а не из ssh_target.
