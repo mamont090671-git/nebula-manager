@@ -60,8 +60,6 @@ COPY --from=builder /build/main.py .
 COPY --from=builder /build/config/ config/
 COPY --from=builder /build/templates/ templates/
 COPY --from=builder /build/public/ public/
-COPY --from=builder /build/tests/ tests/
-COPY --from=builder /build/pyproject.toml .
 COPY enable-auth.sh .
 COPY --from=builder /build/fast_ping fast_ping
 
