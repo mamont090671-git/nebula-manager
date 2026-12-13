@@ -11,16 +11,22 @@ services:
     cap_add:
       - NET_RAW
     ports:
-      - "${NEBULA_MANAGER_PORT:-3000}:3000"
+      # B5: контейнерный порт = ${NEBULA_MANAGER_PORT} (CMD читает его из ENV),
+      # маппинг синхронизирован с обеими сторонами
+      - "${NEBULA_MANAGER_PORT:-3000}:${NEBULA_MANAGER_PORT:-3000}"
     volumes:
       - ./config-nebula.yaml:/app/config-nebula.yaml
       - ./networks:/app/networks
       # tokens.yaml должен существовать на хосте до первого запуска
       # (иначе docker создаст каталог вместо файла): touch tokens.yaml && chmod 600 tokens.yaml
       - ./tokens.yaml:/app/tokens.yaml
+      # B5: .env монтируется read-only. Если токена в нём нет, запись .env из
+      # контейнера невозможна (best-effort: старт выживет, токен живёт только
+      # в памяти процесса и исчезнет при рестарте). Создайте .env на хосте до
+      # первого запуска: NEBULA_MANAGER_API_TOKEN=*** && chmod 600 .env
+      - ./.env:/app/.env:ro
       - ./output:/app/output
       - ./for-all:/app/for-all
-      - ./.env:/app/.env:ro
     environment:
       - NEBULA_MANAGER_API_TOKEN=${NEBULA_MANAGER_API_TOKEN:-}
       - NEBULA_CA_PASSPHRASE=${NEBULA_CA_PASSPHRASE:-}

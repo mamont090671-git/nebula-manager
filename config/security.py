@@ -3,12 +3,14 @@ Security module for nebula-manager.
 Handles API authentication and file permission hardening.
 """
 
+import contextlib
 import hashlib
 import hmac
 import os
 import re
 import secrets
 import stat
+import sys
 import time
 from pathlib import Path
 
@@ -31,29 +33,53 @@ def _refresh_token_vars() -> None:
 
 def _load_token(env_dir: Path) -> str | None:
     _env_path = env_dir / ".env"
-    if _env_path.exists():
-        for line in _env_path.read_text().splitlines():
-            if line.startswith("NEBULA_MANAGER_API_TOKEN="):
-                return line.split("=", 1)[1]
+    try:
+        # B5: is_file() + try/except — если .env был заменён на каталог (docker
+        # создаёт каталог при монтировании несуществующего файла), старт не падает.
+        if _env_path.is_file():
+            for line in _env_path.read_text().splitlines():
+                if line.startswith("NEBULA_MANAGER_API_TOKEN="):
+                    return line.split("=", 1)[1]
+    except OSError:
+        pass
     return None
 
 
 def _write_token_to_env(token: str, expires_at: int) -> None:
-    """Единая точка записи супер-токена: .env (0600) + os.environ + модульные переменные."""
+    """Единая точка записи супер-токена: .env (0600) + os.environ + модульные переменные.
+
+    B5: запись .env — best-effort. При read-only монтировании (.env:ro в compose)
+    или когда .env — каталог (docker создаёт каталог при монтировании несуществующего
+    файла) OSError не роняет старт: токен живёт в os.environ на время процесса,
+    предупреждение идёт в stderr.
+    """
     os.environ["NEBULA_MANAGER_API_TOKEN"] = token
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
     env_path = _get_project_dir() / ".env"
     lines = []
-    if env_path.exists():
-        lines = [
-            line
-            for line in env_path.read_text().splitlines()
-            if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
-        ]
+    # B5: is_file() + try/except — если .env заменён каталогом (docker-монтирование)
+    # или недоступен на чтение (0600 чужого пользователя в контейнере),
+    # read_text бросил бы OSError до best-effort записи
+    try:
+        if env_path.is_file():
+            lines = [
+                line
+                for line in env_path.read_text().splitlines()
+                if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
+            ]
+    except OSError:
+        lines = []
     lines.append(f"NEBULA_MANAGER_API_TOKEN={token}")
     lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
-    env_path.write_text("\n".join(lines) + "\n")
-    os.chmod(env_path, 0o600)
+    try:
+        env_path.write_text("\n".join(lines) + "\n")
+        os.chmod(env_path, 0o600)
+    except OSError as e:
+        sys.stderr.write(
+            f"WARNING: cannot write .env ({e}) — token lives only for this process lifetime. "
+            "Create .env on the host with NEBULA_MANAGER_API_TOKEN before starting.\n"
+        )
+        sys.stderr.flush()
     _refresh_token_vars()
 
 
@@ -240,16 +266,24 @@ def rotate_token() -> str:
 # ─────────────────────────────────────────────
 
 
+def _chmod_quiet(path, mode: int) -> None:
+    """B5: chmod — best-effort. Bind-монтирования с хоста принадлежат другому uid
+    (host 1000 vs контейнерный nebula 999) → EPERM; усиление прав не должно
+    ронять приложение (тот же паттерн, что contextlib.suppress в ensure_networks_dir)."""
+    with contextlib.suppress(OSError):
+        os.chmod(path, mode)
+
+
 def secure_directory(path: Path) -> None:
     """Ensure directory has 0700 permissions."""
     if path.exists():
-        os.chmod(path, stat.S_IRWXU)  # 0700
+        _chmod_quiet(path, stat.S_IRWXU)  # 0700
 
 
 def secure_key_file(path: Path) -> None:
     """Ensure a key file has 0600 permissions."""
     if path.exists():
-        os.chmod(path, stat.S_IRUSR | stat.S_IWUSR)  # 0600
+        _chmod_quiet(path, stat.S_IRUSR | stat.S_IWUSR)  # 0600
 
 
 def secure_output_dir(output_dir: Path) -> None:
@@ -271,6 +305,6 @@ def secure_output_dir(output_dir: Path) -> None:
             mode = (
                 stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP | stat.S_IROTH | stat.S_IXOTH
             )  # 0755
-            os.chmod(item, mode)
+            _chmod_quiet(item, mode)
         elif item.is_file():
-            os.chmod(item, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644
+            _chmod_quiet(item, stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)  # 0644

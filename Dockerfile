@@ -79,4 +79,7 @@ EXPOSE ${NEBULA_MANAGER_PORT}
 ENV NEBULA_MANAGER_HOST=0.0.0.0
 ENV NEBULA_MANAGER_PORT=${NEBULA_MANAGER_PORT}
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "3000"]
+# B5: shell-форма CMD — ENV NEBULA_MANAGER_HOST/PORT читаются при старте
+# контейнера (раньше порт был захардкожен, ENV были мёртвыми). Значения по
+# умолчанию подставляются из ENV выше; docker run -e переопределяет.
+CMD ["sh", "-c", "uvicorn main:app --host \"${NEBULA_MANAGER_HOST:-0.0.0.0}\" --port \"${NEBULA_MANAGER_PORT:-3000}\""]

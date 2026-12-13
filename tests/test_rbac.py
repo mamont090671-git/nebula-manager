@@ -148,6 +148,47 @@ def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
     assert sec.resolve_identity({"x-api-token": "old-token-value"}) is None
 
 
+class TestB5DockerEnvResilience:
+    """B5: .env как каталог / read-only (docker-монтирование) не роняет старт и запросы."""
+
+    def test_write_token_best_effort_when_env_is_directory(self, monkeypatch, tmp_path):
+        env_dir = tmp_path
+        (env_dir / ".env").mkdir()  # docker создаёт каталог вместо файла
+        monkeypatch.setattr(sec, "_get_project_dir", lambda: env_dir)
+        monkeypatch.setenv("NEBULA_MANAGER_API_TOKEN", "")
+        monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
+        # не должно бросать; токен живёт в os.environ
+        sec._write_token_to_env("tok-123", 999)
+        import os
+
+        assert os.environ["NEBULA_MANAGER_API_TOKEN"] == "tok-123"
+        assert sec.API_TOKEN == "tok-123"
+
+    def test_load_token_returns_none_when_env_is_directory(self, monkeypatch, tmp_path):
+        (tmp_path / ".env").mkdir()
+        assert sec._load_token(tmp_path) is None
+
+    def test_ensure_initial_token_survives_env_directory(self, monkeypatch, tmp_path):
+        (tmp_path / ".env").mkdir()
+        monkeypatch.setattr(sec, "_get_project_dir", lambda: tmp_path)
+        monkeypatch.delenv("NEBULA_MANAGER_API_TOKEN", raising=False)
+        monkeypatch.delenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", raising=False)
+        sec.ensure_initial_token()  # не должно падать
+        import os
+
+        assert len(os.environ.get("NEBULA_MANAGER_API_TOKEN", "")) >= 32
+
+    def test_dockerfile_cmd_reads_env_port(self):
+        """CMD Dockerfile должен читать NEBULA_MANAGER_PORT из ENV, а не хардкодить 3000."""
+        from pathlib import Path
+
+        dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
+        cmd_line = [ln for ln in dockerfile.splitlines() if ln.startswith("CMD")]
+        assert len(cmd_line) == 1
+        assert "NEBULA_MANAGER_PORT" in cmd_line[0]
+        assert "NEBULA_MANAGER_HOST" in cmd_line[0]
+
+
 # ── /api/tokens endpoints ──
 
 

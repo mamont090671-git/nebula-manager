@@ -8,17 +8,22 @@ _PROJECT_DIR = Path(__file__).resolve().parent.parent
 def _load_env_file() -> dict[str, str]:
     """Read .env file into a dict."""
     env_path = _PROJECT_DIR / ".env"
-    if not env_path.exists():
+    # B5: is_file() + try/except — .env как каталог (docker-монтирование) не роняет
+    # запросы: get_host/get_port/allow_* возвращают дефолты
+    try:
+        if not env_path.is_file():
+            return {}
+        data: dict[str, str] = {}
+        for line in env_path.read_text().splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" in line:
+                key, value = line.split("=", 1)
+                data[key.strip()] = value.strip()
+        return data
+    except OSError:
         return {}
-    data: dict[str, str] = {}
-    for line in env_path.read_text().splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" in line:
-            key, value = line.split("=", 1)
-            data[key.strip()] = value.strip()
-    return data
 
 
 def get_host() -> str:

@@ -94,12 +94,17 @@ if not _AT:
         sec.API_TOKEN = loaded
 
 # ── Load NEBULA_CA_PASSPHRASE from .env at startup ──
-if ENV_PATH.exists():
-    for line in ENV_PATH.read_text().splitlines():
-        if "=" in line and not line.startswith("#"):
-            k, v = line.split("=", 1)
-            if k in ("NEBULA_CA_PASSPHRASE",):
-                os.environ[k] = v
+# B5: try/except OSError — если .env заменён каталогом (docker-монтирование
+# несуществующего файла), import не должен падать
+try:
+    if ENV_PATH.is_file():
+        for line in ENV_PATH.read_text().splitlines():
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                if k in ("NEBULA_CA_PASSPHRASE",):
+                    os.environ[k] = v
+except OSError:
+    pass
 
 
 # ── Helper functions ──
