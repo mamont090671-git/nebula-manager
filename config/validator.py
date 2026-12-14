@@ -76,6 +76,11 @@ class ConfigValidator:
 
             # node_name, ssh_target, ip_suffix, _map_id validation
             # (NODE_NAME_RE — модульный импорт из config.security, единый источник)
+            # F5 аудита 2026-12-14: ЖЁСТКИЙ ЗАПРЕТ на дубли ip_suffix внутри сети —
+            # два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix),
+            # что ломает маршрутизацию overlay. Единая точка: save_validated_config →
+            # validate покрывает все пути записи (POST /api/config, /import, /map/import).
+            suffix_owner: dict[int, str] = {}
             for label, nodes in [
                 ("lighthouse", config_dict.get("lighthouse", {})),
                 ("host", config_dict.get("hosts", {})),
@@ -102,10 +107,17 @@ class ConfigValidator:
                         if suffix is not None:
                             try:
                                 s = int(suffix)
-                                if not (1 <= s <= 254):
-                                    return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
                             except (ValueError, TypeError):
                                 return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
+                            if not (1 <= s <= 254):
+                                return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
+                            # F5: дубль ip_suffix → 400 с именем занявшего узла
+                            if s in suffix_owner:
+                                return False, (
+                                    f"{label} '{name}': ip_suffix={s} уже занят узлом "
+                                    f"'{suffix_owner[s]}' — ip_suffix уникален внутри сети (1-254)"
+                                )
+                            suffix_owner[s] = name
                         # advertised_routes: список CIDR; требует nebula_ip у узла-шлюза (D3/D5)
                         adv = data.get("advertised_routes") or []
                         if not isinstance(adv, list):

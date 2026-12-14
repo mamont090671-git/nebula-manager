@@ -209,7 +209,8 @@ def test_generate_reads_net_name_once(client, iso, monkeypatch):
         f"h{i}": {
             "groups": "home",
             "nebula_ip": {"ipv4": f"192.168.20.{100 + i}/24"},
-            "ip_suffix": 100 + i,
+            # F5: suffix уникален внутри сети — 110+i не коллидирует с lighthouse (101)
+            "ip_suffix": 110 + i,
             "port": "0",
         }
         for i in range(5)

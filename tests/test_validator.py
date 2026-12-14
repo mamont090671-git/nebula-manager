@@ -147,6 +147,39 @@ class TestValidateConfigSafe:
         )
         assert is_valid is True, error
 
+    def test_duplicate_ip_suffix_rejected(self):
+        """F5 аудита 2026-12-14: дубль ip_suffix внутри сети → невалиен (жёсткий блок).
+
+        Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
+        конфликт маршрутизации overlay. Требование пользователя: suffix уникален.
+        """
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 101}},
+                "hosts": {
+                    "h-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 100},
+                    "h-2": {"nebula_ip": {"ipv4": "192.168.10.3/24"}, "ip_suffix": 101},
+                },
+            }
+        )
+        assert is_valid is False
+        assert "101" in error and "lh-1" in error
+
+    def test_unique_ip_suffixes_accepted(self):
+        """F5: разные suffix проходят (страховка от ложного срабатывания)."""
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {
+                    "h-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 2},
+                    "h-2": {"nebula_ip": {"ipv4": "192.168.10.3/24"}, "ip_suffix": 3},
+                },
+            }
+        )
+        assert is_valid is True, error
+
     def test_missing_lighthouse(self):
         """Валидация требует хотя бы один lighthouse."""
         is_valid, error = ConfigValidator.validate(
