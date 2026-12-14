@@ -14,7 +14,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 
 from config.security import purge_network_tokens, validate_network_name
-from config.server_config import atomic_write_text
+from config.server_config import atomic_write_text, write_lock
 
 from . import shared
 
@@ -106,35 +106,41 @@ async def create_network(request: Request):
         raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
 
     path = shared.NETWORKS_DIR / f"{name}.yaml"
-    # ЖЁСТКИЙ ЗАПРЕТ: двух сетей с одинаковым именем не быть.
-    # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя (на Linux это
-    # два файла, а tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
-    if shared.NETWORKS_DIR.exists():
-        for p in sorted(shared.NETWORKS_DIR.glob("*.yaml")):
-            if p.stem.lower() == name.lower():
-                raise HTTPException(
-                    status_code=409,
-                    detail=f"Сеть '{name}' уже существует (файл {p.name}); имена сетей уникальны без учёта регистра",
-                )
-    # имя сети не должно коллизировать с каталогом output/<имя> —
-    # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
-    if (shared.OUTPUT_DIR / name).exists():
-        raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
+    # Check-then-write под process-wide локом: иначе два одновременных создания
+    # одной сети оба пройдут проверку дубля (glob до записи) и запишут файл.
+    # write_lock — RLock (ср. save_validated_config): вложенный захват не дедлокится.
+    with write_lock():
+        # ЖЁСТКИЙ ЗАПРЕТ: двух сетей с одинаковым именем не быть.
+        # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя (на Linux это
+        # два файла, а tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
+        if shared.NETWORKS_DIR.exists():
+            for p in sorted(shared.NETWORKS_DIR.glob("*.yaml")):
+                if p.stem.lower() == name.lower():
+                    raise HTTPException(
+                        status_code=409,
+                        detail=(
+                            f"Сеть '{name}' уже существует (файл {p.name}); имена сетей уникальны без учёта регистра"
+                        ),
+                    )
+        # имя сети не должно коллизировать с каталогом output/<имя> —
+        # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
+        if (shared.OUTPUT_DIR / name).exists():
+            raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
 
-    empty = _empty_network(name)
-    # ЖЁСТКИЙ ЗАПРЕТ: overlay-подсети разных сетей не пересекаются.
-    # Авто-адресация обычно уже выдаёт свободную подсеть — это страховка (напр.,
-    # две сети без якоря получили бы одинаковый фолбэк 0.0.0.0/32).
-    conflicts = shared.find_overlay_conflicts(name, empty)
-    if conflicts:
-        raise HTTPException(
-            status_code=400,
-            detail="ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — "
-            + "; ".join(conflicts)
-            + ". Выберите другую подсеть.",
-        )
-    shared.ensure_networks_dir()
-    atomic_write_text(path, yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
+        empty = _empty_network(name)
+        # ЖЁСТКИЙ ЗАПРЕТ: overlay-подсети разных сетей не пересекаются.
+        # Авто-адресация обычно уже выдаёт свободную подсеть — это страховка (напр.,
+        # две сети без якоря получили бы одинаковый фолбэк 0.0.0.0/32).
+        conflicts = shared.find_overlay_conflicts(name, empty)
+        if conflicts:
+            raise HTTPException(
+                status_code=400,
+                detail="ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — "
+                + "; ".join(conflicts)
+                + ". Выберите другую подсеть.",
+            )
+        shared.ensure_networks_dir()
+        atomic_write_text(path, yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
 
 

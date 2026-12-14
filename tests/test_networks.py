@@ -6,6 +6,7 @@
 
 import os
 import sys
+import threading
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -503,6 +504,29 @@ def test_create_network_duplicate_case_insensitive_409(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "OFFICE"}).status_code == 409
     assert client.post("/api/networks", headers=SUPER, json={"name": "Office"}).status_code == 409
     assert sorted(p.stem for p in iso["networks_dir"].glob("*.yaml")) == ["office"]
+
+
+def test_create_network_concurrent_same_name_single_winner(client, iso):
+    """Конкурентное создание ОДНОЙ сети → ровно один 200, остальные 409, файл один.
+
+    Якорь write_lock в create_network (check-then-write: glob дублей → запись).
+    """
+    results = []
+    rlock = threading.Lock()
+
+    def creator():
+        r = client.post("/api/networks", headers=SUPER, json={"name": "race"})
+        with rlock:
+            results.append(r.status_code)
+
+    threads = [threading.Thread(target=creator) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert results.count(200) == 1, results
+    assert all(c == 409 for c in results if c != 200), results
+    assert sorted(p.stem for p in iso["networks_dir"].glob("*.yaml")) == ["race"]
 
 
 def test_save_config_overlay_overlap_400(client, iso):
