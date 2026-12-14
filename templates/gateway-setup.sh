@@ -173,7 +173,7 @@ case "$MODE" in
     ;;
 esac
 
-# ── 5. Persistence (D8): self-install + systemd oneshot-юнит ──
+# ── 5. Persistence: self-install + systemd oneshot-юнит ──
 # Скрипт копирует себя в /usr/local/sbin и ставит oneshot-юнит, выполняющий его
 # при каждой загрузке (After=network-online). Юнит идемпотентен: все шаги
 # выше безопасны при повторном выполнении.

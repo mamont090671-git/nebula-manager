@@ -127,7 +127,7 @@ class TestCertsGenerateCA:
 
         with (
             patch("api.shared.OUTPUT_DIR", clean_output),
-            # F4: find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
+            # find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
             patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
             patch("api.certs.subprocess.run", side_effect=side_effect),
         ):
@@ -151,7 +151,7 @@ class TestCertsGenerateCA:
 
         with (
             patch("api.shared.OUTPUT_DIR", clean_output),
-            # F4: find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
+            # find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
             patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
             patch("api.certs.subprocess.run", side_effect=side_effect),
         ):
@@ -207,7 +207,7 @@ class TestCertsGenerateHostCerts:
         with (
             patch("api.shared.OUTPUT_DIR", tmp_path / "output"),
             patch("subprocess.run", return_value=mock_result),
-            # F4: find_nebula_cert использует shutil.which (не subprocess ["which"]);
+            # find_nebula_cert использует shutil.which (не subprocess ["which"]);
             # на CI нет for-all/nebula-cert — без этого патча None → RuntimeError
             patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
         ):
@@ -263,7 +263,7 @@ class TestDeployDryRun:
             assert any(s.get("node") == "lh-1" for s in body["would_skip"])
 
     def test_b4_dry_run_skips_physical(self, client, tmp_path, monkeypatch):
-        """B4: printer/storage с ssh_target пропускаются в dry-run И в push
+        """printer/storage с ssh_target пропускаются в dry-run И в push
         (единый фильтр deploy_configs) — раньше push их деплоил."""
         import yaml
 
@@ -383,7 +383,7 @@ class TestAnsibleInventory:
 
 
 class TestLifespanPaths:
-    """B3: lifespan использует shared.CONFIG_PATH (учитывает NEBULA_CONFIG_PATH), а не хардкод main.py."""
+    """lifespan использует shared.CONFIG_PATH (учитывает NEBULA_CONFIG_PATH), а не хардкод main.py."""
 
     async def test_lifespan_restores_backup_into_override_path(self, tmp_path, monkeypatch):
         from fastapi import FastAPI
@@ -399,6 +399,6 @@ class TestLifespanPaths:
         async with lifespan(FastAPI()):
             pass
 
-        # Суть B3: восстановление из .bak прошло В OVERRIDE-путь (monkeypatched CONFIG_PATH).
+        # Суть восстановление из .bak прошло В OVERRIDE-путь (monkeypatched CONFIG_PATH).
         # Миграция dev-имён дополнительно добавляет строку dev — не предмет этого теста.
         assert "net-name: restored-net" in cfg.read_text()

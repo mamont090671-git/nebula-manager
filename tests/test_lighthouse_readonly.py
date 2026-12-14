@@ -1,6 +1,6 @@
-"""Фаза 4: маяк read-only для админа сети (D5/A3/A5).
+"""маяк read-only для админа сети.
 
-Принуждение D5 выполняется на бэкенде во ВСЕХ путях записи мастер-конфига
+Принуждение выполняется на бэкенде во ВСЕХ путях записи мастер-конфига
 (/api/map/import, POST /api/config, POST /api/config/import) — скрытие кнопок
 в UI не является защитой. Все файловые операции изолированы (tmp_path).
 """
@@ -68,7 +68,7 @@ def _payload_with_lighthouse():
     }
 
 
-# ── A3: сидинг маяка-заглушки при создании сети ──
+# ── сидинг маяка-заглушки при создании сети ──
 
 
 def test_create_network_seeds_placeholder_lighthouse(client, iso):
@@ -82,7 +82,7 @@ def test_create_network_seeds_placeholder_lighthouse(client, iso):
     assert lh["office"]["_placeholder"] is True
 
 
-# ── D5: принуждение lighthouse-секции во всех путях записи ──
+# ── принуждение lighthouse-секции во всех путях записи ──
 
 
 def test_admin_map_import_lighthouse_enforced(client, iso):
@@ -162,7 +162,7 @@ def test_admin_import_config_multipart_enforced(client, iso):
 
 
 def test_admin_first_write_seeds_placeholder(client, iso):
-    # Админ сети пишет конфиг ДО создания файла сети → сидинг-заглушка (D2-поток)
+    # Админ сети пишет конфиг ДО создания файла сети → сидинг-заглушка
     evil = {
         "net-name": "office-net",
         "lighthouse": {
@@ -240,14 +240,14 @@ def test_superadmin_cannot_disable_lighthouse_relay_via_post_config(client, iso)
     assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
     data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
     assert data["lighthouse"]["office"]["am_relay"] is True
-    # Чужой lighthouse-ключ из payload по-прежнему отбрасывается (D5)
+    # Чужой lighthouse-ключ из payload по-прежнему отбрасывается
     cfg["lighthouse"]["evil"] = {"groups": "home", "nebula_ip": {"ipv4": "10.9.9.9"}, "ip_suffix": 9}
     assert client.post("/api/config", headers=H, json=cfg).status_code == 200
     data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
     assert "evil" not in data["lighthouse"]
 
 
-# ── A5: деплой маяка — только супер-админ ──
+# ── деплой маяка — только супер-админ ──
 
 
 def test_admin_deploy_single_lighthouse_403(client, iso):
@@ -326,7 +326,7 @@ def test_admin_push_lighthouse_skipped_with_reason(client, iso, monkeypatch):
     assert any(s["node"] == "office" and "super-admin" in s["reason"] for s in skipped)
 
 
-# ── D5: export-node архива маяка для админа сети — 403 ──
+# ── export-node архива маяка для админа сети — 403 ──
 
 
 def test_admin_export_node_lighthouse_403(client, iso):

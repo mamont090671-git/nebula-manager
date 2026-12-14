@@ -22,7 +22,7 @@ async def generate_ca(request: Request):
     """Generate CA certificate (with optional passphrase)."""
     import asyncio
 
-    # A7 аудита 2026-12-14: единый разбор тела (A10) — битый JSON → 400,
+    # единый разбор тела — битый JSON → 400,
     # пустое тело → {}, не-объект → {}
     body = await shared._json_body(request)
     passphrase = body.get("passphrase", "") if body else ""
@@ -72,7 +72,7 @@ async def generate_host_certs(request: Request):
     """Generate host certificates for all nodes."""
     import asyncio
 
-    # A7 аудита 2026-12-14: единый разбор тела (A10)
+    # единый разбор тела
     body = await shared._json_body(request)
     passphrase = body.get("passphrase", "") if body else ""
 
@@ -80,7 +80,7 @@ async def generate_host_certs(request: Request):
         config = shared.val.load_config()
         if config is None:
             raise HTTPException(status_code=400, detail="Invalid config")
-        # D5: админ сети не перевыпускает certs маяка — только супер-админ
+        # админ сети не перевыпускает certs маяка — только супер-админ
         if shared.is_network_admin(request):
             config = {**config, "lighthouse": {}}
         return shared.gen.generate_host_certs(
@@ -169,7 +169,7 @@ def ca_key_status():
 def expiring_certs(days: int = 30):
     """Список сертификатов, истекающих в течение N дней (read-only, НЕ перевыпускает).
 
-    F3 аудита ponytail 2026-12-14: имя прежнее «renew-expiring» обещало действие;
+    имя прежнее «renew-expiring» обещало действие;
     эндпоинт только перечисляет. Переименован в «expiring»; вызывающих в UI ноль.
     """
     status = certs_status()

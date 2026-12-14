@@ -1,6 +1,6 @@
 """Network registry tests: /api/networks CRUD, per-network storage.
 
-Фаза 2 плана Multi-network + RBAC (2026-12-11).
+плана Multi-network + RBAC.
 Все файловые операции изолированы через monkeypatch (tmp_path) — боевые каталоги не трогаются.
 """
 
@@ -175,7 +175,7 @@ def test_no_anchor_falls_back_to_placeholder(client, iso):
     assert "base_ipv4" not in lh
 
 
-# ── Уникальные порты сетей (требование 2026-12-12) ─────────────────────────
+# ── Уникальные порты сетей ─────────────────────────
 
 
 def _lh_port(iso, name):
@@ -242,7 +242,7 @@ def test_no_anchor_port_fallback_4242(client, iso):
 
 
 def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
-    """Миграция дублей портов (Фаза 2): default не трогается, дубли расходятся,
+    """Миграция дублей портов: default не трогается, дубли расходятся,
     бэкапы создаются, повторный запуск — no-op."""
     monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
     iso["config_path"].write_text(
@@ -279,7 +279,7 @@ def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
     assert shared.migrate_duplicate_network_ports() == []
 
 
-# ── dev = <net-name> (требование 2026-12-13) ─────────────────────────────
+# ── dev = <net-name> ─────────────────────────────
 
 
 def test_new_network_gets_dev_name(client, iso):
@@ -307,7 +307,7 @@ def test_save_config_forces_dev_name(client, iso):
 
 
 def test_save_config_dev_follows_incoming_net_name(client, iso):
-    """A4 аудита 2026-12-14: dev выводится из net-name ТЕЛА запроса.
+    """dev выводится из net-name ТЕЛА запроса.
 
     Без фикса dev брался из current_net_name() (СОХРАНЁННЫЙ файл) → при
     переименовании сети в этом же POST dev оставался старым до рестарта.
@@ -329,7 +329,7 @@ def test_save_config_dev_follows_incoming_net_name(client, iso):
 
 
 def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
-    """N5: boot-конфиг map/import пишет dev = <net-name> БЕЗ префикса "nebula-"."""
+    """boot-конфиг map/import пишет dev = <net-name> БЕЗ префикса "nebula-"."""
     missing = tmp_path / "missing-config.yaml"
     monkeypatch.setattr(shared, "CONFIG_PATH", missing)
     payload = {
@@ -352,7 +352,7 @@ def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
 
 
 def test_map_import_boot_named_network_dev(client, iso, monkeypatch):
-    """N5: boot именованной сети (админский токен, файла ещё нет) → dev = <имя-сети>."""
+    """boot именованной сети (админский токен, файла ещё нет) → dev = <имя-сети>."""
     monkeypatch.setattr(shared, "CONFIG_PATH", iso["networks_dir"] / "nonexistent-default.yaml")
     admin_token = sec.issue_token("office")
     payload = {"nodes": [], "links": []}
@@ -394,7 +394,7 @@ def test_migrate_network_dev_names(client, iso, monkeypatch):
 
 
 def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypatch):
-    """Дизайн (2026-12-12): маяк ОДИН — машина приложения. Публичный IP и ssh-хост
+    """Дизайн: маяк ОДИН — машина приложения. Публичный IP и ssh-хост
     во всех сетях одинаковы (копируются из default); сети отличаются только nebula IP
     и портом. Папка деплоя новой сети на маяке: /etc/nebula-<имя-сети>."""
     # В default-сети есть маяк с public_ip и ssh_target
@@ -431,12 +431,12 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
     assert lh["ssh_target"] == "root@203.0.113.9"
     # Тип маяка — всегда "server" (единственный тип маяка; в UI-селекте нет "lighthouse")
     assert lh["_node_type"] == "server"
-    # Авто-адресация (требование 2026-12-12): новая сеть получает следующую
+    # Авто-адресация: новая сеть получает следующую
     # свободную подсеть от якоря default: 192.168.10.0/24 → 192.168.11.0/24,
     # хост маяка = base + ip_suffix якоря (нет suffix → 1)
     assert lh["nebula_ip"]["ipv4"] == "192.168.11.1"
     assert lh["base_ipv4"] == "192.168.11.0"
-    # Уникальные порты сетей (требование 2026-12-12): default держит 4242,
+    # Уникальные порты сетей: default держит 4242,
     # новая сеть получает первый свободный — 4243
     assert lh["port"] == "4243"
 
@@ -461,7 +461,7 @@ def test_create_network_super(client, iso):
     data = yaml.safe_load(path.read_text())
     assert data["net-name"] == "office"
     assert data["hosts"] == {}
-    # A3: маяк-заглушка появляется автоматически при создании сети
+    # маяк-заглушка появляется автоматически при создании сети
     lh = data["lighthouse"]
     assert list(lh) == ["office"]
     assert lh["office"]["am_lighthouse"] is True
@@ -494,7 +494,7 @@ def test_create_network_admin_only_own(client, iso):
     assert r.status_code == 403
 
 
-# ── ЖЁСТКИЙ ЗАПРЕТ: дубли имён и пересечение overlay-подсетей (требование 2026-12-13) ──
+# ── ЖЁСТКИЙ ЗАПРЕТ: дубли имён и пересечение overlay-подсетей ──
 
 
 def test_create_network_duplicate_case_insensitive_409(client, iso):
@@ -598,7 +598,7 @@ def test_save_config_overlay_no_overlap_200(client, iso):
 
 def test_delete_network_super(client, iso):
     client.post("/api/networks", headers=SUPER, json={"name": "office"})
-    # N6: сирота .bak (как создаёт migrate_duplicate_network_ports) удаляется вместе с сетью
+    # сирота .bak (как создаёт migrate_duplicate_network_ports) удаляется вместе с сетью
     (iso["networks_dir"] / "office.yaml.bak").write_text("stale")
     r = client.delete("/api/networks/office", headers=SUPER)
     assert r.status_code == 200
@@ -623,7 +623,7 @@ def test_delete_network_admin_forbidden(client, iso):
 
 
 def test_delete_network_purges_its_tokens(client, iso):
-    """A2 аудита 2026-12-14: удаление сети вычищает её токены из tokens.yaml.
+    """удаление сети вычищает её токены из tokens.yaml.
 
     Без фикса токен бывшего админа сети продолжает аутентифицировать
     (resolve_identity → role=network) и позволяет воскресить сеть.

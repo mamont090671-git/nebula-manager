@@ -68,7 +68,7 @@ def import_map(data: dict, request: Request):
         _net_name = "nebula-net" if _name == "default" else _name
         boot = {"net-name": _net_name, "dev": _net_name}
         if is_net_admin:
-            # A3/D5: маяк-заглушка для сети админа появляется автоматически
+            # маяк-заглушка для сети админа появляется автоматически
             boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}
         with open(shared.active_config_path(), "w", encoding="utf-8") as f:
             yaml.dump(boot, f)
@@ -81,7 +81,7 @@ def import_map(data: dict, request: Request):
     links = data.get("links", [])
 
     config = shared.val.load_config() or {}
-    # N5 (требование 2026-12-13): dev = <net-name> БЕЗ префикса "nebula-" — та же
+    # dev = <net-name> БЕЗ префикса "nebula-" — та же
     # инвариантность, что в save_config (api/config.py). Заменяем ЛЮБОЕ значение из
     # хранилища/payload: boot-файл мог быть записан без dev, load_config() возвращает
     # None на конфиге без lighthouse — здесь dev всегда приводится к net-name.
@@ -137,7 +137,7 @@ def import_map(data: dict, request: Request):
             entry["base_ipv4"] = node["base_ipv4"]
         if node.get("base_ipv6"):
             entry["base_ipv6"] = node["base_ipv6"]
-        # Advertised Routes (D1/D4): список CIDR, нормализация через ip_network(strict=False)
+        # Advertised Routes: список CIDR, нормализация через ip_network(strict=False)
         adv_raw = node.get("advertised_routes") or []
         if isinstance(adv_raw, str):
             adv_raw = [s.strip() for s in adv_raw.split(",") if s.strip()]
@@ -150,7 +150,7 @@ def import_map(data: dict, request: Request):
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
-                continue  # D5: маяк read-only для админа сети (am_relay принудительно true)
+                continue  # маяк read-only для админа сети (am_relay принудительно true)
             entry["am_lighthouse"] = True
             entry["am_relay"] = node.get("is_relay", False)
             # deployable: false для узлов без Nebula
@@ -158,7 +158,7 @@ def import_map(data: dict, request: Request):
             new_lighthouse[name] = entry
         else:
             entry["am_relay"] = node.get("is_relay", False)
-            # deployable: false только для типов БЕЗ Nebula-агента (C1: PHYSICAL_TYPES).
+            # deployable: false только для типов БЕЗ Nebula-агента (PHYSICAL_TYPES).
             # phone НЕ исключается: телефон — клиент Nebula, ему нужны config.yaml/ca.crt,
             # но по SSH он не деплоится (фильтр NO_DEPLOY_TYPES в deployer.py и deploy.sh-цикле).
             entry["_deployable"] = has_nebula and node.get("type") not in PHYSICAL_TYPES
@@ -169,7 +169,7 @@ def import_map(data: dict, request: Request):
             if target:
                 target["use_relays"] = node["use_relays"]
 
-    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    # принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     config = shared.apply_lighthouse_enforcement(request, config)
     if not is_net_admin:
         config["lighthouse"] = new_lighthouse
@@ -256,7 +256,7 @@ def export_map():
             "ipv6_nebula": nebula_ip.get("ipv6", ""),
             "port_nebula": data.get("port", "4242"),
             "ip_public": data.get("public_ip", ""),
-            "groups": _norm_groups(groups),  # A6 аудита 2026-12-14: единый нормализатор (str|list → список имён)
+            "groups": _norm_groups(groups),  # единый нормализатор (str|list → список имён)
             "is_lh": is_lh,
             "is_relay": data.get("am_relay", False),
             "use_relays": data.get("use_relays", False),

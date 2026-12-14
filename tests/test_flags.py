@@ -1,4 +1,4 @@
-"""F6 аудита 2026-12-14: опциональные кнопки тулбара Deploy и Networks.
+"""опциональные кнопки тулбара Deploy и Networks.
 
 Флаги .env ALLOW_DEPLOY / ALLOW_NETWORKS по аналогии с ALLOW_SHUTDOWN:
 - ALLOW_DEPLOY=false → POST /api/deploy/push (массовый деплой) = 403;

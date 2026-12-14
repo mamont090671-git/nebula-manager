@@ -46,8 +46,8 @@ def _net_name_of(name: str) -> str:
 def _empty_network(name: str) -> dict:
     """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml).
 
-    A3: маяк появляется в каждой сети автоматически при создании (заглушка;
-    точный IP/порт задаёт супер-админ). Для админа сети маяк READ-ONLY (D5).
+    маяк появляется в каждой сети автоматически при создании (заглушка;
+    точный IP/порт задаёт супер-админ). Для админа сети маяк READ-ONLY.
     """
     return {
         "net-name": name,
@@ -66,7 +66,7 @@ def get_networks(request: Request):
     """Список сетей. Супер-админ видит все; админ сети — только свою (даже до создания файла).
 
     net_names: отображаемое имя каждой сети (net-name из её конфига) — для кнопок
-    переключения в UI (требование 2026-12-12: кнопки показывают ИМЯ СЕТИ).
+    переключения в UI.
     """
     ident = _identity(request)
     is_network = ident.get("role") == "network"
@@ -105,7 +105,7 @@ async def create_network(request: Request):
         raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
 
     path = shared.NETWORKS_DIR / f"{name}.yaml"
-    # ЖЁСТКИЙ ЗАПРЕТ (2026-12-13): двух сетей с одинаковым именем не быть.
+    # ЖЁСТКИЙ ЗАПРЕТ: двух сетей с одинаковым именем не быть.
     # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя (на Linux это
     # два файла, а tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
     if shared.NETWORKS_DIR.exists():
@@ -115,13 +115,13 @@ async def create_network(request: Request):
                     status_code=409,
                     detail=f"Сеть '{name}' уже существует (файл {p.name}); имена сетей уникальны без учёта регистра",
                 )
-    # Фаза 5: имя сети не должно коллизировать с каталогом output/<имя> —
+    # имя сети не должно коллизировать с каталогом output/<имя> —
     # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
     if (shared.OUTPUT_DIR / name).exists():
         raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
 
     empty = _empty_network(name)
-    # ЖЁСТКИЙ ЗАПРЕТ (2026-12-13): overlay-подсети разных сетей не пересекаются.
+    # ЖЁСТКИЙ ЗАПРЕТ: overlay-подсети разных сетей не пересекаются.
     # Авто-адресация обычно уже выдаёт свободную подсеть — это страховка (напр.,
     # две сети без якоря получили бы одинаковый фолбэк 0.0.0.0/32).
     conflicts = shared.find_overlay_conflicts(name, empty)
@@ -152,10 +152,10 @@ def delete_network(request: Request, name: str):
     path = shared.NETWORKS_DIR / f"{name}.yaml"
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
-    # N6: сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
+    # сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
     path.with_name(path.name + ".bak").unlink(missing_ok=True)
     path.unlink()
-    # A2 аудита 2026-12-14: вычистить токены, привязанные к удалённой сети —
+    # вычистить токены, привязанные к удалённой сети —
     # иначе токен бывшего админа продолжает аутентифицировать и позволяет
     # воскресить сеть (create_network разрешает админу сети только его имя).
     tokens_purged = purge_network_tokens(name)

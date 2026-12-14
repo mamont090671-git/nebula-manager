@@ -311,13 +311,13 @@ class TestConfigExportImport:
         ids=["empty", "list", "int", "str"],
     )
     def test_import_nondict_yaml_400(self, client, payload):
-        """F1 аудита ponytail 2026-12-14: не-dict YAML → 400, а не 500 (класс A10)."""
+        """не-dict YAML → 400, а не 500 ."""
         resp = client.post("/api/config/import", files={"file": ("config.yaml", payload, "text/yaml")})
         assert resp.status_code == 400, f"{resp.status_code}: {resp.text[:200]}"
 
 
 class TestDuplicateIpSuffixBlocked:
-    """F5 аудита 2026-12-14: дубль ip_suffix → 400 на всех путях записи (единая точка validate)."""
+    """дубль ip_suffix → 400 на всех путях записи (единая точка validate)."""
 
     def _two_hosts_same_suffix(self):
         return {
@@ -366,7 +366,7 @@ class TestGenerateConfigs:
 
 
 class TestBrokenJsonBody:
-    """A10: битый JSON в теле → 400, а не 500 (единый хелпер shared._json_body)."""
+    """битый JSON в теле → 400, а не 500 (единый хелпер shared._json_body)."""
 
     BROKEN = b'{"name": "office", broken'
 
@@ -379,7 +379,7 @@ class TestBrokenJsonBody:
             "/api/env/set",
             "/api/deploy/remove",
             "/api/deploy/deploy-single",
-            # A7 аудита 2026-12-14: certs-эндпоинты переведены на shared._json_body
+            # certs-эндпоинты переведены на shared._json_body
             "/api/certs/generate-ca",
             "/api/certs/generate-host-certs",
         ],

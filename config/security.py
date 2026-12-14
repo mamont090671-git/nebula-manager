@@ -34,7 +34,7 @@ def _refresh_token_vars() -> None:
 
 
 def _load_token(env_dir: Path) -> str | None:
-    # A7: единственный парсер .env — server_config.load_env_file (B5: .env как
+    # единственный парсер .env — server_config.load_env_file (.env как
     # каталог/недоступен best-effort внутри парсера, старт не падает)
     return load_env_file(env_dir / ".env").get("NEBULA_MANAGER_API_TOKEN") or None
 
@@ -42,7 +42,7 @@ def _load_token(env_dir: Path) -> str | None:
 def _write_token_to_env(token: str, expires_at: int) -> None:
     """Единая точка записи супер-токена: .env (0600) + os.environ + модульные переменные.
 
-    B5: запись .env — best-effort. При read-only монтировании (.env:ro в compose)
+    запись .env — best-effort. При read-only монтировании (.env:ro в compose)
     или когда .env — каталог (docker создаёт каталог при монтировании несуществующего
     файла) OSError не роняет старт: токен живёт в os.environ на время процесса,
     предупреждение идёт в stderr.
@@ -51,7 +51,7 @@ def _write_token_to_env(token: str, expires_at: int) -> None:
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
     env_path = _get_project_dir() / ".env"
     lines = []
-    # B5: is_file() + try/except — если .env заменён каталогом (docker-монтирование)
+    # is_file() + try/except — если .env заменён каталогом (docker-монтирование)
     # или недоступен на чтение (0600 чужого пользователя в контейнере),
     # read_text бросил бы OSError до best-effort записи
     try:
@@ -83,7 +83,7 @@ def ensure_initial_token() -> None:
     token = _load_token(_get_project_dir())
     if token:
         # Токен есть — только синхронизировать expires_at из .env, не трогаем файл
-        # A7: expires_at тоже через единственный парсер load_env_file
+        # expires_at тоже через единственный парсер load_env_file
         expires_at = int(load_env_file().get("NEBULA_MANAGER_TOKEN_EXPIRES_AT") or 0)
         os.environ["NEBULA_MANAGER_API_TOKEN"] = token
         os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
@@ -153,13 +153,13 @@ def resolve_identity(headers: dict) -> dict | None:
 
 NETWORK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,15}$")
 # Имя узла (ключ lighthouse/hosts) и _map_id: [a-zA-Z0-9_-]+ без лимита длины.
-# Единый источник — используется в config/validator.py (ключи + _map_id, A3 аудита
-# 2026-12-14) и api/map.py. _map_id уходит в onclick-атрибуты app.js сырой
+# Единый источник — используется в config/validator.py (ключи + _map_id) и
+# api/map.py. _map_id уходит в onclick-атрибуты app.js сырой
 # интерполяцией — невалидный id = XSS, поэтому режется на валидации (единая
 # точка для всех путей записи: POST /api/config, /import, /map/import).
 NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
-# A6 (Фаза 5): "ca" зарезервировано — output/ca/ является каталогом CA сети default;
+# "ca" зарезервировано — output/ca/ является каталогом CA сети default;
 # имя сети "ca" collided бы с ним (DELETE сети удалил бы CA боевой сети).
 RESERVED_NETWORK_NAMES = frozenset({"ca"})
 
@@ -258,7 +258,7 @@ def rotate_token() -> str:
 
 
 def purge_network_tokens(network: str) -> int:
-    """A2 аудита 2026-12-14: удалить все токены, привязанные к сети.
+    """удалить все токены, привязанные к сети.
 
     Вызывается из delete_network — иначе токен бывшего админа сети продолжает
     аутентифицировать (resolve_identity → role=network) и позволяет воскресить
@@ -279,7 +279,7 @@ def purge_network_tokens(network: str) -> int:
 
 
 def _chmod_quiet(path, mode: int) -> None:
-    """B5: chmod — best-effort. Bind-монтирования с хоста принадлежат другому uid
+    """chmod — best-effort. Bind-монтирования с хоста принадлежат другому uid
     (host 1000 vs контейнерный nebula 999) → EPERM; усиление прав не должно
     ронять приложение (тот же паттерн, что contextlib.suppress в ensure_networks_dir)."""
     with contextlib.suppress(OSError):

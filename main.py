@@ -26,7 +26,7 @@ from config.security import (  # noqa: E402
 from config.server_config import get_host, get_port  # noqa: E402
 
 # Project paths — единый источник: api.shared (чтёт NEBULA_CONFIG_PATH / NEBULA_MANAGER_NETWORKS_DIR).
-# B3: main.py больше не хардкодит CONFIG_PATH/OUTPUT_DIR/FOR_ALL_DIR — lifespan
+# main.py больше не хардкодит CONFIG_PATH/OUTPUT_DIR/FOR_ALL_DIR — lifespan
 # целил НЕ в тот путь при override. Пути читаются в момент вызова (атрибут модуля).
 
 
@@ -51,9 +51,9 @@ async def lifespan(app: FastAPI):
 
     secure_output_dir(shared.OUTPUT_DIR)
 
-    # Миграция дублей listen-портов между сетями (Фаза 2, 2026-12-12):
+    # Миграция дублей listen-портов между сетями:
     # идемпотентно при каждом старте; порт default-сети не трогается.
-    # Миграция dev-имён сетей (2026-12-12): dev = nebula-<имя-сети> у всех сетей.
+    # Миграция dev-имён сетей: dev = nebula-<имя-сети> у всех сетей.
     try:
         from api import shared as _shared
 
@@ -83,7 +83,7 @@ app = FastAPI(
 
 _NET_PATH_RE = re.compile(r"^/api/net/([^/]+)(?:/(.*))?$")
 
-# Серверные эндпоинты — только супер-админ (D5: админ сети не трогает сервер)
+# Серверные эндпоинты — только супер-админ (админ сети не трогает сервер)
 _SERVER_ONLY_PREFIXES = (
     "/api/env/set",
     "/api/tokens",
@@ -115,7 +115,7 @@ async def auth_middleware(request: Request, call_next):
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
-        # ── Фаза 3: резолв сети текущего запроса ──
+        # ── резолв сети текущего запроса ──
         # /api/net/<имя>/rest → /api/rest (роутер видит обычный путь),
         # ContextVar сети ставится для всех хендлеров (sync и async).
         m = _NET_PATH_RE.match(request.url.path)

@@ -78,7 +78,7 @@ class TestCollectPingTargets:
         assert ping_mod.collect_ping_targets(config) == ["192.168.10.1"]
 
     def test_flag_like_targets_dropped(self):
-        # B5.2: значения-флаги не должны попадать в argv fast_ping
+        # значения-флаги не должны попадать в argv fast_ping
         config = {
             "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.1"}, "public_ip": "-flagged"}},
             "hosts": {"h-1": {"ip_local": "10.0.0.1"}},

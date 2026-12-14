@@ -1,6 +1,6 @@
 """RBAC tests: resolve_identity, tokens.yaml storage, /api/tokens endpoints.
 
-Фаза 1 плана Multi-network + RBAC (2026-12-11).
+плана Multi-network + RBAC.
 """
 
 import hashlib
@@ -133,7 +133,7 @@ def test_identity_expired_super_token_rejected(tokens_env, monkeypatch):
 
 
 def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
-    """B2: _set_env_var(NEBULA_MANAGER_API_TOKEN) должен обновлять sec.API_TOKEN глобально,
+    """_set_env_var(NEBULA_MANAGER_API_TOKEN) должен обновлять sec.API_TOKEN глобально,
     иначе resolve_identity продолжит сравнивать со старым токеном до перезапуска."""
     from api import shared
 
@@ -149,7 +149,7 @@ def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
 
 
 class TestB5DockerEnvResilience:
-    """B5: .env как каталог / read-only (docker-монтирование) не роняет старт и запросы."""
+    """.env как каталог / read-only (docker-монтирование) не роняет старт и запросы."""
 
     def test_write_token_best_effort_when_env_is_directory(self, monkeypatch, tmp_path):
         env_dir = tmp_path
@@ -189,7 +189,7 @@ class TestB5DockerEnvResilience:
         assert "NEBULA_MANAGER_HOST" in cmd_line[0]
 
     def test_nebula_version_single_source(self):
-        """A7: NEBULA_VERSION в Dockerfile ARG должен совпадать с api/config.py — расхождение версий не проходит CI."""
+        """NEBULA_VERSION в Dockerfile ARG должен совпадать с api/config.py — расхождение версий не проходит CI."""
         import re
         from pathlib import Path
 
@@ -203,7 +203,7 @@ class TestB5DockerEnvResilience:
         )
 
     def test_set_env_var_survives_env_readonly(self, monkeypatch, tmp_path):
-        """N1: .env read-only (compose :ro) → _set_env_var не бросает, значение попадает в os.environ."""
+        """.env read-only (compose :ro) → _set_env_var не бросает, значение попадает в os.environ."""
         from api import shared
 
         env_file = tmp_path / ".env"
@@ -217,7 +217,7 @@ class TestB5DockerEnvResilience:
         assert os.environ["ALLOW_SHUTDOWN"] == "true"
 
     def test_set_env_var_survives_env_is_directory(self, monkeypatch, tmp_path):
-        """N1: .env — каталог (docker-монтирование) → _set_env_var не бросает."""
+        """.env — каталог (docker-монтирование) → _set_env_var не бросает."""
         from api import shared
 
         (tmp_path / ".env").mkdir()
@@ -229,7 +229,7 @@ class TestB5DockerEnvResilience:
         assert os.environ["ALLOW_SHUTDOWN"] == "true"
 
     def test_write_env_chmods_0600(self, monkeypatch, tmp_path):
-        """N2: .env, созданный через API, получает права 0600 (содержит токены)."""
+        """.env, созданный через API, получает права 0600 (содержит токены)."""
         from api import shared
 
         env_file = tmp_path / ".env"

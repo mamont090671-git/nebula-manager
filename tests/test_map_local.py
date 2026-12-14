@@ -139,7 +139,7 @@ class TestMapExportIsLocal:
         assert len(nodes) == 3
 
     def test_groups_string_normalized_via_norm_groups(self, client, tmp_path, monkeypatch):
-        """A6 аудита 2026-12-14: groups-строка 'home, admin' → ['home', 'admin'] (strip).
+        """groups-строка 'home, admin' → ['home', 'admin'] (strip).
 
         Инлайн-копия в map.py давала ['home', ' admin'] (пробел после запятой);
         _norm_groups — единый нормализатор проекта.

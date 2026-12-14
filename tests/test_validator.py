@@ -72,7 +72,7 @@ class TestValidateConfigSafe:
         ],
     )
     def test_net_name_format_validated(self, bad_name):
-        """A1 аудита 2026-12-14: net-name проходит NETWORK_NAME_RE {1,15}."""
+        """net-name проходит NETWORK_NAME_RE {1,15}."""
         is_valid, error = ConfigValidator.validate(
             {
                 "net-name": bad_name,
@@ -86,7 +86,7 @@ class TestValidateConfigSafe:
         assert "net-name" in error
 
     def test_net_name_valid_formats_accepted(self):
-        """A1: валидные net-name (латиница/цифры/-/_, 1-15) проходят."""
+        """валидные net-name (латиница/цифры/-/_, 1-15) проходят."""
         for good in ("net-homelab", "a", "ABC-123", "x" * 15):
             is_valid, error = ConfigValidator.validate(
                 {
@@ -109,7 +109,7 @@ class TestValidateConfigSafe:
         ],
     )
     def test_map_id_xss_rejected(self, evil_id):
-        """A3 аудита 2026-12-14: _map_id с кавычками/спецсимволами → невалиен.
+        """_map_id с кавычками/спецсимволами → невалиен.
 
         _map_id уходит в onclick-атрибуты app.js сырой интерполяцией ('${n.id}');
         валидатор — единая точка всех путей записи (save_config, /import, /map/import).
@@ -131,7 +131,7 @@ class TestValidateConfigSafe:
         assert "_map_id" in error
 
     def test_map_id_safe_accepted(self):
-        """A3: safe _map_id (UUID-подобный, [a-zA-Z0-9_-]) проходит."""
+        """safe _map_id (UUID-подобный, [a-zA-Z0-9_-]) проходит."""
         is_valid, error = ConfigValidator.validate(
             {
                 "net-name": "test",
@@ -148,7 +148,7 @@ class TestValidateConfigSafe:
         assert is_valid is True, error
 
     def test_duplicate_ip_suffix_rejected(self):
-        """F5 аудита 2026-12-14: дубль ip_suffix внутри сети → невалиен (жёсткий блок).
+        """дубль ip_suffix внутри сети → невалиен (жёсткий блок).
 
         Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
         конфликт маршрутизации overlay. Требование пользователя: suffix уникален.
@@ -167,7 +167,7 @@ class TestValidateConfigSafe:
         assert "101" in error and "lh-1" in error
 
     def test_unique_ip_suffixes_accepted(self):
-        """F5: разные suffix проходят (страховка от ложного срабатывания)."""
+        """разные suffix проходят (страховка от ложного срабатывания)."""
         is_valid, error = ConfigValidator.validate(
             {
                 "net-name": "test",
@@ -181,9 +181,9 @@ class TestValidateConfigSafe:
         assert is_valid is True, error
 
     def test_node_requires_ip_by_class(self):
-        """P3 аудита 2026-12-14: узел обязан иметь IP своего класса.
+        """узел обязан иметь IP своего класса.
 
-        Маппинг (утверждён пользователем): локальный класс (router/switch/firewall/
+        Маппинг: локальный класс (router/switch/firewall/
         ap/other/printer/storage) → ip_local обязателен; небула-класс (server/pc/
         phone + legacy без _node_type) → nebula_ip обязателен.
         """
@@ -228,7 +228,7 @@ class TestValidateConfigSafe:
         assert "Nebula IP" in error
 
     def test_duplicate_local_ip_rejected(self):
-        """P4 аудита 2026-12-14: дубль local IP внутри сети → невалиен («НИКАКИХ ДУБЛЕЙ»)."""
+        """дубль local IP внутри сети → невалиен («НИКАКИХ ДУБЛЕЙ»)."""
         is_valid, error = ConfigValidator.validate(
             {
                 "net-name": "test",

@@ -1,9 +1,9 @@
-"""Tests for unsafe_routes / advertised_routes (task_plan.md Rev.4, Фазы 1-8).
+"""Tests for unsafe_routes / advertised_routes .
 
 Покрыто:
-- Валидатор advertised_routes (D3/D5): невалидный CIDR, отсутствие nebula_ip, v6 без ipv6.
-- Генератор: build_unsafe_routes (D2 self-exclusion), render_config с all_nodes,
-  local_cidr-правила firewall (D6), -unsafe-networks в cmd сертификатов (C1).
+- Валидатор advertised_routes: невалидный CIDR, отсутствие nebula_ip, v6 без ipv6.
+- Генератор: build_unsafe_routes (self-exclusion), render_config с all_nodes,
+  local_cidr-правила firewall, -unsafe-networks в cmd сертификатов.
 - Round-trip import_map → export_map (PyYAML-питфолл с CIDR).
 - render_gateway_setup + bash -n синтаксис сгенерированного скрипта.
 - Интеграция: /api/config/generate создаёт gateway-setup.sh только у шлюзов,
@@ -61,7 +61,7 @@ def template(generator):
     return generator.load_template()
 
 
-# ── Фаза 1: валидатор ────────────────────────────────────────────────────
+# ── валидатор ────────────────────────────────────────────────────
 
 
 class TestValidatorAdvertisedRoutes:
@@ -86,14 +86,14 @@ class TestValidatorAdvertisedRoutes:
         assert "advertised_routes" in error
 
     def test_v4_route_without_nebula_ipv4_rejected(self):
-        """D3: advertised_routes (v4) требует nebula_ip.ipv4."""
+        """advertised_routes (v4) требует nebula_ip.ipv4."""
         node = {"groups": "home", "nebula_ip": {"ipv6": "fd00::102/64"}, "advertised_routes": ["192.168.1.0/24"]}
         is_valid, error = ConfigValidator.validate(self._base(node))
         assert is_valid is False
         assert "nebula_ip.ipv4" in error
 
     def test_v6_route_without_nebula_ipv6_rejected(self):
-        """D5: v6 route требует nebula_ip.ipv6."""
+        """v6 route требует nebula_ip.ipv6."""
         node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["fd00:1234::/64"]}
         is_valid, error = ConfigValidator.validate(self._base(node))
         assert is_valid is False
@@ -113,12 +113,12 @@ class TestValidatorAdvertisedRoutes:
         assert is_valid is True, error
 
 
-# ── Фаза 3: build_unsafe_routes (D2) ─────────────────────────────────────
+# ── build_unsafe_routes ─────────────────────────────────────
 
 
 class TestBuildUnsafeRoutes:
     def test_two_gateways_self_exclusion(self, generator):
-        """D2: узел получает маршруты ДРУГИХ шлюзов, но не свои."""
+        """узел получает маршруты ДРУГИХ шлюзов, но не свои."""
         all_nodes = {
             "gw-a": {"nebula_ip": {"ipv4": "192.168.10.101/24"}, "advertised_routes": ["192.168.1.0/24"]},
             "gw-b": {"nebula_ip": {"ipv4": "192.168.10.102/24"}, "advertised_routes": ["10.0.0.0/8"]},
@@ -180,7 +180,7 @@ class TestBuildUnsafeRoutes:
         assert "  unsafe_routes:\n" not in rendered
 
 
-# ── Фаза 5: firewall local_cidr (D6) ─────────────────────────────────────
+# ── firewall local_cidr ─────────────────────────────────────
 
 
 class TestFirewallLocalCidr:
@@ -188,7 +188,7 @@ class TestFirewallLocalCidr:
         node = {"groups": "home,ssh", "advertised_routes": ["192.168.1.0/24"]}
         rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
         lc_rules = [r for r in rules if r.get("local_cidr")]
-        assert len(lc_rules) == 2  # по одному на каждую группу (D6)
+        assert len(lc_rules) == 2  # по одному на каждую группу
         assert {r["group"] for r in lc_rules} == {"home", "ssh"}
         assert all(r["local_cidr"] == "192.168.1.0/24" for r in lc_rules)
 
@@ -212,7 +212,7 @@ class TestFirewallLocalCidr:
         assert 'local_cidr: "192.168.1.0/24"' in rendered
 
 
-# ── Фаза 4: сертификаты -unsafe-networks (C1) ────────────────────────────
+# ── сертификаты -unsafe-networks ────────────────────────────
 
 
 class TestCertsUnsafeNetworks:
@@ -259,7 +259,7 @@ class TestCertsUnsafeNetworks:
         assert "-unsafe-networks" not in cmd
 
 
-# ── Фаза 2+8: round-trip import → export ─────────────────────────────────
+# ── round-trip import → export ─────────────────────────────────
 
 
 class TestRoundTrip:
@@ -297,7 +297,7 @@ class TestRoundTrip:
         r = client.get("/api/map/export")
         assert r.status_code == 200
         exported = {n["label"]: n for n in r.json()["nodes"]}
-        # D4: нормализация host-адреса в сеть (192.168.1.5/24 → 192.168.1.0/24)
+        # нормализация host-адреса в сеть (192.168.1.5/24 → 192.168.1.0/24)
         assert exported["gw-1"]["advertised_routes"] == ["192.168.1.0/24"]
         assert exported["cli-1"]["advertised_routes"] == []
 
@@ -332,7 +332,7 @@ class TestRoundTrip:
         assert all(isinstance(s, str) for s in stored)
 
 
-# ── Фаза 7: render_gateway_setup + bash -n ───────────────────────────────
+# ── render_gateway_setup + bash -n ───────────────────────────────
 
 
 class TestRenderGatewaySetup:
@@ -349,7 +349,7 @@ class TestRenderGatewaySetup:
         out = render_gateway_setup(template, "gw-1", node, "nebula1", "192.168.10.0/24")
         assert out is not None
         assert "{{" not in out and "}}" not in out
-        assert '"192.168.1.0/24"' in out  # D4 нормализация
+        assert '"192.168.1.0/24"' in out  # нормализация
         assert '"10.0.0.0/8"' in out
         assert 'NEBULA_DEV="nebula1"' in out
         assert 'OVERLAY_SUBNET="192.168.10.0/24"' in out
@@ -402,7 +402,7 @@ class TestRenderGatewaySetup:
         assert r.returncode == 0, r.stderr
 
 
-# ── Фаза 7+8: интеграция /api/config/generate ────────────────────────────
+# ── интеграция /api/config/generate ────────────────────────────
 
 
 class TestGenerateIntegration:
@@ -460,12 +460,12 @@ class TestGenerateIntegration:
         assert '"192.168.1.0/24"' in content
         assert "{{" not in content
 
-        # конфиг клиента получил unsafe_routes на подсеть шлюза (D2)
+        # конфиг клиента получил unsafe_routes на подсеть шлюза
         client_cfg = (out / "server-1" / "config.yaml").read_text(encoding="utf-8")
         assert "  unsafe_routes:" in client_cfg
         assert 'route: "192.168.1.0/24"' in client_cfg
         assert "via: 192.168.10.101" in client_cfg
-        # шлюз свои маршруты не дублирует (D2 self-exclusion)
+        # шлюз свои маршруты не дублирует (self-exclusion)
         gw_cfg = (out / "lh-1" / "config.yaml").read_text(encoding="utf-8")
         assert "#unsafe_routes:" in gw_cfg
 
@@ -492,13 +492,13 @@ class TestGenerateIntegration:
         assert "gateway-setup.sh" not in members("server-1")
 
 
-# ── deploy.sh для узлов без ssh_target (D1/D2/D3, 2026-12-10) ─────────────
+# ── deploy.sh для узлов без ssh_target ─────────────
 
 
 class TestDeployShGeneration:
     """Требование 2026-12-13: NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети,
-    одинаков для всех узлов); ssh_target = user@IP (путь убран); D2: deploy.sh в архиве
-    только у узлов без ssh_target; D3: device-типы (printer/phone/...) deploy.sh не получают."""
+    одинаков для всех узлов); ssh_target = user@IP (путь убран); deploy.sh в архиве
+    только у узлов без ssh_target; device-типы (printer/phone/...) deploy.sh не получают."""
 
     def _config(self, tmp_path):
         cfg = tmp_path / "config-nebula.yaml"
@@ -588,7 +588,7 @@ class TestDeployShGeneration:
             with tarfile.open(arc) as tf:
                 return set(tf.getnames())
 
-        # D2: deploy.sh в архиве только у узла без ssh_target
+        # deploy.sh в архиве только у узла без ssh_target
         assert "deploy.sh" in members("no-ssh")
         assert "deploy.sh" not in members("with-ssh")
         # у узла с ssh_target deploy.sh есть в папке (едет через деплоер scp)

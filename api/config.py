@@ -18,7 +18,7 @@ from . import shared
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
-# D2: версия nebula фиксируется (task_plan.md)
+# версия nebula фиксируется
 NEBULA_VERSION = "1.12.0"
 
 
@@ -30,7 +30,7 @@ def render_gateway_setup(
     Возвращает готовый bash-скрипт или None, если узел не шлюз (нет advertised_routes)
     или шаблон отсутствует. Плейсхолдеры: {{NODE_NAME}}, {{NEBULA_DEV}},
     {{OVERLAY_SUBNET}}, {{ADVERTISED_ROUTES}} (кавычченный пробельный список CIDR
-    для bash-массива). CIDR нормализуются через ip_network(strict=False) (D4).
+    для bash-массива). CIDR нормализуются через ip_network(strict=False).
     """
     if template is None:
         return None
@@ -67,12 +67,12 @@ def get_config():
 def save_config(data: dict, request: Request):
     """Save master config (config-nebula.yaml)."""
     data.pop("ca_passphrase", None)
-    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    # принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
     # Требование 2026-12-13: tun.dev каждой сети = <net-name> (ОТОБРАЖАЕМОЕ имя сети),
     # БЕЗ префикса "nebula-". У сети default net-name = "nebula-net" → dev = "nebula-net"
     # (НЕ "nebula-default" и НЕ "nebula-nebula-net").
-    # A4 аудита 2026-12-14: dev выводится из incoming net-name ТЕЛА запроса, а не из
+    # dev выводится из incoming net-name ТЕЛА запроса, а не из
     # current_net_name() (та читает СОХРАНЁННЫЙ файл → устаревшее значение при
     # переименовании сети в этом же POST). Фолбэк — current_net_name(), если
     # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
@@ -127,7 +127,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
-    # D5: для админа сети маяк не генерируется (config/deploy.sh/gateway/tar) — только супер-админ
+    # для админа сети маяк не генерируется (config/deploy.sh/gateway/tar) — только супер-админ
     gen_nodes = hosts if is_net_admin else {**lighthouses, **hosts}
 
     from config.ip_allocator import IPAllocator
@@ -204,7 +204,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     # Generate host certs (DRY — shared method)
     cert_errors = []
-    # D5: админ сети не перевыпускает certs маяка — только супер-админ
+    # админ сети не перевыпускает certs маяка — только супер-админ
     cert_config = {**config, "lighthouse": {}} if is_net_admin else config
     if ca_crt.exists():
         try:
@@ -232,12 +232,12 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
-    # A6: current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
+    # current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
     net_name = shared.current_net_name()
     network_dev = config.get("dev") or net_name
-    # B1: фолбэк — СВОЯ подсеть текущей сети, а не чужая константа.
+    # фолбэк — СВОЯ подсеть текущей сети, а не чужая константа.
     # _overlay_cidrs_of() извлекает base_ipv4/base_ipv6 или nebula_ip узлов (v4→/24, v6→/64);
     # sorted() ставит IPv4 первым — правила gateway-setup.sh IPv4, а IPv6 валиден
     # в preferred_ranges (вики 1-wiki/nebula/nebula-preferred_ranges-config.md).
@@ -279,7 +279,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     for host_name, host_data in hosts.items():
         node_type = host_data.get("_node_type", "host")
-        if node_type in PHYSICAL_TYPES:  # C1: единый источник — config.generator.PHYSICAL_TYPES
+        if node_type in PHYSICAL_TYPES:  # единый источник — config.generator.PHYSICAL_TYPES
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
         if host_data.get("_deployable") is False:
@@ -315,7 +315,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")
-        if node_type in NO_DEPLOY_TYPES:  # C1: PHYSICAL_TYPES + phone — deploy.sh не нужен
+        if node_type in NO_DEPLOY_TYPES:  # PHYSICAL_TYPES + phone — deploy.sh не нужен
             continue
         if node_data.get("_deployable") is False:
             continue
@@ -328,13 +328,13 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
-        # Имя сервиса = nebula-<имя-сети>.service (требование 2026-12-12):
+        # Имя сервиса = nebula-<имя-сети>.service:
         # у каждой сети свой именованный systemd-юнит на удалённом узле.
         script = script.replace("{{SERVICE_NAME}}", f"nebula-{shared.current_network()}.service")
         (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-    # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — Фаза 7.
+    # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — .
     # Генерируется для ВСЕХ узлов с advertised_routes (включая без ssh_target —
     # для офлайн-архива).
     gw_template_path = shared.TEMPLATES_DIR / "gateway-setup.sh"
@@ -368,7 +368,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     if warnings_list:
         generated["warnings"] = warnings_list
 
-    # ── Pack tar.gz для ВСЕХ узлов (Фаза 1 плана: архив едет на узел при деплое) ──
+    # ── Pack tar.gz для ВСЕХ узлов ──
     import tarfile as _tf
 
     packed = []
@@ -376,7 +376,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_dir = shared.active_output_dir() / node_name
         if not node_dir.is_dir():
             continue
-        # Явный список: только то, что нужно узлу (plan A1/A6)
+        # Явный список: только то, что нужно узлу
         members = [
             node_dir / "config.yaml",
             node_dir / "ca.crt",
@@ -384,7 +384,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             node_dir / f"{node_name}.key",
             node_dir / "gateway-setup.sh",
         ]
-        # D2 (2026-12-10): deploy.sh в архиве ТОЛЬКО у узлов без ssh_target —
+        # deploy.sh в архиве ТОЛЬКО у узлов без ssh_target —
         # сценарий «распаковал → sudo bash deploy.sh → забыл». Узлам с SSH
         # deploy.sh едет отдельно через деплоер (scp), в архиве его нет.
         if not node_data.get("ssh_target", ""):
@@ -416,7 +416,7 @@ def export_config():
 def export_node_archive(node_name: str, request: Request):
     """Download deployment archive for a node without SSH target."""
     if shared.is_network_admin(request):
-        # D5: админ сети не скачивает архив маяка — файлы маяка закрыты
+        # админ сети не скачивает архив маяка — файлы маяка закрыты
         cfg = shared.val.load_config() or {}
         if node_name in (cfg.get("lighthouse") or {}):
             raise HTTPException(status_code=403, detail="super-admin required")
@@ -446,12 +446,12 @@ async def import_config(request: Request):
     except yaml.YAMLError as e:
         raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
 
-    # F1 аудита ponytail 2026-12-14: не-dict YAML (пустой файл → None, список,
-    # строка, число) — это 400, а не 500 на data.pop (тот же класс, что A10 для JSON).
+    # не-dict YAML (пустой файл → None, список,
+    # строка, число) — это 400, а не 500 на data.pop (тот же класс, что для JSON).
     if not isinstance(data, dict):
         raise HTTPException(status_code=400, detail="YAML must be a mapping (dict)")
 
-    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    # принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
 
     data.pop("ca_passphrase", None)

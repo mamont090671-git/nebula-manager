@@ -79,7 +79,7 @@ class TestInventoryManager:
         assert "server-1" in inventory["ssh"]["hosts"]
 
     def test_build_inventory_groups_list_form(self, manager):
-        """B1: UI сохраняет groups как массив — str(list) давал мусорные имена групп."""
+        """UI сохраняет groups как массив — str(list) давал мусорные имена групп."""
         config = {
             "net-name": "test-network",
             "lighthouse": {},

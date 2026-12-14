@@ -11,11 +11,11 @@ from . import shared
 router = APIRouter(prefix="/api/ping", tags=["ping"])
 
 FAST_PING = shared.PROJECT_DIR / "fast_ping"
-PING_TIMEOUT = 5  # секунд на весь вызов (D6)
+PING_TIMEOUT = 5  # секунд на весь вызов
 
 _STATUS_RE = re.compile(r"\[\s*(ONLINE|OFFLINE|ERROR)\s*\]\s*(\S+)")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
-# B5.2: цель пинга — IPv4/IPv6/hostname. Значение, начинающееся с '-', или
+# цель пинга — IPv4/IPv6/hostname. Значение, начинающееся с '-', или
 # значение с пробелами — не цель, а попытка подсунуть fast_ping флаг (argv-инъекция).
 _SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 

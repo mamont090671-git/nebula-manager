@@ -8,7 +8,7 @@ from . import shared
 
 router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 
-# A5/D5: деплой маяка — только супер-админ
+# деплой маяка — только супер-админ
 _LH_SKIP_REASON = "lighthouse — super-admin only"
 
 
@@ -16,7 +16,7 @@ _LH_SKIP_REASON = "lighthouse — super-admin only"
 def deploy_dry_run(request: Request):
     """Dry-run deployment: show what would change.
 
-    B4: превью использует ТЕ ЖЕ фильтры, что и push — эндпоинт делегирует
+    превью использует ТЕ ЖЕ фильтры, что и push — эндпоинт делегирует
     deploy_configs(dry_run=True), единый источник фильтрации (фильтры живут
     в config/deployer.py::deploy_configs, а не здесь).
     """
@@ -31,7 +31,7 @@ def deploy_dry_run(request: Request):
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
 
-    # A5: админ сети не деплоит маяк — тот же приём, что в /push
+    # админ сети не деплоит маяк — тот же приём, что в /push
     lh_to_deploy = {} if is_admin else lighthouses
 
     result = shared.dep.deploy_configs(
@@ -78,7 +78,7 @@ def deploy_push(request: Request):
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
 
-    # A5: админ сети не деплоит маяк — волна маяков исключается
+    # админ сети не деплоит маяк — волна маяков исключается
     lh_to_deploy = {} if is_admin else lighthouses
 
     # Use shared Deployer
@@ -119,7 +119,7 @@ async def deploy_remove(request: Request):
     if not node_data:
         raise HTTPException(status_code=404, detail=f"Node '{node_name}' not found")
 
-    # A5/D5: админ сети не удаляет Nebula с маяка
+    # админ сети не удаляет Nebula с маяка
     if shared.is_network_admin(request) and node_name in (config.get("lighthouse") or {}):
         raise HTTPException(status_code=403, detail="super-admin required")
 
@@ -127,7 +127,7 @@ async def deploy_remove(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+    # ssh_target = user@host.
     # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
     remote_host = ssh_target.split(":", 1)[0]
     remote_base = node_remote_dir(shared.current_net_name())
@@ -170,7 +170,7 @@ async def deploy_single(request: Request):
     if not node_data:
         raise HTTPException(status_code=404, detail=f"Node '{node_name}' not found")
 
-    # A5/D5: админ сети не деплоит на маяк
+    # админ сети не деплоит на маяк
     if shared.is_network_admin(request) and node_name in (config.get("lighthouse") or {}):
         raise HTTPException(status_code=403, detail="super-admin required")
 
@@ -178,7 +178,7 @@ async def deploy_single(request: Request):
     if not ssh_target:
         raise HTTPException(status_code=400, detail="no ssh_target")
 
-    # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+    # ssh_target = user@host.
     # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
     remote_host = ssh_target.split(":", 1)[0]
     remote_base = node_remote_dir(shared.current_net_name())

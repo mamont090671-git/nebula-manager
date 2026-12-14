@@ -1,8 +1,8 @@
 # Nebula unified config template (nebula-manager)
 
-# PKI credentials (V2)
+# PKI credentials (version 2)
 # Пути = деплой-каталог узла (путь из его ssh_target; без ssh_target — /etc/nebula).
-# {{REMOTE_DIR}} подставляет render_config (требование 2026-12-13).
+# {{REMOTE_DIR}} подставляет render_config.
 pki:
   ca: "{{REMOTE_DIR}}/ca.crt"
   cert: "{{REMOTE_DIR}}/{{HOST_NAME}}.crt"

@@ -32,7 +32,7 @@ def get_env_var(key: str):
     """Get value of a whitelisted env var from .env file."""
     if key not in shared.ALLOWED_ENV_KEYS:
         return {"is_set": False}
-    # A7: через единственный парсер server_config.load_env_file (ENV_PATH читается
+    # через единственный парсер server_config.load_env_file (ENV_PATH читается
     # в момент вызова — monkeypatch shared.ENV_PATH в тестах работает)
     value = load_env_file(shared.ENV_PATH).get(key, "")
     return {"is_set": bool(value)}

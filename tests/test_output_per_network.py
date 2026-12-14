@@ -1,6 +1,6 @@
-"""Фаза 5: output per-network (output/<имя-сети>/<узел>/, свой CA на сеть).
+"""output per-network (output/<имя-сети>/<узел>/, свой CA на сеть).
 
-Сеть "default" сохраняет плоскую раскладку output/<узел>/ (A4: боевые данные
+Сеть "default" сохраняет плоскую раскладку output/<узел>/ (боевые данные
 и существующие тесты не трогаются). Именованные сети получают изолированный
 каталог output/<имя>/.
 """
@@ -113,7 +113,7 @@ def test_network_name_collides_with_output_dir_409(client, iso):
 
 
 def test_generate_ipv6_only_network_uses_own_subnet(client, iso):
-    """B1: фолбэк network_subnet — СВОЯ подсеть сети, а не чужая константа 192.168.10.0/24.
+    """фолбэк network_subnet — СВОЯ подсеть сети, а не чужая константа 192.168.10.0/24.
     IPv6-only сеть (lighthouse только с ipv6) → preferred_ranges получает свою fd00:9999::/64."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "v6net"}).status_code == 200
     cfg = _net_config("v6-only-net", "lh-v6")
@@ -127,7 +127,7 @@ def test_generate_ipv6_only_network_uses_own_subnet(client, iso):
     assert r.status_code == 200, r.text
     text = (iso["output_dir"] / "v6net" / "lh-v6" / "config.yaml").read_text()
     assert "fd00:9999::/64" in text  # preferred_ranges — своя v6-подсеть сети
-    assert "192.168.10.0/24" not in text  # B1: чужая константа вытеснена
+    assert "192.168.10.0/24" not in text  # чужая константа вытеснена
 
 
 def test_generate_writes_per_network_output(client, iso):
@@ -147,7 +147,7 @@ def test_generate_writes_per_network_output(client, iso):
 
 
 def test_generate_default_stays_flat(client, iso):
-    # Регресс A4: default-сеть пишет в плоский output/<узел>/
+    # Регресс default-сеть пишет в плоский output/<узел>/
     cfg_path = iso["config_path"]
     cfg_path.write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
     with (
@@ -161,7 +161,7 @@ def test_generate_default_stays_flat(client, iso):
 
 
 def test_deploy_sh_service_name_per_network(client, iso):
-    """Имя systemd-сервиса = nebula-<имя-сети>.service (требование 2026-12-12):
+    """Имя systemd-сервиса = nebula-<имя-сети>.service:
     у именованной сети — nebula-<имя>.service, у default — nebula-default.service."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
@@ -194,7 +194,7 @@ def test_export_node_archive_per_network(client, iso):
 
 
 def test_generate_reads_net_name_once(client, iso, monkeypatch):
-    """A6: current_net_name() вызывается ОДИН раз на generate (вынесен из циклов), а не на каждый узел."""
+    """current_net_name() вызывается ОДИН раз на generate (вынесен из циклов), а не на каждый узел."""
     calls = {"n": 0}
     orig = shared.current_net_name
 
@@ -209,7 +209,7 @@ def test_generate_reads_net_name_once(client, iso, monkeypatch):
         f"h{i}": {
             "groups": "home",
             "nebula_ip": {"ipv4": f"192.168.20.{100 + i}/24"},
-            # F5: suffix уникален внутри сети — 110+i не коллидирует с lighthouse (101)
+            # suffix уникален внутри сети — 110+i не коллидирует с lighthouse (101)
             "ip_suffix": 110 + i,
             "port": "0",
         }
@@ -227,7 +227,7 @@ def test_generate_reads_net_name_once(client, iso, monkeypatch):
 
 
 def test_ansible_inventory_download_per_network(client, iso):
-    """A2: inventory именованной сети пишется в output/<сеть>/, не в плоский output/."""
+    """inventory именованной сети пишется в output/<сеть>/, не в плоский output/."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
     r = client.get("/api/net/office/ansible-inventory/download", headers=SUPER)
@@ -235,7 +235,7 @@ def test_ansible_inventory_download_per_network(client, iso):
     assert (iso["output_dir"] / "office" / "ansible_inventory.json").exists()
     # Плоский output/ansible_inventory.json для именованной сети НЕ создаётся
     assert not (iso["output_dir"] / "ansible_inventory.json").exists()
-    # default-сеть сохраняет плоскую раскладку (A4)
+    # default-сеть сохраняет плоскую раскладку
     iso["config_path"].write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
     r = client.get("/api/ansible-inventory/download", headers=SUPER)
     assert r.status_code == 200

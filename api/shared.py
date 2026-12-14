@@ -97,7 +97,7 @@ if not _AT:
         sec.API_TOKEN = loaded
 
 # ── Load NEBULA_CA_PASSPHRASE from .env at startup ──
-# A7: через единственный парсер server_config.load_env_file (B5: .env как
+# через единственный парсер server_config.load_env_file (.env как
 # каталог/недоступен — best-effort внутри парсера, import не падает)
 for _k, _v in load_env_file(ENV_PATH).items():
     if _k == "NEBULA_CA_PASSPHRASE":
@@ -141,7 +141,7 @@ def save_validated_config(data: dict) -> None:
     is_valid, error = val.validate(data)
     if not is_valid:
         raise ValueError(error)
-    # ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между сетями (требование 2026-12-13):
+    # ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между сетями:
     # маяк поднимает отдельный TUN на каждую сеть; одинаковые/пересекающиеся подсети
     # на разных TUN-интерфейсах → конфликт таблицы маршрутизации ядра.
     conflicts = find_overlay_conflicts(current_network(), data)
@@ -165,7 +165,7 @@ def save_validated_config(data: dict) -> None:
 
 def _read_env() -> str:
     if ENV_PATH.exists():
-        # N1: .env может быть каталогом (docker-монтирование) или недоступен —
+        # .env может быть каталогом (docker-монтирование) или недоступен —
         # тот же паттерн best-effort, что в security._load_token
         try:
             return ENV_PATH.read_text()
@@ -175,11 +175,11 @@ def _read_env() -> str:
 
 
 def _write_env(text: str):
-    """N1/N2: best-effort запись .env — паттерн security._write_token_to_env.
+    """best-effort запись .env — паттерн security._write_token_to_env.
 
     compose монтирует .env как :ro → write_text бросает OSError; без catch
     POST /api/env/set давал бы 500 и значение не попадало даже в os.environ.
-    После успешной записи chmod 0600 (N2: файл содержит токены).
+    После успешной записи chmod 0600 (файл содержит токены).
     """
     try:
         ENV_PATH.write_text(text)
@@ -214,13 +214,13 @@ def _set_env_var(key: str, value: str):
         lines.append(f"{key}={value}")
     _write_env("\n".join(lines) + "\n")
     os.environ[key] = value
-    # B2: синхронизировать модульные глобалы security.API_TOKEN / expires —
+    # синхронизировать модульные глобалы security.API_TOKEN / expires —
     # иначе resolve_identity продолжит сравнивать со СТАРЫМ токеном до перезапуска.
     _refresh_token_vars()
 
 
 async def _json_body(request) -> dict:
-    """A10: единый разбор JSON-тела запроса.
+    """единый разбор JSON-тела запроса.
 
     Битый JSON → 400 (раньше json.loads/request.json() давал 500);
     пустое тело → {}; JSON не-объект (массив/строка) → {}.
@@ -245,7 +245,7 @@ def find_nebula_cert():
     for candidate in candidates:
         if candidate.exists():
             return str(candidate)
-    # F4 аудита ponytail 2026-12-14: shutil.which (stdlib) вместо subprocess-вызова
+    # shutil.which (stdlib) вместо subprocess-вызова
     result = shutil.which("nebula-cert")
     if result:
         return result
@@ -323,10 +323,10 @@ def active_config_path() -> Path:
 
 
 def active_output_dir() -> Path:
-    """Каталог выходных артефактов сети текущего запроса (Фаза 5).
+    """Каталог выходных артефактов сети текущего запроса.
 
     - "default" → OUTPUT_DIR (плоская раскладка output/<узел>/ — существующее
-      поведение и боевые данные не трогаются, A4).
+      поведение и боевые данные не трогаются).
     - именованная сеть → OUTPUT_DIR/<имя-сети>/ (изоляция: свой CA, свои узлы).
     """
     net = current_network()
@@ -342,7 +342,7 @@ def ensure_networks_dir() -> None:
         os.chmod(NETWORKS_DIR, 0o700)
 
 
-# ── Фаза 4 (D5/A3): маяк read-only для админа сети ──
+# ── маяк read-only для админа сети ──
 
 
 def _default_lighthouse_public() -> tuple[str, str]:
@@ -408,7 +408,7 @@ def _default_nebula_anchor() -> tuple:
     следующую свободную /24 (192.168.11.0/24); IPv6 — следующую /64.
     Хост-часть маяка новой сети повторяет ip_suffix якоря.
     listen_port: первый валидный порт маяка default (обычно 4242), иначе 4242 —
-    якорь для аллокатора уникальных портов (требование 2026-12-12).
+    якорь для аллокатора уникальных портов.
     """
     net4 = net6 = None
     suffix = None
@@ -539,7 +539,7 @@ def _read_network_config(name: str) -> dict:
 
 
 def find_overlay_conflicts(net_name: str, data: dict | None = None) -> list:
-    """ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между РАЗНЫМИ сетями (2026-12-13).
+    """ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между РАЗНЫМИ сетями.
 
     Сравнивает overlay-подсети сохраняемого конфига (data; если None — сохранённый
     конфиг сети net_name) с overlay-подсетями всех ДРУГИХ сетей на этом маяке.
@@ -644,15 +644,15 @@ def _derive_network_nebula() -> tuple[dict, str, str, int, int]:
 
 
 def placeholder_lighthouse(network_name: str) -> dict:
-    """A3: маяк-заглушка — появляется в каждой новой сети автоматически при создании.
+    """маяк-заглушка — появляется в каждой новой сети автоматически при создании.
 
-    Дизайн (утверждён пользователем 2026-12-12): маяк ОДИН — машина, где
+    Дизайн: маяк ОДИН — машина, где
     установлено это приложение. Публичный IP и ssh-хост маяка во всех сетях
     ОДИНАКОВЫ (копируются из сети default); маяки разных сетей отличаются
     только nebula IP и портом. Папка деплоя конфига новой сети на маяке:
     /etc/nebula-<имя-сети> — выводится из имени сети (node_remote_dir), ssh_target
     содержит только user@IP (путь убран по требованию 2026-12-13). Для админа сети
-    маяк READ-ONLY (D5): вся секция lighthouse принудительно берётся из
+    маяк READ-ONLY: вся секция lighthouse принудительно берётся из
     хранилища, ssh_target он изменить не может.
 
     Авто-адресация (требование пользователя 2026-12-12): nebula IP новой сети
@@ -673,7 +673,7 @@ def placeholder_lighthouse(network_name: str) -> dict:
         "ip_suffix": ip_suffix,
         "port": str(listen_port),  # уникальный порт сети (4242 остаётся у default)
         "public_ip": public_ip,  # единый для всех сетей (маяк один)
-        "ssh_target": ssh_target,  # только user@IP (путь убран 2026-12-13); админ сети не меняет (D5)
+        "ssh_target": ssh_target,  # только user@IP (путь убран 2026-12-13); админ сети не меняет
         # Тип маяка ВСЕГДА "server" (единственный допустимый тип маяка —
         # в UI-селекте типов нет значения "lighthouse", а боевой маяк RU имеет _node_type: server)
         "_node_type": "server",
@@ -690,7 +690,7 @@ def placeholder_lighthouse(network_name: str) -> dict:
 
 
 def migrate_network_dev_names() -> list[str]:
-    """Идемпотентная миграция: dev каждой сети = <net-name> (требование 2026-12-13).
+    """Идемпотентная миграция: dev каждой сети = <net-name>.
 
     tun.dev = ОТОБРАЖАЕМОЕ имя сети (net-name из её конфига), БЕЗ префикса "nebula-".
     У сети default net-name = "nebula-net" → dev = "nebula-net". Приводит dev всех
@@ -730,7 +730,7 @@ def migrate_network_dev_names() -> list[str]:
 
 
 def migrate_duplicate_network_ports() -> list[str]:
-    """Идемпотентная миграция: уникальные listen-порты между сетями (Фаза 2, 2026-12-12).
+    """Идемпотентная миграция: уникальные listen-порты между сетями.
 
     Требование пользователя: у сети супер-админа (default) порт НЕ трогается;
     среди остальных сетей дубли портов (совпадают с другой сетью или с default)
@@ -826,7 +826,7 @@ def migrate_duplicate_network_ports() -> list[str]:
 
 
 def migrate_lighthouse_am_relay() -> list[str]:
-    """Идемпотентная миграция: am_relay=true у ВСЕХ маяков всех сетей (требование 2026-12-13).
+    """Идемпотентная миграция: am_relay=true у ВСЕХ маяков всех сетей.
 
     Принуждение на запись уже делает save_validated_config; миграция гарантирует
     инвариант в хранилищах с первого запуска (для файлов, которые не пересохранялись).
@@ -869,7 +869,7 @@ def migrate_lighthouse_am_relay() -> list[str]:
 
 
 def migrate_ssh_target_strip_path() -> list[str]:
-    """Идемпотентная миграция: ssh_target = только user@IP (требование 2026-12-13).
+    """Идемпотентная миграция: ssh_target = только user@IP.
 
     Путь деплоя выводится из имени сети (/etc/nebula-<имя_сети>/), путь в ssh_target
     больше не нужен. Миграция срезает путь из старого формата user@host:/path → user@IP
@@ -916,7 +916,7 @@ def migrate_ssh_target_strip_path() -> list[str]:
 
 
 def stored_lighthouse_section() -> dict:
-    """Секция lighthouse из хранилища текущей сети (D5: payload игнорируется для маяка)."""
+    """Секция lighthouse из хранилища текущей сети (payload игнорируется для маяка)."""
     path = active_config_path()
     if not path.exists():
         return {}
@@ -936,14 +936,14 @@ def is_network_admin(request) -> bool:
 
 
 def apply_lighthouse_enforcement(request, data: dict) -> dict:
-    """D5-принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
+    """принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
     всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется полностью).
 
     Требование 2026-12-13: am_relay маяка принудительно true во всех сетях —
     проставляется в save_validated_config (единая точка записи), поэтому
     слияние am_relay из payload (1b6d998) больше не нужно.
 
-    Если хранилище пусто и файла сети ещё нет — сидируется маяк-заглушка (A3),
+    Если хранилище пусто и файла сети ещё нет — сидируется маяк-заглушка,
     чтобы админ мог наполнять свою сеть валидным конфигом.
     Супер-админ: data не изменяется.
     """

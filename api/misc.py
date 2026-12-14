@@ -66,7 +66,7 @@ def ansible_inventory_download():
         raise HTTPException(status_code=400, detail="Invalid config")
 
     inventory = shared.inv.build_inventory(config)
-    # A2: per-network изоляция (Фаза 5) — файл сети пишется в её output-каталог,
+    # per-network изоляция — файл сети пишется в её output-каталог,
     # а не в плоский output/ (иначе две сети перезатирают файл друг друга).
     # Каталог мог не создаваться (generate ещё не было) — mkdir перед записью.
     inv_dir = shared.active_output_dir()

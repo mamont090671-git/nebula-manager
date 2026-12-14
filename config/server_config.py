@@ -6,11 +6,11 @@ _PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def load_env_file(env_path: Path | None = None) -> dict[str, str]:
-    """A7: ЕДИНСТВЕННЫЙ парсер .env для всего проекта (путь по умолчанию — проектный .env).
+    """ЕДИНСТВЕННЫЙ парсер .env для всего проекта (путь по умолчанию — проектный .env).
 
     Раньше парсинг дублировался в 4 местах (эта функция, security._load_token,
     инлайн-цикл api/shared.py, инлайн-цикл api/env.py) — схлопнуто в одну точку.
-    B5: is_file() + try/except — .env как каталог (docker-монтирование) не роняет
+    is_file() + try/except — .env как каталог (docker-монтирование) не роняет
     запросы: get_host/get_port/allow_* возвращают дефолты.
     """
     path = env_path if env_path is not None else _PROJECT_DIR / ".env"

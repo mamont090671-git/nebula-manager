@@ -18,7 +18,7 @@ ADMIN_GROUP = "admin"
 # Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
 CERT_VERSION = "2"
 
-# C1 (2026-12-13): ЕДИНСТВЕННЫЙ источник истины о «физических типах» — типы узлов,
+# ЕДИНСТВЕННЫЙ источник истины о «физических типах» — типы узлов,
 # которые НЕ запускают nebula-agent (нет конфига, сертификата, deploy.sh, не деплоятся).
 # ТРЕБОВАНИЕ ПОЛЬЗОВАТЕЛЯ: phone НЕ входит в этот набор — телефон запускает Nebula
 # (приложение), ему ГЕНЕРИРУЮТСЯ config.yaml + <узел>.crt/.key + ca.crt + tar.gz,
@@ -165,7 +165,7 @@ class ConfigGenerator:
         """Inbound-правила по модели ACL:
         - обычный узел: по правилу на каждую свою группу + универсальное group: admin;
         - маяк: admin -> any port; все остальные -> только 80/443 tcp.
-        + C2/D6: local_cidr-правила для объявленных подсетей узла-шлюза.
+        + local_cidr-правила для объявленных подсетей узла-шлюза.
         """
         groups = _norm_groups(node_data.get("groups", []))
         if is_lighthouse:
@@ -178,7 +178,7 @@ class ConfigGenerator:
             rules = [{"port": "any", "proto": "any", "group": g} for g in groups]
             if ADMIN_GROUP not in groups:
                 rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
-        # C2/D6: с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
+        # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
         # к подсетям за шлюзом нужны правила с local_cidr.
         for raw in node_data.get("advertised_routes") or []:
@@ -191,7 +191,7 @@ class ConfigGenerator:
         return rules
 
     def build_unsafe_routes(self, all_nodes: dict, current_name: str) -> str | None:
-        """tun.unsafe_routes для current_name: маршруты ДРУГИХ узлов-шлюзов (D2).
+        """tun.unsafe_routes для current_name: маршруты ДРУГИХ узлов-шлюзов.
         via = nebula-IP шлюза того же семейства. Готовый блок с ключом или None."""
         entries = []
         for name, data in all_nodes.items():
@@ -279,9 +279,9 @@ class ConfigGenerator:
 
         node_port = node_data.get("port")
         public_ip = node_data.get("public_ip", "")
-        # D3: локальная переменная не затеняет одноимённый параметр render_config
+        # локальная переменная не затеняет одноимённый параметр render_config
         effective_type = node_data.get("_node_type", "host")
-        # C1: PHYSICAL_TYPES — единый источник; типы без nebula-agent получают порт 0
+        # PHYSICAL_TYPES — единый источник; типы без nebula-agent получают порт 0
         is_physical = effective_type in PHYSICAL_TYPES
 
         # Порт: если узел — физический тип → 0; если есть public_ip и нет своего порта → берём от маяка
@@ -314,7 +314,7 @@ class ConfigGenerator:
         )
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
-        # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов (D2); пусто -> ключ закомментирован
+        # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов; пусто -> ключ закомментирован
         unsafe_routes_val = self.build_unsafe_routes(all_nodes or {}, node_name)
         result = result.replace("  # UNSAFE_ROUTES", unsafe_routes_val or "  #unsafe_routes:")
         result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")
@@ -370,7 +370,7 @@ class ConfigGenerator:
 
         for node_name, node_data in all_nodes.items():
             node_type = node_data.get("_node_type", "host")
-            # C1: PHYSICAL_TYPES — типы без nebula-agent → пропускаем
+            # PHYSICAL_TYPES — типы без nebula-agent → пропускаем
             if node_type in PHYSICAL_TYPES:
                 continue
 
@@ -419,7 +419,7 @@ class ConfigGenerator:
                 "-ca-key",
                 str(ca_key),
             ]
-            # C1: сертификат via-узла ОБЯЗАН нести свои подсети в unsafeNetworks,
+            # сертификат via-узла ОБЯЗАН нести свои подсети в unsafeNetworks,
             # иначе Nebula молча отказывается маршрутизировать через него
             adv = node_data.get("advertised_routes") or []
             if adv:

@@ -1,7 +1,7 @@
 """
 Tests for deployer (mock SSH).
 
-D1 (2026-12-13): якоря мёртвой цепочки удалены вместе с кодом —
+якоря мёртвой цепочки удалены вместе с кодом —
 TestRenderTemplate, TestDeployerArchDetect, TestDeployerLatestRelease,
 патчи deploy_binaries/deploy_service. Production-деплой: stage_and_launch
 → templates/deploy.sh на узле (юнит и бинарники ставит сам deploy.sh).
@@ -82,7 +82,7 @@ class TestDeployerDeployConfigs:
         assert len(result["failed"]) == 1
 
     def test_b4_physical_types_skipped_in_deploy_configs(self, deployer):
-        """B4: физические типы и _deployable=False фильтруются В deploy_configs —
+        """физические типы и _deployable=False фильтруются В deploy_configs —
         единый фильтр для dry-run и push (ранее жил только в dry-run эндпоинте)."""
         config_mixed = {
             "hosts": {
@@ -115,7 +115,7 @@ class TestDeployerDeployConfigs:
 
 
 class TestStageAndLaunch:
-    """Тесты fire-and-forget деплоя (D4/D5)."""
+    """Тесты fire-and-forget деплоя."""
 
     @pytest.fixture
     def deployer(self):
@@ -141,7 +141,7 @@ class TestStageAndLaunch:
             assert "scp" in res["message"].lower()
 
     def test_launch_timeout_still_launched(self, deployer, node_files):
-        """D4: обрыв тунеля при запуске НЕ провал → launched=True."""
+        """обрыв тунеля при запуске НЕ провал → launched=True."""
         with (
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
@@ -165,7 +165,7 @@ class TestStageAndLaunch:
 
 
 class TestWaveOrder:
-    """Тесты порядка волн: 1=обычные, 2=маяки, 3=admin (D1)."""
+    """Тесты порядка волн: 1=обычные, 2=маяки, 3=admin."""
 
     def test_waves_run_in_order(self, tmp_path):
         deployer = Deployer()

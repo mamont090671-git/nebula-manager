@@ -19,7 +19,7 @@ function setToken(token) {
   if (token) { sessionStorage.setItem(API_TOKEN_STORAGE, token); }
 }
 
-// ── Фаза 6: вкладки сетей (super) + scoped URL ──
+// ── вкладки сетей (super) + scoped URL ──
 // SUPER видит вкладки;ACTIVE_NETWORK — выбранная сеть ('default' = старые пути,
 // сервер сам скоупит: super→default, admin сети→его сеть). Префикс /api/net/<name>/
 // включается только когда супер-админ явно выбрал НЕ-default вкладку.
@@ -79,9 +79,9 @@ function submitToken() {
   location.reload();
 }
 
-// ── Server role (D5): админ сети видит маяк read-only ──
+// ── Server role: админ сети видит маяк read-only ──
 // Роль приходит с сервера (GET /api/networks → {role}); скрытие кнопок —
-// только косметика, принуждение D5 выполняется на бэкенде.
+// только косметика, принуждение выполняется на бэкенде.
 let SERVER_ROLE = 'super';
 async function loadServerRole() {
   try {
@@ -97,8 +97,8 @@ async function loadServerRole() {
   if (typeof nodes !== 'undefined' && nodes.length) renderNodes();
 }
 
-// ── Фаза 6: панель вкладок сетей (только super; без эмодзи) ──
-// F6 аудита 2026-12-14: ALLOW_NETWORKS_FLAG — состояние флага .env ALLOW_NETWORKS.
+// ── панель вкладок сетей (только super; без эмодзи) ──
+// ALLOW_NETWORKS_FLAG — состояние флага .env ALLOW_NETWORKS.
 // renderNetTabs перерисовывает кнопку при переключении сетей, поэтому гейт
 // флага живёт здесь (иначе renderNetTabs вернул бы скрытую кнопку).
 let ALLOW_NETWORKS_FLAG = true;
@@ -116,7 +116,7 @@ function renderNetTabs() {
   const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
   // Метка кнопки = ИМЯ СЕТИ (net-name), которое она показывает; не внутренний
   // идентификатор. esc() — net-name приходит из пользовательского конфига.
-  // B5.3: имена сетей в onclick-атрибутах не экранируются — это безопасно,
+  // имена сетей в onclick-атрибутах не экранируются — это безопасно,
   // только пока validate_network_name (config/security.py) режет кавычки в именах.
   row.innerHTML = nets.map(n =>
     '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + esc(NET_NAMES[n] || n) + '</button>'
@@ -130,7 +130,7 @@ function setActiveNetwork(name) {
   loadMap();
 }
 
-// ── Фаза 6: модалка «Networks» (только super) ──
+// ── модалка «Networks» (только super) ──
 function openNetworksModal() {
   document.getElementById('net-token-once').style.display = 'none';
   document.getElementById('networks-modal').classList.add('open');
@@ -322,20 +322,20 @@ function applyPingStatus(results) {
   updateLinkDashStyles();
 }
 
-// Узел онлайн, если хотя бы один его IPv4 в статусе 'up' (D4).
-// '__cloud__' → всегда онлайн (D3). Узел без пингуемых IP → офлайн (D2).
+// Узел онлайн, если хотя бы один его IPv4 в статусе 'up'.
+// '__cloud__' → всегда онлайн. Узел без пингуемых IP → офлайн.
 function isNodeOnline(nodeId) {
   if (nodeId === '__cloud__') return true;
   const n = nodes.find(x => x.id === nodeId);
-  if (!n) return false;  // висячая ссылка на удалённый узел → статус неизвестен → D2
+  if (!n) return false;  // висячая ссылка на удалённый узел → статус неизвестен
   const ips = [n.ip_nebula, n.ip_public, n.ip_local]
     .map(s => String(s || '').split('/')[0])
     .filter(Boolean);
-  if (!ips.length) return false;  // D2: нет пингуемых IP → офлайн (пунктир)
+  if (!ips.length) return false;  // нет пингуемых IP → офлайн (пунктир)
   return ips.some(ip => pingResults[ip] === 'up');
 }
 
-// Линия пунктирна, если хотя бы один конец офлайн (D1).
+// Линия пунктирна, если хотя бы один конец офлайн.
 function isLinkDashed(link) {
   return !isNodeOnline(link.source) || !isNodeOnline(link.target);
 }
@@ -688,7 +688,7 @@ async function loadShutdownAllowed() {
 }
 
 // ═══════════════════════════════════════════════════════════
-//  FEATURE FLAGS (F6 аудита 2026-12-14) — опциональные кнопки тулбара
+//  FEATURE FLAGS  — опциональные кнопки тулбара
 //  Deploy / Networks. Флаги .env ALLOW_DEPLOY / ALLOW_NETWORKS (по
 //  аналогии с ALLOW_SHUTDOWN). Гейт и на API тоже: ALLOW_DEPLOY=false →
 //  POST /api/deploy/push = 403; ALLOW_NETWORKS=false → POST /api/networks
@@ -1464,7 +1464,7 @@ function toggleBaseFields() {
 }
 
 function updateLhCheckboxVisibility() {
-  // D5: админ сети не создаёт маяки — чекбокс скрыт (принуждение и так на бэкенде)
+  // админ сети не создаёт маяки — чекбокс скрыт (принуждение и так на бэкенде)
   const cb = document.getElementById('nm-is-lh');
   if (!cb) return;
   const field = cb.closest('.field');
@@ -1599,13 +1599,13 @@ function closeNodeModal() {
   editingNode = null;
 }
 
-// P1/P3/P4 аудита 2026-12-14: классы типов для обязательного IP (маппинг
-// утверждён пользователем): локальный класс (router/switch/firewall/ap/other/
+// классы типов для обязательного IP (маппинг
+//): локальный класс (router/switch/firewall/ap/other/
 // printer/storage) обязан иметь Local IP; небула-класс (server/pc/phone +
 // legacy/неизвестный тип) обязан иметь Nebula IP; internet — облако, IP нет вовсе.
 const LOCAL_IP_TYPES = new Set(['router', 'switch', 'firewall', 'ap', 'other', 'printer', 'storage']);
 
-// P1: ошибка — внутри модалки (тулбар перекрыт оверлеем position:fixed z-index:200)
+// ошибка — внутри модалки (тулбар перекрыт оверлеем position:fixed z-index:200)
 function showNodeError(msg, fieldId) {
   const el = document.getElementById('node-error');
   if (el) el.textContent = msg;
@@ -1622,7 +1622,7 @@ function clearNodeError() {
   document.querySelectorAll('#node-modal input, #node-modal textarea').forEach(x => { x.style.borderColor = ''; });
 }
 
-// P2: следующий suffix = max(существующих)+1 (исключая редактируемый узел)
+// следующий suffix = max(существующих)+1 (исключая редактируемый узел)
 function nextSuffix(excludeId) {
   let maxS = 0;
   for (const n of nodes) {
@@ -1632,7 +1632,7 @@ function nextSuffix(excludeId) {
   return maxS + 1;
 }
 
-// P3 (UI): при типе internet IP-поля скрыты — облако не имеет IP-адресов
+// при типе internet IP-поля скрыты — облако не имеет IP-адресов
 function toggleIpFieldsVisibility() {
   const hide = document.getElementById('nm-type').value === 'internet';
   const row = document.getElementById('nm-base-row');
@@ -1651,7 +1651,7 @@ function saveNodeModal() {
   const base_ipv4 = document.getElementById('nm-base-ipv4').value.trim();
   const base_ipv6 = document.getElementById('nm-base-ipv6').value.trim();
   let ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
-  // P2 аудита 2026-12-14: пустое поле при сохранении (не internet) → автозаполнение
+  // пустое поле при сохранении (не internet) → автозаполнение
   // max(существующих)+1; переполнение 254 → видимая ошибка, сохранение заблокировано.
   if (!ip_suffix_raw && type !== 'internet') {
     const cand = nextSuffix(editingNode ? editingNode.id : null);
@@ -1733,8 +1733,8 @@ function saveNodeModal() {
     return;
   }
 
-  // P3/P4 аудита 2026-12-14: обязательный IP по классу типа + запрет дублей local IP.
-  // Маппинг (утверждён пользователем): локальный класс (router/switch/firewall/ap/
+  // обязательный IP по классу типа + запрет дублей local IP.
+  // Маппинг: локальный класс (router/switch/firewall/ap/
   // other/printer/storage) → обязателен Local IP; небула-класс (server/pc/phone +
   // legacy/неизвестный тип) → обязателен Nebula IP; internet → IP нет вовсе.
   if (type !== 'internet') {
@@ -1746,7 +1746,7 @@ function saveNodeModal() {
       showNodeError(`Узел типа '${type}' обязан иметь Nebula IP — заполните Base IPv4/IPv6 и IP Suffix`, 'nm-base-ipv4');
       return;
     }
-    // P4: дубли local IP запрещены (любой тип, в пределах сети)
+    // дубли local IP запрещены (любой тип, в пределах сети)
     if (ip_local) {
       const localKey = ip_local.split('/')[0].trim().toLowerCase();
       for (const n of nodes) {
@@ -1782,7 +1782,7 @@ function saveNodeModal() {
   const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
   const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
 
-  // F5 аудита 2026-12-14: ЖЁСТКИЙ БЛОК дублей ip_suffix + переполнения 1-254.
+  // ЖЁСТКИЙ БЛОК дублей ip_suffix + переполнения 1-254.
   // Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
   // конфликт маршрутизации overlay. suffix уникален внутри сети (требование пользователя).
   if (!netDevices.has(type)) {
@@ -2182,7 +2182,7 @@ async function openNetSettings() {
     const res = await apiFetch('/api/config');
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
-    // A4 аудита 2026-12-14: Dev readonly — сервер выводит dev из net-name
+    // Dev readonly — сервер выводит dev из net-name
     // (api/config.py save_config). Поле — только отображение, синхронизируется
     // из Net Name при вводе.
     document.getElementById('ns-dev').value = currentNetSettings['net-name'] || '';

@@ -2,10 +2,10 @@
 Deployment logic for nebula-manager.
 Based on deploy logic from generate_configs.py in nebula-config.
 
-Деплой по плану task_plan.md (2026-12-08): fire-and-forget (D4),
+Деплой: fire-and-forget,
 архив+скрипт кладутся в /tmp узла, запуск detached, волны 1→2→3.
 
-D1 (2026-12-13): удалена мёртвая цепочка без боевых вызовов —
+удалена мёртвая цепочка без боевых вызовов —
 parse_ssh_target, detect_arch, get_latest_release, deploy_binaries,
 deploy_service, _render_template, TEMPLATE_DIR, dry_run у stage_and_launch.
 Production-деплой идёт единственно через stage_and_launch → templates/deploy.sh
@@ -25,7 +25,7 @@ SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/neb
 
 
 def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
-    """Волна деплоя (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1: admin — последний)."""
+    """Волна деплоя : 1=обычные, 2=маяки, 3=админ-узлы (admin — последний)."""
     groups = _norm_groups(node_data.get("groups", []))
     if ADMIN_GROUP in groups:
         return 3
@@ -47,16 +47,16 @@ class Deployer:
         output_root: Path | None = None,
         network_name: str = "default",
     ) -> dict:
-        """Волновой деплой (plan B): 1=обычные, 2=маяки, 3=админ-узлы (D1).
+        """Волновой деплой : 1=обычные, 2=маяки, 3=админ-узлы.
 
         Волны запускаются строго последовательно, внутри волны — параллельно.
-        Fire-and-forget (D4): менеджер scp-ит архив+скрипт в /tmp узла,
+        Fire-and-forget: менеджер scp-ит архив+скрипт в /tmp узла,
         запускает detached и забывает.
         Возвращает: {"deployed": [...], "failed": [...], "skipped": [...], "waves": [...]}
         """
         import concurrent.futures
 
-        # Фаза 5: корень выходных артефактов per-network (api/deploy.py передаёт
+        # корень выходных артефактов per-network (api/deploy.py передаёт
         # shared.active_output_dir()); None → плоская раскладка output/<узел> (default).
         out_root = Path(output_root) if output_root else PROJECT_DIR / "output"
         all_nodes = {**lighthouses, **hosts}
@@ -71,11 +71,11 @@ class Deployer:
                 results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
                 continue
 
-            # B4: ЕДИНЫЙ фильтр превью и исполнения — типы без SSH-деплоя
-            # (C1: NO_DEPLOY_TYPES = PHYSICAL_TYPES + phone) и узлы без Nebula
+            # ЕДИНЫЙ фильтр превью и исполнения — типы без SSH-деплоя
+            # (NO_DEPLOY_TYPES = PHYSICAL_TYPES + phone) и узлы без Nebula
             # не деплоятся ни в dry-run, ни в push (ранее фильтр жил только
             # в dry-run эндпоинте, push их деплоил).
-            # C1: единый источник истины — config.generator.NO_DEPLOY_TYPES.
+            # единый источник истины — config.generator.NO_DEPLOY_TYPES.
             node_type = node_data.get("_node_type", "host")
             if node_type in NO_DEPLOY_TYPES:
                 results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
@@ -84,7 +84,7 @@ class Deployer:
                 results["skipped"].append({"node": node_name, "reason": "no nebula IP (net device)"})
                 continue
 
-            # ssh_target = user@host (требование 2026-12-13: путь убран из поля).
+            # ssh_target = user@host.
             # Старый формат user@host:/path — терпим: берём user@host-часть.
             remote_host = ssh_target.split(":", 1)[0]
             # Деплой-каталог ОДИНАКОВ для всех узлов сети = /etc/nebula-<имя_сети>.
@@ -134,11 +134,11 @@ class Deployer:
         return results
 
     def stage_and_launch(self, host: str, remote_base: str, node_name: str, output_root: Path | None = None) -> dict:
-        """Fire-and-forget деплой (D4/D5): scp архив+скрипт в /tmp узла, запуск detached.
+        """Fire-and-forget деплой: scp архив+скрипт в /tmp узла, запуск detached.
 
         Возвращает {"node", "launched": bool, "message"}.
         Ошибка scp (узел недоступен) → launched=False.
-        Ошибка запуска (тунель умер вместе с командой) → по D4 НЕ провал.
+        Ошибка запуска (тунель умер вместе с командой) → НЕ провал.
         """
         node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
         archive = node_dir / f"{node_name}.tar.gz"
@@ -164,7 +164,7 @@ class Deployer:
             if r.returncode != 0:
                 return {"node": node_name, "launched": False, "message": f"scp {remote}: {r.stderr.strip()[:300]}"}
 
-        # 2. Запуск detached — D4: ошибку запуска (тунель умер) не считаем провалом
+        # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом
         launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
         try:
             subprocess.run(
@@ -184,7 +184,7 @@ class Deployer:
     ) -> tuple[bool, str]:
         """Удаляет Nebula с удалённого сервера.
 
-        service_name (2026-12-12): имя именованного юнита nebula-<имя-сети>.service.
+        service_name: имя именованного юнита nebula-<имя-сети>.service.
         Legacy-юнит nebula.service намеренно НЕ трогает — его удаляет миграция
         в deploy.sh при следующем деплое (владение legacy-юнитом на машине,
         где живёт несколько сетей, однозначно не определить).

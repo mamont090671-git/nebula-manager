@@ -1,9 +1,9 @@
 #!/bin/bash
-# nebula-deploy — исполняется ЛОКАЛЬНО на узле (D4).
+# nebula-deploy — исполняется ЛОКАЛЬНО на узле.
 # Генерируется nebula-manager для узла {{NODE_NAME}}. Не редактировать вручную.
 #
 # Два режима запуска (определяются автоматически):
-#   push   — менеджер scp-ит архив в /tmp/nebula-{{NODE_NAME}}.tar.gz и запускает скрипт (D4)
+#   push   — менеджер scp-ит архив в /tmp/nebula-{{NODE_NAME}}.tar.gz и запускает скрипт
 #   manual — пользователь распаковал архив и выполняет: sudo bash deploy.sh (из распакованной папки)
 set -e
 trap '' HUP PIPE                                   # обрыв SSH не убьёт
@@ -22,7 +22,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
     exit 1
 fi
 
-# 0a. Режим-детект источника (D1/D2, 2026-12-10):
+# 0a. Режим-детект источника:
 #     manual — config.yaml + ca.crt рядом со скриптом (пользователь распаковал архив);
 #     push   — архив в /tmp/nebula-{{NODE_NAME}}.tar.gz (scp-ил менеджер).
 #     manual проверяется ПЕРВЫМ — защита от протухшего архива в /tmp.
@@ -55,7 +55,7 @@ log() {
 fail() { log "FAIL node=$NODE_NAME: $*"; exit 1; }
 trap 'log "FAIL node=$NODE_NAME rc=$?"' ERR
 
-# 1. Архитектура узла — ЛОКАЛЬНО (A6)
+# 1. Архитектура узла — ЛОКАЛЬНО
 ARCH=$(uname -m)
 case "$ARCH" in
     x86_64)     NA=linux-amd64 ;;
@@ -68,7 +68,7 @@ case "$ARCH" in
     *) fail "unsupported arch $ARCH" ;;
 esac
 
-# 2. Проверка источника (A3): в push-режиме архив уже распакован в $TMP (шаг 0a),
+# 2. Проверка источника: в push-режиме архив уже распакован в $TMP (шаг 0a),
 #    в manual — лежит рядом со скриптом ($SRC_DIR).
 for f in config.yaml ca.crt "{{NODE_NAME}}.crt" "{{NODE_NAME}}.key"; do
     [[ -f "$SRC_DIR/$f" ]] || fail "source file missing: $f (в $SRC_DIR)"
@@ -101,8 +101,8 @@ if [[ "$SKIP_DL" == 0 ]]; then
     tar xzf "$TMP/n.tgz" -C "$TMP"
 fi
 
-# 4. Остановить и отключить старый сервис (A4) — здесь тунель может умереть, это норма.
-#    Миграция (2026-12-12): legacy-юнит nebula.service (до переименования) удаляется,
+# 4. Остановить и отключить старый сервис — здесь тунель может умереть, это норма.
+#    Миграция: legacy-юнит nebula.service (до переименования) удаляется,
 #    если он есть и отличается от текущего имени сервиса этой сети.
 systemctl stop "{{SERVICE_NAME}}" 2>/dev/null || true
 systemctl disable "{{SERVICE_NAME}}" 2>/dev/null || true
@@ -113,7 +113,7 @@ if [[ -f /etc/systemd/system/nebula.service && "{{SERVICE_NAME}}" != "nebula.ser
     log "migration: legacy nebula.service removed"
 fi
 
-# 5. Установка (A5, D3): при свежем скачивании — чистое удаление старого.
+# 5. Установка: при свежем скачивании — чистое удаление старого.
 #    При SKIP_DL бинарники узла не трогаем, конфиг перезаписывается шагом 6.
 [[ -n "$NEBULA_DIR" ]] || fail "empty NEBULA_DIR"
 mkdir -p "$NEBULA_DIR"
@@ -122,20 +122,20 @@ if [[ "$SKIP_DL" == 0 ]]; then
     install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
 fi
 
-# 6. Новые config/ca/crt/key из источника (A6)
+# 6. Новые config/ca/crt/key из источника
 install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
 install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
 install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
 install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
 
-# 6.5. Автоматическая ОС-настройка узла-шлюза (Фаза 7 unsafe_routes):
+# 6.5. Автоматическая ОС-настройка узла-шлюза:
 #      ip_forward + автодетект firewall-менеджера (ufw/firewalld/nftables/iptables) + persistence.
 #      Файл есть в архиве ТОЛЬКО у узлов с advertised_routes. Идемпотентен.
 if [[ -f "$SRC_DIR/gateway-setup.sh" ]]; then
     bash "$SRC_DIR/gateway-setup.sh" || log "WARN gateway OS setup failed (см. вывод выше)"
 fi
 
-# 7. Юнит + запуск (A7) — содержимое как templates/nebula.service
+# 7. Юнит + запуск — содержимое как templates/nebula.service
 cat > /etc/systemd/system/{{SERVICE_NAME}} <<'SVCEOF'
 [Unit]
 Description=Nebula overlay networking ({{SERVICE_NAME}})
@@ -165,6 +165,6 @@ systemctl daemon-reload
 systemctl enable "{{SERVICE_NAME}}"
 systemctl start "{{SERVICE_NAME}}"
 
-# 8. Итог (A8)
+# 8. Итог
 log "OK node=$NODE_NAME version=v${NEBULA_VERSION} dir=$NEBULA_DIR service={{SERVICE_NAME}}"
 echo "OK $(date -u +%FT%TZ) node=$NODE_NAME" >> /run/nebula-deploy-status

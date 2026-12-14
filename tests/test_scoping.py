@@ -1,6 +1,6 @@
 """API scoping tests: /api/net/{network}/..., принуждение сети для admin, серверные 403.
 
-Фаза 3 плана Multi-network + RBAC (2026-12-11).
+плана Multi-network + RBAC.
 Все файловые операции изолированы через monkeypatch (tmp_path) — боевые каталоги не трогаются.
 """
 
@@ -110,7 +110,7 @@ def test_net_prefix_sync_handler_threadpool_scoping(client, iso):
     assert r.json()["nodes"] == []
 
 
-# ── Принуждение сети для админа сети (D5) ──
+# ── Принуждение сети для админа сети ──
 
 
 def test_admin_old_paths_forced_to_own_network(client, iso):

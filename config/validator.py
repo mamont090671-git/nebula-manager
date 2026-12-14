@@ -9,7 +9,7 @@ import re
 from api import shared
 from config.security import NETWORK_NAME_RE, NODE_NAME_RE
 
-# P3 аудита 2026-12-14: классы типов для обязательного IP (маппинг утверждён
+# классы типов для обязательного IP (маппинг утверждён
 # пользователем): локальный класс обязан иметь ip_local; небула-класс (server/pc/
 # phone + legacy/неизвестный тип) — nebula_ip; internet — IP нет вовсе (в конфиг
 # не попадает, хранится как config["internet"] x/y/name). Единый источник для
@@ -48,7 +48,7 @@ class ConfigValidator:
             if not has_ip:
                 return False, "Хотя бы один lighthouse должен иметь nebula_ip (ipv4 или ipv6)"
 
-            # net-name (A1 аудита 2026-12-14): формат и длина — как у внутреннего
+            # net-name : формат и длина — как у внутреннего
             # имени сети (NETWORK_NAME_RE {1,15}): net-name уходит в tun.dev
             # (IFNAMSIZ=16) и в путь деплоя /etc/nebula-<net-name>. Пробелы,
             # кириллица, >15 символов → 400 на записи.
@@ -83,12 +83,12 @@ class ConfigValidator:
 
             # node_name, ssh_target, ip_suffix, _map_id validation
             # (NODE_NAME_RE — модульный импорт из config.security, единый источник)
-            # F5 аудита 2026-12-14: ЖЁСТКИЙ ЗАПРЕТ на дубли ip_suffix внутри сети —
+            # ЖЁСТКИЙ ЗАПРЕТ на дубли ip_suffix внутри сети —
             # два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix),
             # что ломает маршрутизацию overlay. Единая точка: save_validated_config →
             # validate покрывает все пути записи (POST /api/config, /import, /map/import).
             suffix_owner: dict[int, str] = {}
-            # P4 аудита 2026-12-14: ЖЁСТКИЙ ЗАПРЕТ на дубли local IP внутри сети
+            # ЖЁСТКИЙ ЗАПРЕТ на дубли local IP внутри сети
             # (требование пользователя «НИКАКИХ ДУБЛЕЙ»): два устройства с одинаковым
             # локальным адресом = конфликт маршрутизации LAN.
             local_owner: dict[str, str] = {}
@@ -100,8 +100,8 @@ class ConfigValidator:
                     if not NODE_NAME_RE.match(name):
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"
                     if isinstance(data, dict):
-                        # P3 аудита 2026-12-14: узел обязан иметь IP своего класса
-                        # (маппинг утверждён пользователем): локальный класс
+                        # узел обязан иметь IP своего класса
+                        # (маппинг): локальный класс
                         # (LOCAL_IP_TYPES) → ip_local; небула-класс (server/pc/phone +
                         # legacy/неизвестный тип) → nebula_ip; lighthouse всегда server.
                         # internet-узлов в конфиге нет (облако = config["internet"]).
@@ -125,7 +125,7 @@ class ConfigValidator:
                                 return False, (
                                     f"{label} '{name}': узел типа '{node_type or 'host'}' обязан иметь Nebula IP"
                                 )
-                        # A3 аудита 2026-12-14: _map_id уходит в onclick-атрибуты
+                        # _map_id уходит в onclick-атрибуты
                         # app.js сырой интерполяцией ('${n.id}') — кавычки/спецсимволы
                         # в id = XSS. Режем здесь (единая точка всех путей записи).
                         map_id = str(data.get("_map_id", "") or "")
@@ -147,14 +147,14 @@ class ConfigValidator:
                                 return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
                             if not (1 <= s <= 254):
                                 return False, f"{label} '{name}': ip_suffix={suffix} должен быть 1-254"
-                            # F5: дубль ip_suffix → 400 с именем занявшего узла
+                            # дубль ip_suffix → 400 с именем занявшего узла
                             if s in suffix_owner:
                                 return False, (
                                     f"{label} '{name}': ip_suffix={s} уже занят узлом "
                                     f"'{suffix_owner[s]}' — ip_suffix уникален внутри сети (1-254)"
                                 )
                             suffix_owner[s] = name
-                        # advertised_routes: список CIDR; требует nebula_ip у узла-шлюза (D3/D5)
+                        # advertised_routes: список CIDR; требует nebula_ip у узла-шлюза
                         adv = data.get("advertised_routes") or []
                         if not isinstance(adv, list):
                             return False, f"{label} '{name}': advertised_routes должен быть списком CIDR"

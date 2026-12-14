@@ -2,7 +2,7 @@
 Ansible dynamic inventory for nebula-manager.
 Based on nebula_inventory.py from nebula-config.
 
-A4: слой config/ не импортирует api/ — мёртвая зависимость (load_config +
+слой config/ не импортирует api/ — мёртвая зависимость (load_config +
 from api import shared) удалена; InventoryManager работает только на входе.
 """
 
