@@ -98,6 +98,10 @@ async function loadServerRole() {
 }
 
 // ── Фаза 6: панель вкладок сетей (только super; без эмодзи) ──
+// F6 аудита 2026-12-14: ALLOW_NETWORKS_FLAG — состояние флага .env ALLOW_NETWORKS.
+// renderNetTabs перерисовывает кнопку при переключении сетей, поэтому гейт
+// флага живёт здесь (иначе renderNetTabs вернул бы скрытую кнопку).
+let ALLOW_NETWORKS_FLAG = true;
 function renderNetTabs() {
   const row = document.getElementById('net-tabs-row');
   const btn = document.getElementById('btn-networks');
@@ -108,7 +112,7 @@ function renderNetTabs() {
     return;
   }
   row.style.display = 'flex';
-  if (btn) btn.style.display = '';
+  if (btn) btn.style.display = ALLOW_NETWORKS_FLAG ? '' : 'none';
   const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
   // Метка кнопки = ИМЯ СЕТИ (net-name), которое она показывает; не внутренний
   // идентификатор. esc() — net-name приходит из пользовательского конфига.
@@ -354,6 +358,7 @@ window.addEventListener('load', async () => {
   loadCaExpiry();
   loadTokenExpiry();
   loadShutdownAllowed();
+  loadFeatureFlags();
   refreshPingStatus();
   if (_pingTimer) clearInterval(_pingTimer);
   _pingTimer = setInterval(refreshPingStatus, 60000);
@@ -656,9 +661,9 @@ async function loadTokenExpiry() {
   }
 }
 
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
 //  SHUTDOWN ALLOWED — hide Exit button
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
 async function loadShutdownAllowed() {
   const btn = document.getElementById('btn-exit');
   if (!btn) {
@@ -679,6 +684,37 @@ async function loadShutdownAllowed() {
   } catch (e) {
     console.error('[nm] loadShutdownAllowed error:', e);
     btn.style.display = 'none';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  FEATURE FLAGS (F6 аудита 2026-12-14) — опциональные кнопки тулбара
+//  Deploy / Networks. Флаги .env ALLOW_DEPLOY / ALLOW_NETWORKS (по
+//  аналогии с ALLOW_SHUTDOWN). Гейт и на API тоже: ALLOW_DEPLOY=false →
+//  POST /api/deploy/push = 403; ALLOW_NETWORKS=false → POST /api/networks
+//  = 403. Индивидуальный деплой с карточки узла (кнопка D) и S (архив)
+//  НЕ скрываются никогда — прямое требование пользователя.
+// ═══════════════════════════════════════════════════════════
+async function loadFeatureFlags() {
+  const deployBtn = document.getElementById('btn-deploy');
+  const netBtn = document.getElementById('btn-networks');
+  try {
+    const res = await apiFetch('/api/flags-status');
+    const data = await res.json();
+    console.log('[nm] flags-status:', data);
+    if (deployBtn) deployBtn.style.display = data.allow_deploy ? '' : 'none';
+    // Networks: показывать только при super-роли И allow_networks
+    // (renderNetTabs скрывает кнопку для не-super; здесь — для флага)
+    ALLOW_NETWORKS_FLAG = !!data.allow_networks;
+    if (netBtn && SERVER_ROLE === 'super') {
+      netBtn.style.display = data.allow_networks ? '' : 'none';
+    }
+  } catch (e) {
+    console.error('[nm] loadFeatureFlags error:', e);
+    // Fail-closed: при ошибке скрываем обе кнопки, как в loadShutdownAllowed
+    if (deployBtn) deployBtn.style.display = 'none';
+    if (netBtn) netBtn.style.display = 'none';
+    ALLOW_NETWORKS_FLAG = false;
   }
 }
 
@@ -2119,6 +2155,7 @@ window.addEventListener('load', () => {
   loadCaExpiry();
   loadTokenExpiry();
   loadShutdownAllowed();
+  loadFeatureFlags();
 });
 window.addEventListener('resize', resizeCanvas);
 
