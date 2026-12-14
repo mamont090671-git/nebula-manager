@@ -3,7 +3,8 @@
 # Генерируется nebula-manager для узла {{NODE_NAME}}. Не редактировать вручную.
 #
 # Два режима запуска (определяются автоматически):
-#   push   — менеджер scp-ит архив в /tmp/nebula-{{NODE_NAME}}.tar.gz и запускает скрипт
+#   push   — менеджер scp-ит архив + скрипт в приватный staging-каталог
+#            /tmp/nebula-stage-{{NODE_NAME}}/ (0700) на узле и запускает скрипт оттуда
 #   manual — пользователь распаковал архив и выполняет: sudo bash deploy.sh (из распакованной папки)
 set -e
 trap '' HUP PIPE                                   # обрыв SSH не убьёт
@@ -11,7 +12,6 @@ trap '' HUP PIPE                                   # обрыв SSH не убь�
 NODE_NAME="{{NODE_NAME}}"
 NEBULA_DIR="{{REMOTE_DIR}}"
 NEBULA_VERSION="{{NEBULA_VERSION}}"
-ARCHIVE="/tmp/nebula-{{NODE_NAME}}.tar.gz"
 TMP=$(mktemp -d)                                     # рабочая папка загрузок (оба режима)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -24,9 +24,11 @@ fi
 
 # 0a. Режим-детект источника:
 #     manual — config.yaml + ca.crt рядом со скриптом (пользователь распаковал архив);
-#     push   — архив в /tmp/nebula-{{NODE_NAME}}.tar.gz (scp-ил менеджер).
-#     manual проверяется ПЕРВЫМ — защита от протухшего архива в /tmp.
+#     push   — архив рядом со скриптом в staging-каталоге /tmp/nebula-stage-{{NODE_NAME}}/
+#              (scp-ил менеджер; каталог 0700, приватный ключ не виден посторонним).
+#     manual проверяется ПЕРВЫМ — защита от протухшего архива.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ARCHIVE="$SCRIPT_DIR/{{NODE_NAME}}.tar.gz"
 if [[ -f "$SCRIPT_DIR/config.yaml" && -f "$SCRIPT_DIR/ca.crt" ]]; then
     MODE=manual
     SRC_DIR="$SCRIPT_DIR"

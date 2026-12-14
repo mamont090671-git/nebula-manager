@@ -134,10 +134,16 @@ class Deployer:
         return results
 
     def stage_and_launch(self, host: str, remote_base: str, node_name: str, output_root: Path | None = None) -> dict:
-        """Fire-and-forget деплой: scp архив+скрипт в /tmp узла, запуск detached.
+        """Fire-and-forget деплой: приватный staging-каталог 0700 на узле, scp, запуск detached.
+
+        Staging: /tmp/nebula-stage-{node}/ — ФИКСИРОВАННОЕ имя, права 0700, создаётся ДО scp.
+        /tmp world-readable (1777): приватный ключ в архиве не должен быть доступен другим
+        локальным пользователям узла. Каждый деплой перезаписывает тот же каталог —
+        накопления нет; prep-команда заодно chmod 0600 старые плоские файлы прошлых деплоев
+        (защита, НЕ удаление).
 
         Возвращает {"node", "launched": bool, "message"}.
-        Ошибка scp (узел недоступен) → launched=False.
+        Ошибка prep/scp (узел недоступен) → launched=False.
         Ошибка запуска (тунель умер вместе с командой) → НЕ провал.
         """
         node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
@@ -150,10 +156,31 @@ class Deployer:
                 "message": f"archive or deploy.sh not found in {node_dir} — run generate first",
             }
 
-        remote_archive = f"/tmp/nebula-{node_name}.tar.gz"
-        remote_script = f"/tmp/nebula-deploy-{node_name}.sh"
+        stage_dir = f"/tmp/nebula-stage-{node_name}"
+        remote_archive = f"{stage_dir}/{node_name}.tar.gz"
+        remote_script = f"{stage_dir}/deploy.sh"
+        legacy_files = (f"/tmp/nebula-{node_name}.tar.gz", f"/tmp/nebula-deploy-{node_name}.sh")
 
-        # 1. scp архива и скрипта в /tmp узла (пока тунель жив)
+        # 0. prep: приватный 0700 staging-каталог + chmod 0600 старых плоских файлов
+        #    прошлых деплоев (world-readable ключи в /tmp — защита, не удаление).
+        legacy_q = " ".join(shlex.quote(p) for p in legacy_files)
+        prep_cmd = (
+            f"mkdir -p {shlex.quote(stage_dir)} && chmod 0700 {shlex.quote(stage_dir)} && "
+            f"{{ chmod 0600 {legacy_q} 2>/dev/null || true; }}"
+        )
+        try:
+            r = subprocess.run(
+                ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, prep_cmd],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return {"node": node_name, "launched": False, "message": f"prep {host}: {e}"}
+        if r.returncode != 0:
+            return {"node": node_name, "launched": False, "message": f"prep {host}: {r.stderr.strip()[:300]}"}
+
+        # 1. scp архива и скрипта в staging-каталог узла (пока тунель жив)
         for local, remote in ((archive, remote_archive), (script, remote_script)):
             r = subprocess.run(
                 ["scp", *SSH_BASE, str(local), f"{host}:{remote}"],
@@ -164,7 +191,9 @@ class Deployer:
             if r.returncode != 0:
                 return {"node": node_name, "launched": False, "message": f"scp {remote}: {r.stderr.strip()[:300]}"}
 
-        # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом
+        # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом.
+        #    Staging НЕ удаляется (решение пользователя): каталог 0700, перезаписывается
+        #    каждым деплоем, накопления нет.
         launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
         try:
             subprocess.run(

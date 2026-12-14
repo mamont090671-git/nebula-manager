@@ -434,7 +434,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 
 Deploy configs to all nodes with `ssh_target`. Wave deploy: wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel. Nodes whose `_node_type` is a non-deploy type (`NO_DEPLOY_TYPES` = `PHYSICAL_TYPES` + `phone` in `config/generator.py`: printer, storage, router, switch, router-switch, access-point, phone) or have `_deployable: false` are skipped (reason: `physical device — no nebula agent` / `no nebula IP (net device)`) — the same filter as `dry-run` (single source: `deploy_configs`). A `phone` node still gets `config.yaml`, `<node>.crt/.key`, `ca.crt` and its archive (it is a Nebula client) — only SSH deploy and `deploy.sh` are filtered out.
 
-Fire-and-forget: the manager scp's the archive + script to the node's `/tmp`, launches it detached (`setsid nohup ... &`) and forgets about it. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
+Fire-and-forget: the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, scp's the archive + script into it, launches the script detached (`setsid nohup ... &`) and forgets about it. The staging dir is NOT deleted after deploy (user decision): it is 0700 and overwritten on every deploy, so nothing accumulates. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/deploy/push
@@ -444,7 +444,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 ```json
 {
   "deployed": [{"node": "ASUS", "launched": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}],
-  "failed": [{"node": "RU", "error": "scp /tmp/nebula-RU.tar.gz: ..."}],
+  "failed": [{"node": "RU", "error": "prep root@h: Connection refused"}, {"node": "EU", "error": "scp /tmp/nebula-stage-EU/EU.tar.gz: ..."}],
   "skipped": [{"node": "Tel", "reason": "no ssh_target"}],
   "waves": [{"wave": 1, "nodes": ["ASUS"]}, {"wave": 3, "nodes": ["RU"]}]
 }
@@ -456,7 +456,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 <details id="post-apideploydeploy-single">
 <summary>POST `/api/deploy/deploy-single`</summary>
 
-Deploy Nebula configs to a single node (button "D"). Fire-and-forget: scp archive + script to the node's `/tmp`, launch detached. The response `ok: true` means **launched**, not verified.
+Deploy Nebula configs to a single node (button "D"). Fire-and-forget: scp archive + script into the node's private staging dir `/tmp/nebula-stage-<node>/` (0700), launch detached. The response `ok: true` means **launched**, not verified.
 
 **Body:** `{"node": "FL-hysteria"}`
 

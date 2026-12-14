@@ -41,6 +41,20 @@ def _ensure_config_nebula():
 # CONFIG_PATH НЕ трогаем — пользовательские данные неприкосновенны
 
 
+@pytest.fixture(autouse=True)
+def _hermetic_env(tmp_path, monkeypatch):
+    """Изоляция тестов от боевого .env проекта.
+
+    Флаги ALLOW_DEPLOY/ALLOW_NETWORKS и токен читаются из _PROJECT_DIR/.env в
+    момент вызова. Без этой фикстуры suite зависит от живого .env: если админ
+    выставил флаги в false через админку, RBAC-тесты получают 403 вместо 200.
+    Патч на tmp_path → дефолты (флаги True), suite герметичен при любом .env.
+    """
+    import config.server_config as sc
+
+    monkeypatch.setattr(sc, "_PROJECT_DIR", tmp_path)
+
+
 @pytest.fixture
 def test_config_for_integration(tmp_path):
     """Create a minimal valid config for integration tests."""

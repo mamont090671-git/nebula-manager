@@ -135,10 +135,26 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            mock_run.return_value = MagicMock(returncode=1, stderr="Connection refused")
+            # prep ssh проходит, scp архива падает
+            mock_run.side_effect = [
+                MagicMock(returncode=0),  # prep ssh (mkdir 0700 + chmod legacy)
+                MagicMock(returncode=1, stderr="Connection refused"),  # scp archive
+            ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is False
             assert "scp" in res["message"].lower()
+
+    def test_prep_fail_not_launched(self, deployer, node_files):
+        """Ошибка prep ssh (узел недоступен) → launched=False, scp не вызывается."""
+        with (
+            patch("config.deployer.PROJECT_DIR", node_files),
+            patch("subprocess.run") as mock_run,
+        ):
+            mock_run.return_value = MagicMock(returncode=255, stderr="Connection refused")
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is False
+            assert "prep" in res["message"].lower()
+            assert mock_run.call_count == 1  # только prep, без scp
 
     def test_launch_timeout_still_launched(self, deployer, node_files):
         """обрыв тунеля при запуске НЕ провал → launched=True."""
@@ -147,12 +163,47 @@ class TestStageAndLaunch:
             patch("subprocess.run") as mock_run,
         ):
             mock_run.side_effect = [
+                MagicMock(returncode=0),  # prep ssh
                 MagicMock(returncode=0),  # scp archive
                 MagicMock(returncode=0),  # scp script
                 subprocess.TimeoutExpired(cmd="ssh", timeout=15),  # launch
             ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is True
+
+    def test_staging_dir_0700_created_before_scp(self, deployer, node_files):
+        """Staging-каталог /tmp/nebula-stage-{node}/ (0700) создаётся prep-командой ДО scp;
+        архив и скрипт едут внутрь него, а не в плоский /tmp."""
+        with (
+            patch("config.deployer.PROJECT_DIR", node_files),
+            patch("subprocess.run") as mock_run,
+        ):
+            mock_run.return_value = MagicMock(returncode=0)
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is True
+            calls = mock_run.call_args_list
+            # 1-й вызов: prep ssh с mkdir -p + chmod 0700 staging-каталога
+            prep = " ".join(calls[0].args[0])
+            assert calls[0].args[0][0] == "ssh"
+            assert "mkdir -p /tmp/nebula-stage-n1" in prep
+            assert "chmod 0700 /tmp/nebula-stage-n1" in prep
+            # prep чинит СТАРЫЕ плоские файлы прошлых деплоев (chmod 0600, не удаление)
+            assert "chmod 0600 /tmp/nebula-n1.tar.gz /tmp/nebula-deploy-n1.sh" in prep
+            # 2-3-й вызовы: scp архива и скрипта ВНУТРИ staging-каталога
+            scp_arch = " ".join(calls[1].args[0])
+            scp_script = " ".join(calls[2].args[0])
+            assert calls[1].args[0][0] == "scp"
+            assert "h:/tmp/nebula-stage-n1/n1.tar.gz" in scp_arch
+            assert calls[2].args[0][0] == "scp"
+            assert "h:/tmp/nebula-stage-n1/deploy.sh" in scp_script
+            # архив НЕ в плоском /tmp/nebula-n1.tar.gz
+            assert "h:/tmp/nebula-n1.tar.gz" not in scp_arch
+            # 4-й вызов: launch из staging-каталога, БЕЗ удаления (решение пользователя D2)
+            launch = " ".join(calls[3].args[0])
+            assert calls[3].args[0][0] == "ssh"
+            assert "bash /tmp/nebula-stage-n1/deploy.sh" in launch
+            assert "rm -rf" not in launch
+            assert "rm -f" not in launch
 
     def test_missing_archive_not_launched(self, deployer, tmp_path):
         """Нет архива/скрипта → launched=False без вызова ssh/scp."""
