@@ -83,6 +83,13 @@ fi
 if [ "$1" = "--enable" ]; then
     if [ $# -ge 3 ] && [ -n "$2" ]; then
         TOKEN="$2"
+        # F2 аудита ponytail 2026-12-14: токен с sed-метасимволами (&, |, \)
+        # повреждал запись в .env. Валидируем формат — тот же алфавит, что у
+        # secrets.token_urlsafe ([A-Za-z0-9_-]), так что автогенерация проходит.
+        if ! [[ "$TOKEN" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo "ERROR: токен должен состоять только из [A-Za-z0-9_-] (без sed-метасимволов & | \\)" >&2
+            exit 1
+        fi
         EXPIRES_AT=$(($(date +%s) + 2592000))
         # Добавляем токен в существующий .env, не удаляя другие строки
         if grep -q "^NEBULA_MANAGER_API_TOKEN=" "$ENV_FILE" 2>/dev/null; then
