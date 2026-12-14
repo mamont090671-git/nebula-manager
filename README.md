@@ -495,13 +495,20 @@ nebula-manager/
 │   ├── test_map_local.py
 │   ├── test_unsafe_routes.py
 │   ├── test_rbac.py
-│   └── test_networks.py
+│   ├── test_networks.py
+│   ├── test_atomic_writes.py
+│   ├── test_docs_hygiene.py
+│   ├── test_flags.py
+│   ├── test_lighthouse_readonly.py
+│   ├── test_output_per_network.py
+│   └── test_scoping.py
 ├── docs/                      # Документация (API)
 ├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── config-nebula.yaml         # Мастер-конфиг сети default (не в репо)
 ├── networks/                  # Конфиги дополнительных сетей: networks/<имя-сети>.yaml (не в репо)
+├── data/                      # состояние в Docker-раскладке (не в репо): конфиг/токены/.env/networks
 ├── tokens.yaml                # Хэши токенов админов сетей (не в репо)
 ├── enable-auth.sh             # Управление API-токеном
 ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
@@ -510,8 +517,9 @@ nebula-manager/
 ├── Dockerfile                 # Docker-образ
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Исключения Docker
+├── .gitignore                 # исключения git
+├── .github/workflows/         # CI (pytest-матрица 3.11–3.14) + docker publish
 ├── pyproject.toml             # зависимости + ruff + pytest
-├── uv.lock                    # зафиксированные зависимости
 ├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
 ├── README.md
 ├── README-EN.md

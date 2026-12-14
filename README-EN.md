@@ -496,13 +496,20 @@ nebula-manager/
 │   ├── test_map_local.py
 │   ├── test_unsafe_routes.py
 │   ├── test_rbac.py
-│   └── test_networks.py
+│   ├── test_networks.py
+│   ├── test_atomic_writes.py
+│   ├── test_docs_hygiene.py
+│   ├── test_flags.py
+│   ├── test_lighthouse_readonly.py
+│   ├── test_output_per_network.py
+│   └── test_scoping.py
 ├── docs/                      # API documentation
 ├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── config-nebula.yaml         # Master config of the default network (not committed)
 ├── networks/                  # Extra network configs: networks/<network-name>.yaml (not committed)
+├── data/                      # State in the Docker layout (not committed): config/tokens/.env/networks
 ├── tokens.yaml                # Hashes of network admin tokens (not committed)
 ├── enable-auth.sh             # API token management
 ├── install.sh                 # Auto-installer (Python, pip, venv, .env)
@@ -511,8 +518,9 @@ nebula-manager/
 ├── Dockerfile                 # Docker image
 ├── docker-compose.yml         # Docker Compose
 ├── .dockerignore              # Docker exclusions
+├── .gitignore                 # git exclusions
+├── .github/workflows/         # CI (pytest matrix 3.11–3.14) + docker publish
 ├── pyproject.toml             # deps + ruff + pytest
-├── uv.lock                    # locked dependencies
 ├── fast_ping.c                # fast_ping source (binary is gitignored)
 ├── README.md
 ├── README-EN.md
