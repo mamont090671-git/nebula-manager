@@ -14,6 +14,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 
 from config.security import purge_network_tokens, validate_network_name
+from config.server_config import atomic_write_text
 
 from . import shared
 
@@ -51,7 +52,7 @@ def _empty_network(name: str) -> dict:
     """
     return {
         "net-name": name,
-        # Требование 2026-12-13: tun.dev = <net-name> (имя сети), БЕЗ префикса "nebula-".
+        # tun.dev = <net-name> (имя сети), БЕЗ префикса "nebula-".
         # У новой сети net-name == внутреннему имени, поэтому dev = name.
         "dev": name,
         "lighthouse": {name: shared.placeholder_lighthouse(name)},
@@ -84,7 +85,7 @@ async def create_network(request: Request):
 
     Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
     """
-    # Требование 2026-12-14: создание сетей опционально (ALLOW_NETWORKS в .env).
+    # создание сетей опционально (ALLOW_NETWORKS в .env).
     # Удаление сетей и выдача токенов НЕ гейтятся — по требованию.
     from config.server_config import allow_networks
 
@@ -133,7 +134,7 @@ async def create_network(request: Request):
             + ". Выберите другую подсеть.",
         )
     shared.ensure_networks_dir()
-    path.write_text(yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
+    atomic_write_text(path, yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
 
 

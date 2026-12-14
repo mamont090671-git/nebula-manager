@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from config.server_config import load_env_file
+from config.server_config import atomic_write_text, load_env_file, write_lock
 
 # ─────────────────────────────────────────────
 # API Authentication
@@ -50,30 +50,31 @@ def _write_token_to_env(token: str, expires_at: int) -> None:
     os.environ["NEBULA_MANAGER_API_TOKEN"] = token
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
     env_path = _get_project_dir() / ".env"
-    lines = []
-    # is_file() + try/except — если .env заменён каталогом (docker-монтирование)
-    # или недоступен на чтение (0600 чужого пользователя в контейнере),
-    # read_text бросил бы OSError до best-effort записи
-    try:
-        if env_path.is_file():
-            lines = [
-                line
-                for line in env_path.read_text().splitlines()
-                if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
-            ]
-    except OSError:
+    with write_lock():
         lines = []
-    lines.append(f"NEBULA_MANAGER_API_TOKEN={token}")
-    lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
-    try:
-        env_path.write_text("\n".join(lines) + "\n")
-        os.chmod(env_path, 0o600)
-    except OSError as e:
-        sys.stderr.write(
-            f"WARNING: cannot write .env ({e}) — token lives only for this process lifetime. "
-            "Create .env on the host with NEBULA_MANAGER_API_TOKEN before starting.\n"
-        )
-        sys.stderr.flush()
+        # is_file() + try/except — если .env заменён каталогом (docker-монтирование)
+        # или недоступен на чтение (0600 чужого пользователя в контейнере),
+        # read_text бросил бы OSError до best-effort записи
+        try:
+            if env_path.is_file():
+                lines = [
+                    line
+                    for line in env_path.read_text().splitlines()
+                    if not line.startswith(("NEBULA_MANAGER_API_TOKEN=", "NEBULA_MANAGER_TOKEN_EXPIRES_AT="))
+                ]
+        except OSError:
+            lines = []
+        lines.append(f"NEBULA_MANAGER_API_TOKEN={token}")
+        lines.append(f"NEBULA_MANAGER_TOKEN_EXPIRES_AT={expires_at}")
+        try:
+            # Атомарно + 0600 на tmp до replace (права .env сохраняются)
+            atomic_write_text(env_path, "\n".join(lines) + "\n", mode=0o600)
+        except OSError as e:
+            sys.stderr.write(
+                f"WARNING: cannot write .env ({e}) — token lives only for this process lifetime. "
+                "Create .env on the host with NEBULA_MANAGER_API_TOKEN before starting.\n"
+            )
+            sys.stderr.flush()
     _refresh_token_vars()
 
 
@@ -204,8 +205,8 @@ def _save_tokens(tokens: dict) -> None:
 
     path = _tokens_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(yaml.safe_dump(tokens, default_flow_style=False, sort_keys=True))
-    os.chmod(path, 0o600)
+    # Атомарно + 0600 на tmp до replace (права tokens.yaml сохраняются)
+    atomic_write_text(path, yaml.safe_dump(tokens, default_flow_style=False, sort_keys=True), mode=0o600)
 
 
 def issue_token(network: str, ttl_days: int = 30) -> str:
@@ -213,24 +214,26 @@ def issue_token(network: str, ttl_days: int = 30) -> str:
     network = validate_network_name(network)
     ttl_days = max(1, min(int(ttl_days), 3650))
     token = secrets.token_urlsafe(32)
-    tokens = _load_tokens()
-    tokens[hashlib.sha256(token.encode()).hexdigest()] = {
-        "network": network,
-        "expires_at": int(time.time()) + ttl_days * 86400,
-        "created": int(time.time()),
-    }
-    _save_tokens(tokens)
+    with write_lock():
+        tokens = _load_tokens()
+        tokens[hashlib.sha256(token.encode()).hexdigest()] = {
+            "network": network,
+            "expires_at": int(time.time()) + ttl_days * 86400,
+            "created": int(time.time()),
+        }
+        _save_tokens(tokens)
     return token
 
 
 def revoke_token(hash8: str) -> bool:
     """Отозвать токен по 8-символьному префиксу хэша. True если удалён ровно один."""
-    tokens = _load_tokens()
-    matches = [h for h in tokens if h.startswith(str(hash8).lower())]
-    if len(matches) != 1:
-        return False
-    del tokens[matches[0]]
-    _save_tokens(tokens)
+    with write_lock():
+        tokens = _load_tokens()
+        matches = [h for h in tokens if h.startswith(str(hash8).lower())]
+        if len(matches) != 1:
+            return False
+        del tokens[matches[0]]
+        _save_tokens(tokens)
     return True
 
 
@@ -264,12 +267,13 @@ def purge_network_tokens(network: str) -> int:
     аутентифицировать (resolve_identity → role=network) и позволяет воскресить
     удалённую сеть через create_network/map-import. Возвращает число удалённых.
     """
-    tokens = _load_tokens()
-    doomed = [h for h, rec in tokens.items() if str(rec.get("network") or "").strip() == network]
-    for h in doomed:
-        del tokens[h]
-    if doomed:
-        _save_tokens(tokens)
+    with write_lock():
+        tokens = _load_tokens()
+        doomed = [h for h, rec in tokens.items() if str(rec.get("network") or "").strip() == network]
+        for h in doomed:
+            del tokens[h]
+        if doomed:
+            _save_tokens(tokens)
     return len(doomed)
 
 

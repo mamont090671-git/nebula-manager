@@ -10,6 +10,7 @@ import yaml
 from fastapi import APIRouter, HTTPException, Request
 
 from config.generator import PHYSICAL_TYPES, _norm_groups
+from config.server_config import atomic_write_text
 
 from . import shared
 
@@ -61,7 +62,7 @@ def import_map(data: dict, request: Request):
     is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
-        # Требование 2026-12-13: dev = <net-name> БЕЗ префикса "nebula-" (tun.dev = имя сети).
+        # dev = <net-name> БЕЗ префикса "nebula-" (tun.dev = имя сети).
         # У default net-name = "nebula-net" (конвенция бутстрапа); у именованной сети
         # net-name = имя сети (как в api/networks.py::_empty_network).
         _name = shared.current_network()
@@ -70,8 +71,7 @@ def import_map(data: dict, request: Request):
         if is_net_admin:
             # маяк-заглушка для сети админа появляется автоматически
             boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}
-        with open(shared.active_config_path(), "w", encoding="utf-8") as f:
-            yaml.dump(boot, f)
+        atomic_write_text(shared.active_config_path(), yaml.dump(boot))
         shared._protect_config()
 
     if not shared.active_config_path().exists():

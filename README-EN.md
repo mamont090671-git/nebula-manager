@@ -185,6 +185,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 - **Run:** `run.sh` — source .env + activate venv + uvicorn
 - **Template:** `.env.example` — all variables with defaults
 - **server_config.py:** `get_host()`, `get_port()` — read .env
+- **Single process:** config writes are atomic (tmp + fsync + rename); concurrent writes are serialized by a threading lock within ONE uvicorn process. With `--workers > 1` cross-process locking (fcntl.flock) is not implemented — rename atomicity holds, but RMW sequences (.env, tokens.yaml) may lose updates between processes.
 
 ## Installation
 
@@ -250,7 +251,7 @@ docker compose build
 
 | Volume | Purpose |
 |--------|---------|
-| `config-nebula.yaml` | Master config (writable via truncate+write) |
+| `config-nebula.yaml` | Master config (atomic write: tmp + fsync + rename; concurrent writes serialized) |
 | `output/` | Certificates + generated configs (0700) |
 | `for-all/` | Nebula binaries |
 | `.env` | Secrets (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |

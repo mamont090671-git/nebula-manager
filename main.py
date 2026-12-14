@@ -5,9 +5,9 @@ Visual editor and deployment manager for Nebula VPN.
 """
 
 import re
-import shutil
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -23,7 +23,7 @@ from config.security import (  # noqa: E402
     resolve_identity,
     validate_network_name,
 )
-from config.server_config import get_host, get_port  # noqa: E402
+from config.server_config import atomic_write_text, get_host, get_port  # noqa: E402
 
 # Project paths — единый источник: api.shared (чтёт NEBULA_CONFIG_PATH / NEBULA_MANAGER_NETWORKS_DIR).
 # main.py больше не хардкодит CONFIG_PATH/OUTPUT_DIR/FOR_ALL_DIR — lifespan
@@ -39,11 +39,25 @@ async def lifespan(app: FastAPI):
 
     _refresh_token_vars()
 
-    # Restore from backup if needed
-    if shared.CONFIG_PATH.exists() and shared.CONFIG_PATH.stat().st_size == 0:
-        backup = shared.CONFIG_PATH.with_name(shared.CONFIG_PATH.name + ".bak")
-        if backup.exists():
-            shutil.copy2(backup, shared.CONFIG_PATH)
+    # Restore from backup if needed: конфиг отсутствует, пуст (0 байт) или
+    # не парсится (partial-файл после краша), а .bak валиден → восстановить.
+    # Раньше проверялся только size==0 — битый YAML молча глотался
+    # (load_config() or {}) и сеть стартовала пустой.
+    def _parses_yaml(p) -> bool:
+        try:
+            import yaml
+
+            yaml.safe_load(Path(p).read_text(encoding="utf-8"))
+            return True
+        except Exception:
+            return False
+
+    cfg = shared.CONFIG_PATH
+    backup = cfg.with_name(cfg.name + ".bak")
+    cfg_broken = (not cfg.exists()) or cfg.stat().st_size == 0 or not _parses_yaml(cfg)
+    if cfg_broken and backup.exists() and _parses_yaml(backup):
+        atomic_write_text(cfg, backup.read_text(encoding="utf-8"))
+        print("[restore] config восстановлен из .bak (конфиг был отсутствовать/пуст/бит)", flush=True)
 
     # Secure output dir
     shared.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -13,6 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
+from config.server_config import atomic_write_text
 
 from . import shared
 
@@ -69,7 +70,7 @@ def save_config(data: dict, request: Request):
     data.pop("ca_passphrase", None)
     # принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
-    # Требование 2026-12-13: tun.dev каждой сети = <net-name> (ОТОБРАЖАЕМОЕ имя сети),
+    # tun.dev каждой сети = <net-name> (ОТОБРАЖАЕМОЕ имя сети),
     # БЕЗ префикса "nebula-". У сети default net-name = "nebula-net" → dev = "nebula-net"
     # (НЕ "nebula-default" и НЕ "nebula-nebula-net").
     # dev выводится из incoming net-name ТЕЛА запроса, а не из
@@ -272,7 +273,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             )
             node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
-            (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
+            atomic_write_text(node_dir / "config.yaml", rendered)
             generated["lighthouses"].append(lh_name)
         except Exception as e:
             generated["errors"].append(f"lighthouse {lh_name}: {e}")
@@ -302,7 +303,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             )
             node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
-            (node_dir / "config.yaml").write_text(rendered, encoding="utf-8")
+            atomic_write_text(node_dir / "config.yaml", rendered)
             generated["hosts"].append(host_name)
         except Exception as e:
             generated["errors"].append(f"host {host_name}: {e}")
@@ -321,7 +322,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
-        # Требование 2026-12-13: деплой-каталог ОДИНАКОВ для всех узлов сети =
+        # деплой-каталог ОДИНАКОВ для всех узлов сети =
         # /etc/nebula-<имя_сети> (путь из имени сети, не из ssh_target).
         remote_base = node_remote_dir(net_name)
         remote_base_q = shlex.quote(remote_base)
@@ -331,7 +332,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         # Имя сервиса = nebula-<имя-сети>.service:
         # у каждой сети свой именованный systemd-юнит на удалённом узле.
         script = script.replace("{{SERVICE_NAME}}", f"nebula-{shared.current_network()}.service")
-        (node_dir / "deploy.sh").write_text(script, encoding="utf-8")
+        atomic_write_text(node_dir / "deploy.sh", script, mode=0o755)
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
     # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — .
@@ -351,7 +352,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 stale.unlink()
             continue
         node_dir.mkdir(parents=True, exist_ok=True)
-        (node_dir / "gateway-setup.sh").write_text(script, encoding="utf-8")
+        atomic_write_text(node_dir / "gateway-setup.sh", script, mode=0o755)
         node_dir.joinpath("gateway-setup.sh").chmod(0o755)
         generated.setdefault("gateway_setup", []).append(node_name)
 

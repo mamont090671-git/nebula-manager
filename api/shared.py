@@ -16,7 +16,7 @@ from config.security import (
     secure_output_dir,  # noqa: F401,E402
     validate_network_name,  # noqa: F401,E402
 )
-from config.server_config import load_env_file  # noqa: E402
+from config.server_config import atomic_write_text, load_env_file, write_lock  # noqa: E402
 
 # ── Project paths ──
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -118,7 +118,8 @@ def _backup_config():
             if bak.exists():
                 with contextlib.suppress(OSError):
                     bak.chmod(0o644)
-            shutil.copy2(cfg, bak)
+            # Атомарно: краш во время бэкапа не оставит обрезанный .bak
+            atomic_write_text(bak, cfg.read_text(encoding="utf-8"))
 
 
 def _protect_config():
@@ -152,15 +153,18 @@ def save_validated_config(data: dict) -> None:
             "(конфликт таблицы маршрутизации ядра: одинаковые подсети на разных TUN-интерфейсах). "
             "Рекомендация: выберите для своей сети ДРУГУЮ overlay-подсеть, не пересекающуюся с занятыми."
         )
-    # Требование 2026-12-13: am_relay маяка принудительно true во всех сетях.
+    # am_relay маяка принудительно true во всех сетях.
     # ЕДИНСТВЕННАЯ точка записи — ни один путь (super/network/evil payload) не выключит relay.
     for _lh in (data.get("lighthouse") or {}).values():
         if isinstance(_lh, dict):
             _lh["am_relay"] = True
-    _backup_config()
-    ensure_networks_dir()
-    with open(active_config_path(), "w", encoding="utf-8") as f:
-        yaml.dump(data, f, default_flow_style=False, allow_unicode=True)
+    with write_lock():
+        _backup_config()
+        ensure_networks_dir()
+        atomic_write_text(
+            active_config_path(),
+            yaml.dump(data, default_flow_style=False, allow_unicode=True),
+        )
 
 
 def _read_env() -> str:
@@ -182,7 +186,8 @@ def _write_env(text: str):
     После успешной записи chmod 0600 (файл содержит токены).
     """
     try:
-        ENV_PATH.write_text(text)
+        # Атомарно + 0600 задаётся на tmp до replace (права .env сохраняются)
+        atomic_write_text(ENV_PATH, text, mode=0o600)
     except OSError as e:
         import sys
 
@@ -192,31 +197,30 @@ def _write_env(text: str):
         )
         sys.stderr.flush()
         return
-    with contextlib.suppress(OSError):
-        os.chmod(ENV_PATH, 0o600)
 
 
 def _set_env_var(key: str, value: str):
     """Set variable in .env and os.environ."""
     if key not in ALLOWED_ENV_KEYS:
         raise ValueError(f"Unauthorized env key: {key}")
-    content = _read_env()
-    prefix = f"{key}="
-    found = False
-    lines = []
-    for line in content.splitlines():
-        if line.startswith(prefix):
+    with write_lock():
+        content = _read_env()
+        prefix = f"{key}="
+        found = False
+        lines = []
+        for line in content.splitlines():
+            if line.startswith(prefix):
+                lines.append(f"{key}={value}")
+                found = True
+            else:
+                lines.append(line)
+        if not found:
             lines.append(f"{key}={value}")
-            found = True
-        else:
-            lines.append(line)
-    if not found:
-        lines.append(f"{key}={value}")
-    _write_env("\n".join(lines) + "\n")
-    os.environ[key] = value
-    # синхронизировать модульные глобалы security.API_TOKEN / expires —
-    # иначе resolve_identity продолжит сравнивать со СТАРЫМ токеном до перезапуска.
-    _refresh_token_vars()
+        _write_env("\n".join(lines) + "\n")
+        os.environ[key] = value
+        # синхронизировать модульные глобалы security.API_TOKEN / expires —
+        # иначе resolve_identity продолжит сравнивать со СТАРЫМ токеном до перезапуска.
+        _refresh_token_vars()
 
 
 async def _json_body(request) -> dict:
@@ -298,7 +302,7 @@ def set_current_network(name: str) -> None:
 def current_net_name() -> str:
     """Отображаемое имя текущей сети (net-name из конфига); фолбэк — внутреннее имя.
 
-    Требование 2026-12-13: путь деплоя = /etc/nebula-<net-name>/ (ОТОБРАЖАЕМОЕ
+    путь деплоя = /etc/nebula-<net-name>/ (ОТОБРАЖАЕМОЕ
     имя сети, не внутреннее). У сети default net-name = "nebula-net" →
     /etc/nebula-nebula-net/. У net-x/net-y net-name совпадает с внутренним именем.
     """
@@ -497,7 +501,7 @@ def _overlay_cidrs_of(cfg) -> set:
 
     Сканирует обе секции (lighthouse и hosts) — у любого узла сети может быть base-поле.
     Нормализация: IPv4 → /24, IPv6 → /64 (конвенция проекта, как в _network_of).
-    Требование 2026-12-13 (ЖЁСТКИЙ ЗАПРЕТ): overlay-подсети РАЗНЫХ сетей на одном
+    (ЖЁСТКИЙ ЗАПРЕТ): overlay-подсети РАЗНЫХ сетей на одном
     маяке не должны пересекаться — одинаковые подсети на разных TUN-интерфейсах
     дают конфликт таблицы маршрутизации ядра.
     """
@@ -571,8 +575,7 @@ def _used_nebula_ports() -> set:
     """Занятые listen-порты маяков ВСЕХ сетей (default + networks/*.yaml) как set[int].
 
     Сканирует только секцию lighthouse — порты узлов не учитываются (узел
-    наследует порт маяка своей сети при генерации). Требование 2026-12-12:
-    порты разных сетей НЕ должны совпадать (два процесса nebula на одной
+    наследует порт маяка своей сети при генерации). порты разных сетей НЕ должны совпадать (два процесса nebula на одной
     машине не могут делить один UDP-порт — bind: address already in use).
     """
     used: set = set()
@@ -661,13 +664,13 @@ def placeholder_lighthouse(network_name: str) -> dict:
     хост маяка повторяет ip_suffix якоря. Без якоря — фолбэк 0.0.0.0/32.
     """
     public_ip, ssh_user = _default_lighthouse_public()
-    # Требование 2026-12-13: ssh_target = только user@IP (путь убран). Путь деплоя
+    # ssh_target = только user@IP (путь убран). Путь деплоя
     # выводится из имени сети: /etc/nebula-<имя_сети>/ (node_remote_dir).
     ssh_target = f"{ssh_user}@{public_ip}" if public_ip else ""
     nebula_ip, base_ipv4, base_ipv6, ip_suffix, listen_port = _derive_network_nebula()
     node = {
         "am_lighthouse": True,
-        "am_relay": True,  # требование 2026-12-13: маяк ВСЕГДА релей
+        "am_relay": True,  # маяк ВСЕГДА релей
         "groups": [],
         "nebula_ip": nebula_ip,
         "ip_suffix": ip_suffix,
@@ -721,8 +724,7 @@ def migrate_network_dev_names() -> list[str]:
         old = cfg.get("dev")
         cfg["dev"] = expected
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
             lines.append(f"{name}: dev {old!r} -> {expected}")
         except OSError as exc:
             lines.append(f"{name}: dev migration FAILED ({exc})")
@@ -817,8 +819,7 @@ def migrate_duplicate_network_ports() -> list[str]:
                 if isinstance(entry, dict) and _parse_port(entry.get("port")) == old:
                     entry["port"] = str(new)
                     n += 1
-            with open(path, "w", encoding="utf-8") as f:
-                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
             lines.append(f"{name}: listen port {old} -> {new} ({n} lighthouse entries)")
         except OSError as exc:
             lines.append(f"{name}: migration FAILED ({exc})")
@@ -860,8 +861,7 @@ def migrate_lighthouse_am_relay() -> list[str]:
         if not changed:
             continue
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
             lines.append(f"{name}: lighthouse am_relay -> true")
         except OSError as exc:
             lines.append(f"{name}: relay migration FAILED ({exc})")
@@ -907,8 +907,7 @@ def migrate_ssh_target_strip_path() -> list[str]:
         if not changed:
             continue
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                yaml.safe_dump(cfg, f, default_flow_style=False, sort_keys=True, allow_unicode=True)
+            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
             lines.append(f"{name}: ssh_target путь срезан -> user@IP")
         except OSError as exc:
             lines.append(f"{name}: ssh_target migration FAILED ({exc})")
@@ -939,7 +938,7 @@ def apply_lighthouse_enforcement(request, data: dict) -> dict:
     """принуждение ЕДИНСТВЕННАЯ точка: секция lighthouse для админа сети
     всегда берётся ИЗ ХРАНИЛИЩА (payload игнорируется полностью).
 
-    Требование 2026-12-13: am_relay маяка принудительно true во всех сетях —
+    am_relay маяка принудительно true во всех сетях —
     проставляется в save_validated_config (единая точка записи), поэтому
     слияние am_relay из payload (1b6d998) больше не нужно.
 

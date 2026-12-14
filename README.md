@@ -183,6 +183,7 @@ flowchart LR
 - **Запуск:** `run.sh` — source .env + activate venv + uvicorn
 - **Шаблон:** `.env.example` — все переменные с дефолтами
 - **server_config.py:** `get_host()`, `get_port()` — чтение .env
+- **Один процесс:** запись конфигов атомарна (tmp + fsync + rename), конкурентные записи сериализованы threading-локом в рамках ОДНОГО процесса uvicorn. При запуске с `--workers > 1` межпроцессная блокировка (fcntl.flock) не реализована — атомарность rename сохраняется, но RMW-последовательности (.env, tokens.yaml) могут терять обновления между процессами.
 
 ## Установка
 
@@ -248,7 +249,7 @@ docker compose build
 
 | Volume | Назначение |
 |--------|-----------|
-| `config-nebula.yaml` | Мастер-конфиг (запись через truncate+write) |
+| `config-nebula.yaml` | Мастер-конфиг (атомарная запись: tmp + fsync + rename; конкурентные записи сериализованы) |
 | `output/` | Сертификаты + сгенерированные конфиги (0700) |
 | `for-all/` | Бинарники nebula/nebula-cert |
 | `.env` | Секреты (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |

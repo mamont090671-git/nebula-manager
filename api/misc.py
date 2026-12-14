@@ -10,7 +10,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 
-from config.server_config import allow_shutdown  # noqa: E402
+from config.server_config import allow_shutdown, atomic_write_text  # noqa: E402
 
 from . import shared
 
@@ -72,8 +72,7 @@ def ansible_inventory_download():
     inv_dir = shared.active_output_dir()
     inv_dir.mkdir(parents=True, exist_ok=True)
     inv_path = inv_dir / "ansible_inventory.json"
-    with open(inv_path, "w", encoding="utf-8") as f:
-        json.dump(inventory, f, indent=2, ensure_ascii=False)
+    atomic_write_text(inv_path, json.dumps(inventory, indent=2, ensure_ascii=False))
     return FileResponse(str(inv_path), media_type="application/json", filename="ansible_inventory.json")
 
 
@@ -87,7 +86,7 @@ def shutdown_status():
 
 @router.get("/flags-status")
 def flags_status():
-    """Требование 2026-12-14: состояние опциональных кнопок тулбара (по аналогии
+    """состояние опциональных кнопок тулбара (по аналогии
     с /shutdown-status). ALLOW_DEPLOY гейтит только массовый деплой (/deploy/push);
     индивидуальный deploy-single не гейтится. ALLOW_NETWORKS гейтит только создание
     сетей (POST /api/networks)."""
