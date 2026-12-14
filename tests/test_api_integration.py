@@ -123,13 +123,12 @@ class TestCertsGenerateCA:
             call_count[0] += 1
             r = MagicMock()
             r.returncode = 0
-            if cmd[0] == "which":
-                r.stdout = "/usr/local/bin/nebula-cert"
             return r
 
         with (
             patch("api.shared.OUTPUT_DIR", clean_output),
-            patch("api.shared.subprocess.run", side_effect=side_effect),
+            # F4: find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
+            patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
             patch("api.certs.subprocess.run", side_effect=side_effect),
         ):
             resp = client.post("/api/certs/generate-ca")
@@ -148,16 +147,12 @@ class TestCertsGenerateCA:
         mock_result.stderr = "error: permission denied"
 
         def side_effect(cmd, **kwargs):
-            if cmd[0] == "which":
-                r = MagicMock()
-                r.returncode = 0
-                r.stdout = "/usr/local/bin/nebula-cert"
-                return r
             return mock_result
 
         with (
             patch("api.shared.OUTPUT_DIR", clean_output),
-            patch("api.shared.subprocess.run", side_effect=side_effect),
+            # F4: find_nebula_cert больше не зовёт subprocess ["which"] — shutil.which
+            patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
             patch("api.certs.subprocess.run", side_effect=side_effect),
         ):
             resp = client.post("/api/certs/generate-ca")
