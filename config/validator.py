@@ -7,7 +7,7 @@ import ipaddress
 import re
 
 from api import shared
-from config.security import NETWORK_NAME_RE
+from config.security import NETWORK_NAME_RE, NODE_NAME_RE
 
 
 def _config_path():
@@ -74,8 +74,8 @@ class ConfigValidator:
                     return False, f"Невалидный relay_server IP: {ip}"
                 seen.add(ip)
 
-            # node_name, ssh_target, ip_suffix validation
-            NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+            # node_name, ssh_target, ip_suffix, _map_id validation
+            # (NODE_NAME_RE — модульный импорт из config.security, единый источник)
             for label, nodes in [
                 ("lighthouse", config_dict.get("lighthouse", {})),
                 ("host", config_dict.get("hosts", {})),
@@ -84,6 +84,12 @@ class ConfigValidator:
                     if not NODE_NAME_RE.match(name):
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"
                     if isinstance(data, dict):
+                        # A3 аудита 2026-12-14: _map_id уходит в onclick-атрибуты
+                        # app.js сырой интерполяцией ('${n.id}') — кавычки/спецсимволы
+                        # в id = XSS. Режем здесь (единая точка всех путей записи).
+                        map_id = str(data.get("_map_id", "") or "")
+                        if map_id and not NODE_NAME_RE.match(map_id):
+                            return False, f"{label} '{name}': _map_id '{map_id}': допустимы только [a-zA-Z0-9_-]"
                         st = data.get("ssh_target", "")
                         # Требование 2026-12-13: ssh_target = только <пользователь>@IP (путь убран).
                         # Путь деплоя выводится из имени сети: /etc/nebula-<имя_сети>/.

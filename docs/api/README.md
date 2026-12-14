@@ -527,6 +527,7 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
 **Response `400`:** `{"detail": "Имя узла содержит кириллицу: '...'..."}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
+**Response `400`:** `{"detail": "... _map_id '...': допустимы только [a-zA-Z0-9_-]"}` — A3 аудита 2026-12-14: `_map_id` уходит в onclick-атрибуты UI сырой интерполяцией, id с кавычками/спецсимволами отклоняется валидатором (единая точка всех путей записи).
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 </details>

@@ -527,6 +527,7 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
 **Response `400`:** `{"detail": "Node name contains Cyrillic: '...'..."}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
+**Response `400`:** `{"detail": "... _map_id '...': only [a-zA-Z0-9_-] allowed"}` — audit A3, 2026-12-14: `_map_id` is interpolated raw into onclick attributes in the UI; ids with quotes/special chars are rejected by the validator (single choke point for all write paths).
 **Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 </details>

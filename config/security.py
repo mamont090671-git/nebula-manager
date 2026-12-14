@@ -152,6 +152,12 @@ def resolve_identity(headers: dict) -> dict | None:
 # ─────────────────────────────────────────────
 
 NETWORK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,15}$")
+# Имя узла (ключ lighthouse/hosts) и _map_id: [a-zA-Z0-9_-]+ без лимита длины.
+# Единый источник — используется в config/validator.py (ключи + _map_id, A3 аудита
+# 2026-12-14) и api/map.py. _map_id уходит в onclick-атрибуты app.js сырой
+# интерполяцией — невалидный id = XSS, поэтому режется на валидации (единая
+# точка для всех путей записи: POST /api/config, /import, /map/import).
+NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 # A6 (Фаза 5): "ca" зарезервировано — output/ca/ является каталогом CA сети default;
 # имя сети "ca" collided бы с ним (DELETE сети удалил бы CA боевой сети).

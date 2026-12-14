@@ -99,6 +99,54 @@ class TestValidateConfigSafe:
             )
             assert is_valid is True, f"{good!r}: {error}"
 
+    @pytest.mark.parametrize(
+        "evil_id",
+        [
+            "x');alert(1)//",  # вырыв из onclick-атрибута
+            'x"onmouseover="alert(1)',  # атрибутный инъект
+            "id with space",  # пробел ломает onclick='...'
+            "<img src=x onerror=alert(1)>",  # тег-инъекция в data-node
+        ],
+    )
+    def test_map_id_xss_rejected(self, evil_id):
+        """A3 аудита 2026-12-14: _map_id с кавычками/спецсимволами → невалиен.
+
+        _map_id уходит в onclick-атрибуты app.js сырой интерполяцией ('${n.id}');
+        валидатор — единая точка всех путей записи (save_config, /import, /map/import).
+        """
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 2}},
+                "hosts": {
+                    "h-1": {
+                        "_map_id": evil_id,
+                        "nebula_ip": {"ipv4": "192.168.10.1/24"},
+                        "ip_suffix": 1,
+                    }
+                },
+            }
+        )
+        assert is_valid is False
+        assert "_map_id" in error
+
+    def test_map_id_safe_accepted(self):
+        """A3: safe _map_id (UUID-подобный, [a-zA-Z0-9_-]) проходит."""
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 2}},
+                "hosts": {
+                    "h-1": {
+                        "_map_id": "550e8400-e29b-41d4-a716-446655440000",
+                        "nebula_ip": {"ipv4": "192.168.10.1/24"},
+                        "ip_suffix": 1,
+                    }
+                },
+            }
+        )
+        assert is_valid is True, error
+
     def test_missing_lighthouse(self):
         """Валидация требует хотя бы один lighthouse."""
         is_valid, error = ConfigValidator.validate(
