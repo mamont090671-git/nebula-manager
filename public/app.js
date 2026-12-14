@@ -693,7 +693,7 @@ async function loadShutdownAllowed() {
 //  аналогии с ALLOW_SHUTDOWN). Гейт и на API тоже: ALLOW_DEPLOY=false →
 //  POST /api/deploy/push = 403; ALLOW_NETWORKS=false → POST /api/networks
 //  = 403. Индивидуальный деплой с карточки узла (кнопка D) и S (архив)
-//  НЕ скрываются никогда — прямое требование пользователя.
+//  НЕ скрываются никогда.
 // ═══════════════════════════════════════════════════════════
 async function loadFeatureFlags() {
   const deployBtn = document.getElementById('btn-deploy');

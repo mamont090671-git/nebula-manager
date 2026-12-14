@@ -30,6 +30,9 @@ PATTERNS = [
     # Голые маркеры без скобок: "Требование 2026-12-13:", "requirement 2026-...",
     # "Дизайн 2026-...", "design 2026-..."
     r"(?:требование|requirement|дизайн|design)\s+20\d\d",
+    # Формулировки-ссылки на внутренний трекер: "прямое требование",
+    # "explicit requirement" (публичные доки описывают поведение, не историю задач)
+    r"прямое требование|explicit requirement",
 ]
 
 # Композиция паттернов: case-sensitive только для ID-находок ([A-Z]\d);
@@ -42,6 +45,7 @@ _COMPILED_SPECS = [
     (4, re.IGNORECASE),  # утверждён пользователем
     (5, 0),  # task_plan.md
     (6, re.IGNORECASE),  # голые маркеры
+    (7, re.IGNORECASE),  # прямое требование/explicit requirement
 ]
 COMPILED = [re.compile(PATTERNS[i], fl) for i, fl in _COMPILED_SPECS]
 

@@ -702,7 +702,7 @@ curl http://127.0.0.1:3000/api/flags-status
 
 **Response:** `{"allow_deploy": true, "allow_networks": true}`
 
-- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (bulk deploy) = 403; the Deploy button is hidden in the UI. Individual `POST /api/deploy/deploy-single` is NOT gated (explicit requirement).
+- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (bulk deploy) = 403; the Deploy button is hidden in the UI. Individual `POST /api/deploy/deploy-single` is NOT gated.
 - `ALLOW_NETWORKS=false` → `POST /api/networks` (create network) = 403; the Networks button is hidden in the UI. `DELETE /api/networks/{name}` is NOT gated.
 
 </details>

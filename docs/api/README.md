@@ -698,7 +698,7 @@ curl http://127.0.0.1:3000/api/flags-status
 
 **Response:** `{"allow_deploy": true, "allow_networks": true}`
 
-- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (массовый деплой) = 403; кнопка Deploy скрывается в UI. Индивидуальный `POST /api/deploy/deploy-single` НЕ гейтится (прямое требование).
+- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (массовый деплой) = 403; кнопка Deploy скрывается в UI. Индивидуальный `POST /api/deploy/deploy-single` НЕ гейтится.
 - `ALLOW_NETWORKS=false` → `POST /api/networks` (создание сети) = 403; кнопка Networks скрывается в UI. `DELETE /api/networks/{name}` НЕ гейтится.
 
 </details>

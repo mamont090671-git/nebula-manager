@@ -2,7 +2,7 @@
 
 Флаги .env ALLOW_DEPLOY / ALLOW_NETWORKS по аналогии с ALLOW_SHUTDOWN:
 - ALLOW_DEPLOY=false → POST /api/deploy/push (массовый деплой) = 403;
-  индивидуальный POST /api/deploy/deploy-single НЕ гейтится (прямое требование).
+  индивидуальный POST /api/deploy/deploy-single НЕ гейтится.
 - ALLOW_NETWORKS=false → POST /api/networks (создание сети) = 403;
   DELETE /api/networks/{name} НЕ гейтится.
 - GET /api/flags-status отдаёт состояние обоих флагов (по образцу /shutdown-status).
@@ -72,7 +72,7 @@ def test_bulk_deploy_403_when_flag_off(client, env_dir):
 def test_deploy_single_not_gated_when_flag_off(client, env_dir):
     """ALLOW_DEPLOY=false НЕ блокирует индивидуальный деплой с карточки узла.
 
-    Прямое требование пользователя. Эндпоинт не должен отдавать 403-флага;
+    Эндпоинт не должен отдавать 403-флага;
     его ответ (404/400/500 — зависит от наличия узла и артефактов) не важен,
     важно отсутствие именно флага-гейта.
     """
@@ -91,8 +91,8 @@ def test_create_network_403_when_flag_off(client, env_dir):
 
 
 def test_delete_network_not_gated_when_flag_off(client, env_dir):
-    """ALLOW_NETWORKS=false НЕ блокирует удаление сети (прямое требование:
-    запрещено только создание дополнительных сетей)."""
+    """ALLOW_NETWORKS=false НЕ блокирует удаление сети (запрещено только
+    создание дополнительных сетей)."""
     _write_env(env_dir, ALLOW_NETWORKS="false")
     r = client.delete("/api/networks/nosuchnet")
     # Не 403-флаг; 404 (нет такой сети) — ожидаемый ответ
