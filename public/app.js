@@ -1354,7 +1354,7 @@ function startLinkMode() {
   if (nodes.length < 2) { showStatus('Need at least 2 nodes', false); return; }
   currentLinkType = 'physical';
   updateLinkTypePicker(); showLinkTypePicker();
-  showStatus('Drag from the red connector (🔴) to the target node', false);
+  showStatus('Drag from the red connector to the target node', false);
 }
 function showLinkTypePicker() {
   if (!linkTypePicker) return;
