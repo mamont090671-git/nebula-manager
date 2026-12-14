@@ -251,6 +251,22 @@ def rotate_token() -> str:
     return new_token
 
 
+def purge_network_tokens(network: str) -> int:
+    """A2 аудита 2026-12-14: удалить все токены, привязанные к сети.
+
+    Вызывается из delete_network — иначе токен бывшего админа сети продолжает
+    аутентифицировать (resolve_identity → role=network) и позволяет воскресить
+    удалённую сеть через create_network/map-import. Возвращает число удалённых.
+    """
+    tokens = _load_tokens()
+    doomed = [h for h, rec in tokens.items() if str(rec.get("network") or "").strip() == network]
+    for h in doomed:
+        del tokens[h]
+    if doomed:
+        _save_tokens(tokens)
+    return len(doomed)
+
+
 # ─────────────────────────────────────────────
 # File Permission Hardening
 # ─────────────────────────────────────────────

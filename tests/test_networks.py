@@ -600,6 +600,26 @@ def test_delete_network_admin_forbidden(client, iso):
     assert r.status_code == 403
 
 
+def test_delete_network_purges_its_tokens(client, iso):
+    """A2 аудита 2026-12-14: удаление сети вычищает её токены из tokens.yaml.
+
+    Без фикса токен бывшего админа сети продолжает аутентифицировать
+    (resolve_identity → role=network) и позволяет воскресить сеть.
+    """
+    net_token = sec.issue_token("office")
+    client.post("/api/networks", headers={"x-api-token": net_token}, json={"name": "office"})
+    # Токен работает до удаления
+    assert client.get("/api/networks", headers={"x-api-token": net_token}).status_code == 200
+    r = client.delete("/api/networks/office", headers=SUPER)
+    assert r.status_code == 200
+    assert r.json()["tokens_purged"] == 1
+    # Токен мёртв: 401 на аутентифицированный эндпоинт
+    assert client.get("/api/networks", headers={"x-api-token": net_token}).status_code == 401
+    # В tokens.yaml записи сети нет
+    data = yaml.safe_load(iso["tokens_path"].read_text()) or {}
+    assert not any(str(rec.get("network") or "") == "office" for rec in data.values())
+
+
 def test_delete_network_invalid_name_400(client, iso):
     r = client.delete("/api/networks/Net.1", headers=SUPER)
     assert r.status_code == 400

@@ -13,7 +13,7 @@ import shutil
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 
-from config.security import validate_network_name
+from config.security import purge_network_tokens, validate_network_name
 
 from . import shared
 
@@ -149,7 +149,11 @@ def delete_network(request: Request, name: str):
     # N6: сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
     path.with_name(path.name + ".bak").unlink(missing_ok=True)
     path.unlink()
+    # A2 аудита 2026-12-14: вычистить токены, привязанные к удалённой сети —
+    # иначе токен бывшего админа продолжает аутентифицировать и позволяет
+    # воскресить сеть (create_network разрешает админу сети только его имя).
+    tokens_purged = purge_network_tokens(name)
     out = shared.OUTPUT_DIR / name
     if out.exists():
         shutil.rmtree(out)
-    return {"ok": True, "name": name}
+    return {"ok": True, "name": name, "tokens_purged": tokens_purged}

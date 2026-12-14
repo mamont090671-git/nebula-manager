@@ -801,13 +801,13 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Delete a network (super-admin only): `networks/<name>.yaml` + `output/<name>/`. The `default` network cannot be deleted (`409`).
+Delete a network (super-admin only): `networks/<name>.yaml` + `output/<name>/`. The `default` network cannot be deleted (`409`). Tokens bound to the network are purged from `tokens.yaml` (audit A2, 2026-12-14) — count in the response.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office
 ```
 
-**Response:** `{"ok": true, "name": "office"}` · **404:** network not found · **403:** not super-admin
+**Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** network not found · **403:** not super-admin
 
 </details>
 

@@ -797,13 +797,13 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Удалить сеть (только супер-админ): `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`).
+Удалить сеть (только супер-админ): `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`). Токены, привязанные к сети, вычищаются из `tokens.yaml` (A2 аудита 2026-12-14) — счётчик в ответе.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office
 ```
 
-**Response:** `{"ok": true, "name": "office"}` · **404:** сеть не найдена · **403:** не супер-админ
+**Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** сеть не найдена · **403:** не супер-админ
 
 </details>
 
