@@ -137,3 +137,32 @@ class TestMapExportIsLocal:
         nodes = resp2.json()["nodes"]
         assert all(n["is_local"] is False for n in nodes)
         assert len(nodes) == 3
+
+    def test_groups_string_normalized_via_norm_groups(self, client, tmp_path, monkeypatch):
+        """A6 аудита 2026-12-14: groups-строка 'home, admin' → ['home', 'admin'] (strip).
+
+        Инлайн-копия в map.py давала ['home', ' admin'] (пробел после запятой);
+        _norm_groups — единый нормализатор проекта.
+        """
+        config = {
+            "net-name": "test-net",
+            "dev": "test-net",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home, admin",
+                    "nebula_ip": {"ipv4": "192.168.10.1/24"},
+                    "ip_suffix": 1,
+                    "am_lighthouse": True,
+                },
+            },
+            "hosts": {},
+            "blocklist": [],
+        }
+        test_cfg = tmp_path / "config-nebula.yaml"
+        with open(test_cfg, "w") as f:
+            yaml.dump(config, f)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        resp = client.get("/api/map/export")
+        assert resp.status_code == 200
+        nodes = {n["label"]: n for n in resp.json()["nodes"]}
+        assert nodes["lh-1"]["groups"] == ["home", "admin"]

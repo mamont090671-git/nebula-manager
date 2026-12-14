@@ -9,7 +9,7 @@ import subprocess
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 
-from config.generator import PHYSICAL_TYPES
+from config.generator import PHYSICAL_TYPES, _norm_groups
 
 from . import shared
 
@@ -256,7 +256,7 @@ def export_map():
             "ipv6_nebula": nebula_ip.get("ipv6", ""),
             "port_nebula": data.get("port", "4242"),
             "ip_public": data.get("public_ip", ""),
-            "groups": groups if isinstance(groups, list) else (groups.split(",") if groups else []),
+            "groups": _norm_groups(groups),  # A6 аудита 2026-12-14: единый нормализатор (str|list → список имён)
             "is_lh": is_lh,
             "is_relay": data.get("am_relay", False),
             "use_relays": data.get("use_relays", False),
