@@ -15,6 +15,9 @@ PING_TIMEOUT = 5  # секунд на весь вызов (D6)
 
 _STATUS_RE = re.compile(r"\[\s*(ONLINE|OFFLINE|ERROR)\s*\]\s*(\S+)")
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
+# B5.2: цель пинга — IPv4/IPv6/hostname. Значение, начинающееся с '-', или
+# значение с пробелами — не цель, а попытка подсунуть fast_ping флаг (argv-инъекция).
+_SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 
 
 def collect_ping_targets(config: dict) -> list[str]:
@@ -40,7 +43,7 @@ def collect_ping_targets(config: dict) -> list[str]:
         candidates.append(node.get("ip_local", ""))
         for raw in candidates:
             addr = str(raw or "").strip().split("/")[0]
-            if addr and addr not in seen:
+            if addr and addr not in seen and _SAFE_TARGET_RE.match(addr):
                 seen.add(addr)
                 targets.append(addr)
     return targets

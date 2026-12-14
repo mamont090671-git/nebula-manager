@@ -5,6 +5,7 @@ import io
 import json
 import os
 import subprocess
+import tarfile
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -190,7 +191,7 @@ def download_ca():
         raise HTTPException(status_code=404, detail="CA not found")
 
     buffer = io.BytesIO()
-    with __import__("tarfile").open(fileobj=buffer, mode="w:gz") as tar:
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         tar.add(ca_crt, arcname="ca.crt")
     buffer.seek(0)
 

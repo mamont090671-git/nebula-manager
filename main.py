@@ -5,6 +5,7 @@ Visual editor and deployment manager for Nebula VPN.
 """
 
 import re
+import shutil
 import time
 from contextlib import asynccontextmanager
 
@@ -42,7 +43,7 @@ async def lifespan(app: FastAPI):
     if shared.CONFIG_PATH.exists() and shared.CONFIG_PATH.stat().st_size == 0:
         backup = shared.CONFIG_PATH.with_name(shared.CONFIG_PATH.name + ".bak")
         if backup.exists():
-            __import__("shutil").copy2(backup, shared.CONFIG_PATH)
+            shutil.copy2(backup, shared.CONFIG_PATH)
 
     # Secure output dir
     shared.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)

@@ -112,6 +112,8 @@ function renderNetTabs() {
   const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
   // Метка кнопки = ИМЯ СЕТИ (net-name), которое она показывает; не внутренний
   // идентификатор. esc() — net-name приходит из пользовательского конфига.
+  // B5.3: имена сетей в onclick-атрибутах не экранируются — это безопасно,
+  // только пока validate_network_name (config/security.py) режет кавычки в именах.
   row.innerHTML = nets.map(n =>
     '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + esc(NET_NAMES[n] || n) + '</button>'
   ).join('');

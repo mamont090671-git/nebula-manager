@@ -15,6 +15,8 @@ services:
       # маппинг синхронизирован с обеими сторонами
       - "${NEBULA_MANAGER_PORT:-3000}:${NEBULA_MANAGER_PORT:-3000}"
     volumes:
+      # config-nebula.yaml должен существовать на хосте до первого запуска
+      # (иначе docker создаст каталог вместо файла → 500 на всех конфиг-эндпоинтах)
       - ./config-nebula.yaml:/app/config-nebula.yaml
       - ./networks:/app/networks
       # tokens.yaml должен существовать на хосте до первого запуска
