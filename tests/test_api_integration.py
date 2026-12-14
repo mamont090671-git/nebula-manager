@@ -207,6 +207,9 @@ class TestCertsGenerateHostCerts:
         with (
             patch("api.shared.OUTPUT_DIR", tmp_path / "output"),
             patch("subprocess.run", return_value=mock_result),
+            # F4: find_nebula_cert использует shutil.which (не subprocess ["which"]);
+            # на CI нет for-all/nebula-cert — без этого патча None → RuntimeError
+            patch("shutil.which", return_value="/usr/local/bin/nebula-cert"),
         ):
             resp = client.post("/api/certs/generate-host-certs")
             # API может вернуть 400 если output/ca/ не существует — это ожидаемо
