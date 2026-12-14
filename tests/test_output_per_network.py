@@ -112,6 +112,24 @@ def test_network_name_collides_with_output_dir_409(client, iso):
 # ── генерация per-network ──
 
 
+def test_generate_ipv6_only_network_uses_own_subnet(client, iso):
+    """B1: фолбэк network_subnet — СВОЯ подсеть сети, а не чужая константа 192.168.10.0/24.
+    IPv6-only сеть (lighthouse только с ipv6) → preferred_ranges получает свою fd00:9999::/64."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "v6net"}).status_code == 200
+    cfg = _net_config("v6-only-net", "lh-v6")
+    cfg["lighthouse"]["lh-v6"]["nebula_ip"] = {"ipv6": "fd00:9999::1"}
+    assert client.post("/api/net/v6net/config", headers=SUPER, json=cfg).status_code == 200
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/net/v6net/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    text = (iso["output_dir"] / "v6net" / "lh-v6" / "config.yaml").read_text()
+    assert "fd00:9999::/64" in text  # preferred_ranges — своя v6-подсеть сети
+    assert "192.168.10.0/24" not in text  # B1: чужая константа вытеснена
+
+
 def test_generate_writes_per_network_output(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200

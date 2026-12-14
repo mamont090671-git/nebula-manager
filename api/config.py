@@ -233,7 +233,12 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
     net_name = shared.current_net_name()
     network_dev = config.get("dev") or net_name
-    network_subnet = "192.168.10.0/24"
+    # B1: фолбэк — СВОЯ подсеть текущей сети, а не чужая константа.
+    # _overlay_cidrs_of() извлекает base_ipv4/base_ipv6 или nebula_ip узлов (v4→/24, v6→/64);
+    # sorted() ставит IPv4 первым — правила gateway-setup.sh IPv4, а IPv6 валиден
+    # в preferred_ranges (вики 1-wiki/nebula/nebula-preferred_ranges-config.md).
+    # Константа остаётся только если у сети нет адресации вовсе (напр. маркер 0.0.0.0).
+    network_subnet = next((c for _, c in sorted(shared._overlay_cidrs_of(config))), "192.168.10.0/24")
 
     for _name, data in gen_nodes.items():
         nebula_ip = data.get("nebula_ip", {}).get("ipv4", "")
