@@ -253,7 +253,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             break
 
     generated = {"lighthouses": [], "hosts": [], "errors": []}
-    all_nodes = {**lighthouses, **hosts}
 
     for lh_name, lh_data in ({} if is_net_admin else lighthouses).items():
         try:
@@ -313,8 +312,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     if not template_path.exists():
         raise HTTPException(status_code=500, detail="deploy.sh template not found")
     deploy_script_template = template_path.read_text(encoding="utf-8")
-
-    ca_crt = shared.active_output_dir() / "ca" / "ca.crt"
 
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")

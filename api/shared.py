@@ -5,7 +5,6 @@ import contextvars
 import json
 import os
 import shutil
-import subprocess
 from pathlib import Path
 
 import yaml
@@ -244,9 +243,10 @@ def find_nebula_cert():
     for candidate in candidates:
         if candidate.exists():
             return str(candidate)
-    result = subprocess.run(["which", "nebula-cert"], capture_output=True, text=True)
-    if result.returncode == 0:
-        return result.stdout.strip()
+    # F4 аудита ponytail 2026-12-14: shutil.which (stdlib) вместо subprocess-вызова
+    result = shutil.which("nebula-cert")
+    if result:
+        return result
     return None
 
 
@@ -352,8 +352,6 @@ def _default_lighthouse_public() -> tuple[str, str]:
     default нет маяка с public_ip.
     """
     try:
-        import yaml
-
         with open(CONFIG_PATH, encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
         for entry in (cfg.get("lighthouse") or {}).values():
@@ -921,8 +919,6 @@ def stored_lighthouse_section() -> dict:
     if not path.exists():
         return {}
     try:
-        import yaml
-
         with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         lh = data.get("lighthouse")

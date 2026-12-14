@@ -96,7 +96,7 @@ def shutdown():
 
 @router.post("/auth/rotate")
 def auth_rotate():
-    """Rotate API token. Authenticated users can rotate."""
+    """Rotate API token. Только супер-админ (эндпоинт в _SERVER_ONLY_PREFIXES, main.py)."""
     from config.security import rotate_token
 
     new_token = rotate_token()
