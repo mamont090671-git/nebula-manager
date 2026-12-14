@@ -316,6 +316,45 @@ class TestConfigExportImport:
         assert resp.status_code == 400, f"{resp.status_code}: {resp.text[:200]}"
 
 
+class TestDuplicateIpSuffixBlocked:
+    """F5 аудита 2026-12-14: дубль ip_suffix → 400 на всех путях записи (единая точка validate)."""
+
+    def _two_hosts_same_suffix(self):
+        return {
+            "nodes": [
+                {
+                    "id": "n0",
+                    "label": "lh-1",
+                    "type": "server",
+                    "is_lh": True,
+                    "ip_nebula": "192.168.10.101",
+                    "ip_suffix": 100,
+                },
+                {"id": "n1", "label": "h-1", "type": "host", "ip_nebula": "192.168.10.1", "ip_suffix": 101},
+                {"id": "n2", "label": "h-2", "type": "host", "ip_nebula": "192.168.10.2", "ip_suffix": 101},
+            ],
+            "links": [],
+        }
+
+    def test_map_import_duplicate_suffix_400(self, client, monkeypatch):
+        resp = client.post("/api/map/import", json=self._two_hosts_same_suffix())
+        assert resp.status_code == 400, resp.text[:300]
+        assert "101" in resp.json()["detail"]
+
+    def test_config_save_duplicate_suffix_400(self, client, monkeypatch):
+        cfg = {
+            "net-name": "test-net",
+            "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.101/24"}, "ip_suffix": 101}},
+            "hosts": {
+                "h-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 1},
+                "h-2": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 101},
+            },
+        }
+        resp = client.post("/api/config", json=cfg)
+        assert resp.status_code == 400, resp.text[:300]
+        assert "101" in resp.json()["detail"]
+
+
 class TestGenerateConfigs:
     """Тесты генерации конфигов."""
 
