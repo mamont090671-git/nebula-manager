@@ -36,6 +36,8 @@ ALLOWED_ENV_KEYS = {
     "NEBULA_MANAGER_TOKEN_EXPIRES_AT",
     "ALLOW_ENV_EDIT",
     "ALLOW_SHUTDOWN",
+    "ALLOW_DEPLOY",
+    "ALLOW_NETWORKS",
 }
 
 # ── Module instances (lazy to avoid circular import) ──

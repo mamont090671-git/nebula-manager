@@ -84,6 +84,12 @@ async def create_network(request: Request):
 
     Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
     """
+    # Требование 2026-12-14: создание сетей опционально (ALLOW_NETWORKS в .env).
+    # Удаление сетей и выдача токенов НЕ гейтятся — по требованию.
+    from config.server_config import allow_networks
+
+    if not allow_networks():
+        raise HTTPException(status_code=403, detail="Network creation is disabled. Set ALLOW_NETWORKS=true in .env")
     ident = _identity(request)
     body = await shared._json_body(request)
     name = str(body.get("name", ""))

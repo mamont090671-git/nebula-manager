@@ -61,6 +61,12 @@ def deploy_dry_run(request: Request):
 @router.post("/push")
 def deploy_push(request: Request):
     """Deploy configs to all nodes with ssh_target."""
+    # Требование 2026-12-14: массовый деплой опционален (ALLOW_DEPLOY в .env,
+    # по аналогии с ALLOW_SHUTDOWN). Индивидуальный deploy-single НЕ гейтится.
+    from config.server_config import allow_deploy
+
+    if not allow_deploy():
+        raise HTTPException(status_code=403, detail="Bulk deploy is disabled. Set ALLOW_DEPLOY=true in .env")
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 

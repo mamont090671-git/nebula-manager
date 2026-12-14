@@ -185,6 +185,15 @@ if ! grep -q "^ALLOW_ENV_EDIT=" "$ENV_FILE"; then
     echo "ALLOW_SHUTDOWN=false" >> "$ENV_FILE"
     echo "  Добавлены отсутствующие флаги в .env"
 fi
+# F6 аудита 2026-12-14: опциональные кнопки тулбара (дефолт — разрешено)
+if ! grep -q "^ALLOW_DEPLOY=" "$ENV_FILE"; then
+    echo "ALLOW_DEPLOY=true" >> "$ENV_FILE"
+    echo "  Добавлен ALLOW_DEPLOY=true в .env"
+fi
+if ! grep -q "^ALLOW_NETWORKS=" "$ENV_FILE"; then
+    echo "ALLOW_NETWORKS=true" >> "$ENV_FILE"
+    echo "  Добавлен ALLOW_NETWORKS=true в .env"
+fi
 
 # ── 5. Интерактивный ввод ──
 echo ""

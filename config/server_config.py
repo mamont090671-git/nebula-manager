@@ -57,3 +57,21 @@ def allow_env_edit() -> bool:
 def allow_shutdown() -> bool:
     """Check if POST /api/shutdown is allowed."""
     return _load_bool("ALLOW_SHUTDOWN", False)
+
+
+def allow_deploy() -> bool:
+    """Требование 2026-12-14: массовый деплой (POST /api/deploy/push) опционален.
+
+    Дефолт True — текущее поведение сохраняется, пока админ явно не выставит
+    ALLOW_DEPLOY=false в .env. Индивидуальный деплой (deploy-single) НЕ гейтится.
+    """
+    return _load_bool("ALLOW_DEPLOY", True)
+
+
+def allow_networks() -> bool:
+    """Требование 2026-12-14: создание сетей (POST /api/networks) опционально.
+
+    Дефолт True; ALLOW_NETWORKS=false запрещает СОЗДАНИЕ сетей (удаление и
+    токены не гейтятся — по требованию).
+    """
+    return _load_bool("ALLOW_NETWORKS", True)

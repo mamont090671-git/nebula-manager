@@ -85,6 +85,18 @@ def shutdown_status():
     return {"allow_shutdown": _allow_shutdown()}
 
 
+@router.get("/flags-status")
+def flags_status():
+    """Требование 2026-12-14: состояние опциональных кнопок тулбара (по аналогии
+    с /shutdown-status). ALLOW_DEPLOY гейтит только массовый деплой (/deploy/push);
+    индивидуальный deploy-single не гейтится. ALLOW_NETWORKS гейтит только создание
+    сетей (POST /api/networks)."""
+    from config.server_config import allow_deploy as _allow_deploy
+    from config.server_config import allow_networks as _allow_networks
+
+    return {"allow_deploy": _allow_deploy(), "allow_networks": _allow_networks()}
+
+
 @router.post("/shutdown")
 def shutdown():
     """Graceful shutdown. Requires ALLOW_SHUTDOWN=true."""
