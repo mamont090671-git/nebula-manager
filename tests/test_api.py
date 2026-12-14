@@ -300,6 +300,21 @@ class TestConfigExportImport:
         # Должен вернуть 400 или 422 (YAML error или формат файла)
         assert resp.status_code in (400, 422)
 
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            b"",  # пустой файл → safe_load → None
+            b"- a\n- b\n",  # список
+            b"42\n",  # число
+            b'"str"\n',  # строка
+        ],
+        ids=["empty", "list", "int", "str"],
+    )
+    def test_import_nondict_yaml_400(self, client, payload):
+        """F1 аудита ponytail 2026-12-14: не-dict YAML → 400, а не 500 (класс A10)."""
+        resp = client.post("/api/config/import", files={"file": ("config.yaml", payload, "text/yaml")})
+        assert resp.status_code == 400, f"{resp.status_code}: {resp.text[:200]}"
+
 
 class TestGenerateConfigs:
     """Тесты генерации конфигов."""

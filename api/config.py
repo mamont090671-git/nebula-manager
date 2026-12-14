@@ -449,9 +449,13 @@ async def import_config(request: Request):
     except yaml.YAMLError as e:
         raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
 
-    if isinstance(data, dict):
-        # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
-        data = shared.apply_lighthouse_enforcement(request, data)
+    # F1 аудита ponytail 2026-12-14: не-dict YAML (пустой файл → None, список,
+    # строка, число) — это 400, а не 500 на data.pop (тот же класс, что A10 для JSON).
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="YAML must be a mapping (dict)")
+
+    # D5-принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
+    data = shared.apply_lighthouse_enforcement(request, data)
 
     data.pop("ca_passphrase", None)
     try:
