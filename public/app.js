@@ -1507,14 +1507,10 @@ async function loadBaseFromLighthouse() {
       const s = nd.ip_suffix;
       if (s && typeof s === 'number') usedSuffixes.add(s);
     }
-    let candidate = 1;
-    if (lhBaseIpv4) {
-      const octets = lhBaseIpv4.split('.');
-      const lhSuffix = parseInt(octets[3]) || 0;
-      candidate = lhSuffix + 1;
-    }
-    while (usedSuffixes.has(candidate) && candidate < 254) candidate++;
-
+    // Требование 2026-12-14: IP Suffix в форме создания = max(существующих)+1 ВСЕГДА
+    // (не «первый свободный от маяка» — тот может быть НИЖЕ максимума сети)
+    const candidate = usedSuffixes.size ? Math.max(...usedSuffixes) + 1 : 1;
+    // Переполнение 254 → поле пусто; saveNodeModal блокирует сохранение с ошибкой
     document.getElementById('nm-ip-suffix').value = candidate <= 254 ? String(candidate) : '';
 
     // Порт: если у маяка есть порт — копируем
@@ -1661,6 +1657,25 @@ function saveNodeModal() {
   // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
   const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
   const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
+
+  // F5 аудита 2026-12-14: ЖЁСТКИЙ БЛОК дублей ip_suffix + переполнения 1-254.
+  // Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
+  // конфликт маршрутизации overlay. suffix уникален внутри сети (требование пользователя).
+  if (!netDevices.has(type)) {
+    const suffixOwner = new Map();
+    for (const n of nodes) {
+      if (editingNode && n.id === editingNode.id) continue; // свой suffix при редактировании — не дубль
+      if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
+    }
+    if (suffixOwner.size >= 254) {
+      showStatus('Error: все IP Suffix (1-254) заняты — удалите или измените узел', false);
+      return;
+    }
+    if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
+      showStatus(`Error: IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, false);
+      return;
+    }
+  }
 
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
