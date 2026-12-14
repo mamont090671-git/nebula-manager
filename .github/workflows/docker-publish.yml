@@ -22,6 +22,8 @@ jobs:
           images: ghcr.io/mamont090671-git/nebula-manager
           tags: |
             type=ref,event=tag
+          flavor: |
+            latest=false
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -44,3 +46,4 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
