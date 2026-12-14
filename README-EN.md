@@ -65,7 +65,7 @@ flowchart LR
 - Config validation (CIDR, port, ssh_target, blocklist)
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
-- SSH config deployment: fire-and-forget — the manager puts archive+script in the node's `/tmp` and launches it detached; the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
+- SSH config deployment: fire-and-forget — the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, puts the archive+script into it and launches it detached (the dir is not deleted, it is overwritten on every deploy); the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
 - systemd service creation (`nebula-<network-name>.service`; the default network gets `nebula-default.service`)
 - Config auto-backup before writes
 - Deploy to all nodes (`POST /api/deploy`) or single node
@@ -95,7 +95,7 @@ Limitations: OS automation is IPv4-only (v6 unsafe_routes work at the nebula lev
 ### Nodes without SSH target: archive = full automation
 
 Nodes without `ssh_target` (cannot be deployed over SSH) get `deploy.sh` in their archive — the **"unpack → `sudo bash deploy.sh` → forget"** scenario. The script:
-- detects the launch mode automatically: **manual** (files next to the script — user unpacked the archive) or **push** (archive in `/tmp` — scp'ed by the manager); running as an unprivileged user gives a clear "run as root" error;
+- detects the launch mode automatically: **manual** (files next to the script — user unpacked the archive) or **push** (archive in the private staging dir `/tmp/nebula-stage-<node>/` — scp'ed by the manager); running as an unprivileged user gives a clear "run as root" error;
 - detects the node architecture (`uname -m`) and downloads nebula v1.12.0 binaries (skips download if the required version is already installed);
 - installs config into `/etc/nebula-<network-name>/` (path derived from the network name; identical for all nodes of a network), creates and enables `nebula-<network-name>.service`;
 - if the node is a gateway (advertised_routes filled in), runs `gateway-setup.sh`: ip_forward + firewall (ufw/firewalld/nftables/iptables — auto-detected on the node) + persistence via `nebula-gateway-os.service`.
@@ -185,7 +185,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 - **Run:** `run.sh` — source .env + activate venv + uvicorn
 - **Template:** `.env.example` — all variables with defaults
 - **server_config.py:** `get_host()`, `get_port()` — read .env
-- **Single process:** config writes are atomic (tmp + fsync + rename); concurrent writes are serialized by a threading lock within ONE uvicorn process. With `--workers > 1` cross-process locking (fcntl.flock) is not implemented — rename atomicity holds, but RMW sequences (.env, tokens.yaml) may lose updates between processes.
+- **Two-level write locking:** config writes are atomic (tmp + fsync + rename); concurrent writes are serialized by a threading lock (threads of one uvicorn process) AND fcntl.flock(LOCK_EX) on `.write.lock` (separate processes — safe with `--workers > 1` and when two instances run at once; the kernel releases the lock when a process dies). Without fcntl (Windows) / on read-only fs — best-effort degradation with a stderr warning.
 
 ## Installation
 
