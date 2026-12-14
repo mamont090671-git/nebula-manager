@@ -496,7 +496,7 @@ class TestGenerateIntegration:
 
 
 class TestDeployShGeneration:
-    """Требование 2026-12-13: NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети,
+    """NEBULA_DIR = /etc/nebula-<имя_сети> (путь из имени сети,
     одинаков для всех узлов); ssh_target = user@IP (путь убран); deploy.sh в архиве
     только у узлов без ssh_target; device-типы (printer/phone/...) deploy.sh не получают."""
 
@@ -574,7 +574,7 @@ class TestDeployShGeneration:
 
         out = self._generate(client, tmp_path, monkeypatch)
 
-        # Требование 2026-12-13: deploy.sh сгенерирован для узла, отрендерен,
+        # deploy.sh сгенерирован для узла, отрендерен,
         # NEBULA_DIR = /etc/nebula-<net-name> (путь из ОТОБРАЖАЕМОГО имени сети;
         # здесь net-name фикстуры = "test-net").
         d = (out / "no-ssh" / "deploy.sh").read_text(encoding="utf-8")

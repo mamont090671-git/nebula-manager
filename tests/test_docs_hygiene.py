@@ -27,6 +27,9 @@ PATTERNS = [
     r"утверждён пользователем|approved by the user",
     # Ссылки на внутренний файл плана
     r"\btask_plan\.md\b",
+    # Голые маркеры без скобок: "Требование 2026-12-13:", "requirement 2026-...",
+    # "Дизайн 2026-...", "design 2026-..."
+    r"(?:требование|requirement|дизайн|design)\s+20\d\d",
 ]
 
 # Композиция паттернов: case-sensitive только для ID-находок ([A-Z]\d);
@@ -38,6 +41,7 @@ _COMPILED_SPECS = [
     (3, re.IGNORECASE),  # Фаза/Phase
     (4, re.IGNORECASE),  # утверждён пользователем
     (5, 0),  # task_plan.md
+    (6, re.IGNORECASE),  # голые маркеры
 ]
 COMPILED = [re.compile(PATTERNS[i], fl) for i, fl in _COMPILED_SPECS]
 

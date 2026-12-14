@@ -1546,7 +1546,7 @@ async function loadBaseFromLighthouse() {
       const s = nd.ip_suffix;
       if (s && typeof s === 'number') usedSuffixes.add(s);
     }
-    // Требование 2026-12-14: IP Suffix в форме создания = max(существующих)+1 ВСЕГДА
+    // IP Suffix в форме создания = max(существующих)+1 ВСЕГДА
     // (не «первый свободный от маяка» — тот может быть НИЖЕ максимума сети)
     const candidate = usedSuffixes.size ? Math.max(...usedSuffixes) + 1 : 1;
     // Переполнение 254 → поле пусто; saveNodeModal блокирует сохранение с ошибкой
@@ -1700,7 +1700,7 @@ function saveNodeModal() {
   const port_nebula = document.getElementById('nm-port-nebula').value.trim();
   const ip_public = document.getElementById('nm-ip-public').value.trim();
   const ip_local = document.getElementById('nm-ip-local').value.trim();
-  // Требование 2026-12-13: ssh_target = только user@IP (путь убран). Если вставили
+  // ssh_target = только user@IP (путь убран). Если вставили
   // старый формат user@host:/path — обрезаем путь, оставляем user@host.
   const ssh_target = document.getElementById('nm-ssh-target').value.trim().replace(/:\/.*$/, '');
   const desc = document.getElementById('nm-desc').value.trim();

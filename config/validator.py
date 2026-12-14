@@ -132,7 +132,7 @@ class ConfigValidator:
                         if map_id and not NODE_NAME_RE.match(map_id):
                             return False, f"{label} '{name}': _map_id '{map_id}': допустимы только [a-zA-Z0-9_-]"
                         st = data.get("ssh_target", "")
-                        # Требование 2026-12-13: ssh_target = только <пользователь>@IP (путь убран).
+                        # ssh_target = только <пользователь>@IP (путь убран).
                         # Путь деплоя выводится из имени сети: /etc/nebula-<имя_сети>/.
                         if st and not re.match(r"^[a-zA-Z0-9_]+@[a-zA-Z0-9._-]+$", st):
                             return False, f"{label} '{name}': ssh_target должен быть <пользователь>@IP (без пути): {st}"

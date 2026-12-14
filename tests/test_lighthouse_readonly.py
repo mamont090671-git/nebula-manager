@@ -77,7 +77,7 @@ def test_create_network_seeds_placeholder_lighthouse(client, iso):
     lh = data["lighthouse"]
     assert list(lh) == ["office"]
     assert lh["office"]["am_lighthouse"] is True
-    assert lh["office"]["am_relay"] is True  # требование 2026-12-13: маяк всегда релей
+    assert lh["office"]["am_relay"] is True  # маяк всегда релей
     assert lh["office"]["nebula_ip"]["ipv4"] == "0.0.0.0/32"
     assert lh["office"]["_placeholder"] is True
 
@@ -186,7 +186,7 @@ def test_super_map_import_not_enforced(client, iso):
     assert data["lighthouse"]["evil-lh"]["am_lighthouse"] is True
 
 
-# ── Требование 2026-12-13: am_relay маяка принудительно true во всех сетях ──
+# ── am_relay маяка принудительно true во всех сетях ──
 
 
 def test_lighthouse_am_relay_forced_true_via_map_import(client, iso):

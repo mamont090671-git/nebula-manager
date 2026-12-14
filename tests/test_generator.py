@@ -11,7 +11,7 @@ from config.generator import ConfigGenerator, run_ca_cmd
 
 
 class TestRunCaCmd:
-    """Требование 2026-12-12: CA генерируется ТОЛЬКО -version 2, единственная точка."""
+    """CA генерируется ТОЛЬКО -version 2, единственная точка."""
 
     def test_ca_cmd_always_version_2(self, tmp_path):
         with patch("config.generator.subprocess.run", return_value=MagicMock(returncode=0)) as mrun:
@@ -331,7 +331,7 @@ class TestTemplatePlaceholders:
 
 
 class TestPkiRemoteDir:
-    """Требование 2026-12-13: пути pki в конфиге = деплой-каталог узла (путь из ssh_target)."""
+    """пути pki в конфиге = деплой-каталог узла (путь из ssh_target)."""
 
     @pytest.fixture
     def generator(self):
@@ -344,7 +344,7 @@ class TestPkiRemoteDir:
     def test_node_remote_dir_helper(self):
         from config.generator import node_remote_dir
 
-        # Требование 2026-12-13: путь выводится из ИМЕНИ СЕТИ, одинаков для всех узлов.
+        # путь выводится из ИМЕНИ СЕТИ, одинаков для всех узлов.
         assert node_remote_dir("net-z") == "/etc/nebula-net-z"
         assert node_remote_dir("net-x") == "/etc/nebula-net-x"
         assert node_remote_dir("default") == "/etc/nebula-default"
@@ -356,7 +356,7 @@ class TestPkiRemoteDir:
             "nebula_ip": {"ipv4": "192.168.10.100/24"},
             "port": "4242",
         }
-        # Требование 2026-12-13: пути pki = /etc/nebula-<имя_сети>/ (из имени сети).
+        # пути pki = /etc/nebula-<имя_сети>/ (из имени сети).
         out = generator.render_config(template, "comp-1", node, "host", {}, [], [], network_name="net-z")
         parsed = yaml.safe_load(out)
         assert parsed["pki"]["ca"] == "/etc/nebula-net-z/ca.crt"

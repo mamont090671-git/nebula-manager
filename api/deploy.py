@@ -61,7 +61,7 @@ def deploy_dry_run(request: Request):
 @router.post("/push")
 def deploy_push(request: Request):
     """Deploy configs to all nodes with ssh_target."""
-    # Требование 2026-12-14: массовый деплой опционален (ALLOW_DEPLOY в .env,
+    # массовый деплой опционален (ALLOW_DEPLOY в .env,
     # по аналогии с ALLOW_SHUTDOWN). Индивидуальный deploy-single НЕ гейтится.
     from config.server_config import allow_deploy
 

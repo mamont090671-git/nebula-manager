@@ -71,7 +71,7 @@ def test_list_networks_unauthenticated(client, iso):
 
 
 def test_list_networks_net_names(client, iso):
-    """Требование 2026-12-12: net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
+    """net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
 
     Кнопки переключения сетей в UI показывают net-name; «default» как надпись — нет.
     """
