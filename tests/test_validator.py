@@ -180,6 +180,80 @@ class TestValidateConfigSafe:
         )
         assert is_valid is True, error
 
+    def test_node_requires_ip_by_class(self):
+        """P3 аудита 2026-12-14: узел обязан иметь IP своего класса.
+
+        Маппинг (утверждён пользователем): локальный класс (router/switch/firewall/
+        ap/other/printer/storage) → ip_local обязателен; небула-класс (server/pc/
+        phone + legacy без _node_type) → nebula_ip обязателен.
+        """
+        # Локальный класс без Local IP → невалиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {"r-1": {"_node_type": "router", "ip_suffix": None}},
+            }
+        )
+        assert is_valid is False
+        assert "Local IP" in error
+        # Локальный класс с Local IP → валиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {"r-1": {"_node_type": "router", "ip_local": "192.168.8.1/24"}},
+            }
+        )
+        assert is_valid is True, error
+        # Небула-класс (legacy host без _node_type) без nebula_ip → невалиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {"h-1": {}},
+            }
+        )
+        assert is_valid is False
+        assert "Nebula IP" in error
+        # Небула-класс (pc) без nebula_ip → невалиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {"p-1": {"_node_type": "pc"}},
+            }
+        )
+        assert is_valid is False
+        assert "Nebula IP" in error
+
+    def test_duplicate_local_ip_rejected(self):
+        """P4 аудита 2026-12-14: дубль local IP внутри сети → невалиен («НИКАКИХ ДУБЛЕЙ»)."""
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {
+                    "r-1": {"_node_type": "router", "ip_local": "192.168.8.1"},
+                    "r-2": {"_node_type": "router", "ip_local": "192.168.8.1/24"},
+                },
+            }
+        )
+        assert is_valid is False
+        assert "192.168.8.1" in error and "дубли запрещены" in error
+        # Разные local IP проходят (страховка от ложного срабатывания)
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}},
+                "hosts": {
+                    "r-1": {"_node_type": "router", "ip_local": "192.168.8.1"},
+                    "r-2": {"_node_type": "router", "ip_local": "192.168.8.2"},
+                },
+            }
+        )
+        assert is_valid is True, error
+
     def test_missing_lighthouse(self):
         """Валидация требует хотя бы один lighthouse."""
         is_valid, error = ConfigValidator.validate(

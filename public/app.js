@@ -1380,6 +1380,8 @@ function onTypeChange() {
   const type = document.getElementById('nm-type').value;
   onPortToggle();
   toggleBaseFields();
+  toggleIpFieldsVisibility();
+  clearNodeError();
 }
 
 // Тип маяка всегда "server" (единственный тип маяка): чекбокс Lighthouse
@@ -1435,6 +1437,7 @@ function updateLhCheckboxVisibility() {
 
 function openAddNode() {
   editingNode = null;
+  clearNodeError();
   document.getElementById('node-modal-title').textContent = 'New Node';
   document.getElementById('nm-label').value = '';
   document.getElementById('nm-type').value = 'server';
@@ -1527,6 +1530,7 @@ function openEditNode(id) {
   const n = nodes.find(x => x.id === id);
   if (!n) return;
   editingNode = n;
+  clearNodeError();
   document.getElementById('node-modal-title').textContent = 'Edit Node';
   document.getElementById('nm-label').value = n.label;
   document.getElementById('nm-type').value = n.type;
@@ -1559,12 +1563,69 @@ function closeNodeModal() {
   editingNode = null;
 }
 
+// P1/P3/P4 аудита 2026-12-14: классы типов для обязательного IP (маппинг
+// утверждён пользователем): локальный класс (router/switch/firewall/ap/other/
+// printer/storage) обязан иметь Local IP; небула-класс (server/pc/phone +
+// legacy/неизвестный тип) обязан иметь Nebula IP; internet — облако, IP нет вовсе.
+const LOCAL_IP_TYPES = new Set(['router', 'switch', 'firewall', 'ap', 'other', 'printer', 'storage']);
+
+// P1: ошибка — внутри модалки (тулбар перекрыт оверлеем position:fixed z-index:200)
+function showNodeError(msg, fieldId) {
+  const el = document.getElementById('node-error');
+  if (el) el.textContent = msg;
+  if (fieldId) {
+    const f = document.getElementById(fieldId);
+    if (f) f.style.borderColor = 'var(--red)';
+  }
+  showStatus('Error: ' + msg, false);
+}
+
+function clearNodeError() {
+  const el = document.getElementById('node-error');
+  if (el) el.textContent = '';
+  document.querySelectorAll('#node-modal input, #node-modal textarea').forEach(x => { x.style.borderColor = ''; });
+}
+
+// P2: следующий suffix = max(существующих)+1 (исключая редактируемый узел)
+function nextSuffix(excludeId) {
+  let maxS = 0;
+  for (const n of nodes) {
+    if (excludeId && n.id === excludeId) continue;
+    if (typeof n.ip_suffix === 'number' && n.ip_suffix > maxS) maxS = n.ip_suffix;
+  }
+  return maxS + 1;
+}
+
+// P3 (UI): при типе internet IP-поля скрыты — облако не имеет IP-адресов
+function toggleIpFieldsVisibility() {
+  const hide = document.getElementById('nm-type').value === 'internet';
+  const row = document.getElementById('nm-base-row');
+  if (row) row.style.display = hide ? 'none' : '';
+  const ids = ['nm-ip-nebula', 'nm-ipv6-nebula', 'nm-ip-local', 'nm-ip-public'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    const field = el ? el.closest('.field') : null;
+    if (field) field.style.display = hide ? 'none' : '';
+  });
+}
+
 function saveNodeModal() {
   const label = document.getElementById('nm-label').value.trim() || 'Unnamed';
   const type = document.getElementById('nm-type').value;
   const base_ipv4 = document.getElementById('nm-base-ipv4').value.trim();
   const base_ipv6 = document.getElementById('nm-base-ipv6').value.trim();
-  const ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
+  let ip_suffix_raw = document.getElementById('nm-ip-suffix').value.trim();
+  // P2 аудита 2026-12-14: пустое поле при сохранении (не internet) → автозаполнение
+  // max(существующих)+1; переполнение 254 → видимая ошибка, сохранение заблокировано.
+  if (!ip_suffix_raw && type !== 'internet') {
+    const cand = nextSuffix(editingNode ? editingNode.id : null);
+    if (cand > 254) {
+      showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
+      return;
+    }
+    ip_suffix_raw = String(cand);
+    document.getElementById('nm-ip-suffix').value = ip_suffix_raw;
+  }
   const ip_suffix = ip_suffix_raw ? parseInt(ip_suffix_raw) : null;
 
   // Вычисляем Nebula IP из base + suffix
@@ -1632,8 +1693,35 @@ function saveNodeModal() {
 
   // Name validation: ONLY Latin, digits, -, _
   if (label && !/^[a-zA-Z0-9_-]+$/.test(label)) {
-    showStatus('Error: node name — ONLY a-z, 0-9, -, _. Cyrillic is not allowed.', false);
+    showNodeError('node name — ONLY a-z, 0-9, -, _. Cyrillic is not allowed.', 'nm-label');
     return;
+  }
+
+  // P3/P4 аудита 2026-12-14: обязательный IP по классу типа + запрет дублей local IP.
+  // Маппинг (утверждён пользователем): локальный класс (router/switch/firewall/ap/
+  // other/printer/storage) → обязателен Local IP; небула-класс (server/pc/phone +
+  // legacy/неизвестный тип) → обязателен Nebula IP; internet → IP нет вовсе.
+  if (type !== 'internet') {
+    if (LOCAL_IP_TYPES.has(type) && !ip_local) {
+      showNodeError(`Узел типа '${type}' обязан иметь Local IP`, 'nm-ip-local');
+      return;
+    }
+    if (!LOCAL_IP_TYPES.has(type) && !ip_nebula && !ipv6_nebula) {
+      showNodeError(`Узел типа '${type}' обязан иметь Nebula IP — заполните Base IPv4/IPv6 и IP Suffix`, 'nm-base-ipv4');
+      return;
+    }
+    // P4: дубли local IP запрещены (любой тип, в пределах сети)
+    if (ip_local) {
+      const localKey = ip_local.split('/')[0].trim().toLowerCase();
+      for (const n of nodes) {
+        if (editingNode && n.id === editingNode.id) continue;
+        const otherLocal = String(n.ip_local || '').split('/')[0].trim().toLowerCase();
+        if (otherLocal && otherLocal === localKey) {
+          showNodeError(`Local IP ${ip_local} уже занят узлом "${n.label}" — дубли запрещены`, 'nm-ip-local');
+          return;
+        }
+      }
+    }
   }
 
   // IP небула необязателен — для сетевых устройств (роутеры, свитчи, firewall)
@@ -1668,11 +1756,11 @@ function saveNodeModal() {
       if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
     }
     if (suffixOwner.size >= 254) {
-      showStatus('Error: все IP Suffix (1-254) заняты — удалите или измените узел', false);
+      showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
       return;
     }
     if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
-      showStatus(`Error: IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, false);
+      showNodeError(`IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, 'nm-ip-suffix');
       return;
     }
   }

@@ -9,6 +9,13 @@ import re
 from api import shared
 from config.security import NETWORK_NAME_RE, NODE_NAME_RE
 
+# P3 аудита 2026-12-14: классы типов для обязательного IP (маппинг утверждён
+# пользователем): локальный класс обязан иметь ip_local; небула-класс (server/pc/
+# phone + legacy/неизвестный тип) — nebula_ip; internet — IP нет вовсе (в конфиг
+# не попадает, хранится как config["internet"] x/y/name). Единый источник для
+# сервера; клиентская копия — LOCAL_IP_TYPES в public/app.js.
+LOCAL_IP_TYPES = frozenset({"router", "switch", "firewall", "ap", "other", "printer", "storage"})
+
 
 def _config_path():
     """Динамическое чтение: monkeypatch api.shared.active_config_path() должен работать."""
@@ -81,6 +88,10 @@ class ConfigValidator:
             # что ломает маршрутизацию overlay. Единая точка: save_validated_config →
             # validate покрывает все пути записи (POST /api/config, /import, /map/import).
             suffix_owner: dict[int, str] = {}
+            # P4 аудита 2026-12-14: ЖЁСТКИЙ ЗАПРЕТ на дубли local IP внутри сети
+            # (требование пользователя «НИКАКИХ ДУБЛЕЙ»): два устройства с одинаковым
+            # локальным адресом = конфликт маршрутизации LAN.
+            local_owner: dict[str, str] = {}
             for label, nodes in [
                 ("lighthouse", config_dict.get("lighthouse", {})),
                 ("host", config_dict.get("hosts", {})),
@@ -89,6 +100,31 @@ class ConfigValidator:
                     if not NODE_NAME_RE.match(name):
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"
                     if isinstance(data, dict):
+                        # P3 аудита 2026-12-14: узел обязан иметь IP своего класса
+                        # (маппинг утверждён пользователем): локальный класс
+                        # (LOCAL_IP_TYPES) → ip_local; небула-класс (server/pc/phone +
+                        # legacy/неизвестный тип) → nebula_ip; lighthouse всегда server.
+                        # internet-узлов в конфиге нет (облако = config["internet"]).
+                        node_type = str(data.get("_node_type", "") or "").strip()
+                        if label == "lighthouse":
+                            node_type = "server"
+                        if node_type in LOCAL_IP_TYPES:
+                            lip = str(data.get("ip_local", "") or "").strip()
+                            if not lip:
+                                return False, f"{label} '{name}': узел типа '{node_type}' обязан иметь Local IP"
+                            local_key = lip.split("/")[0].strip().lower()
+                            if local_key in local_owner:
+                                return False, (
+                                    f"{label} '{name}': local IP {lip} уже занят узлом "
+                                    f"'{local_owner[local_key]}' — дубли запрещены"
+                                )
+                            local_owner[local_key] = name
+                        else:
+                            nebula_ip = data.get("nebula_ip") or {}
+                            if not (nebula_ip.get("ipv4") or nebula_ip.get("ipv6")):
+                                return False, (
+                                    f"{label} '{name}': узел типа '{node_type or 'host'}' обязан иметь Nebula IP"
+                                )
                         # A3 аудита 2026-12-14: _map_id уходит в onclick-атрибуты
                         # app.js сырой интерполяцией ('${n.id}') — кавычки/спецсимволы
                         # в id = XSS. Режем здесь (единая точка всех путей записи).
