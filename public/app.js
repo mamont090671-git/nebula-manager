@@ -2042,7 +2042,13 @@ async function openNetSettings() {
     const res = await apiFetch('/api/config');
     currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
-    document.getElementById('ns-dev').value = currentNetSettings['dev'] || ('nebula-' + ACTIVE_NETWORK);
+    // A4 аудита 2026-12-14: Dev readonly — сервер выводит dev из net-name
+    // (api/config.py save_config). Поле — только отображение, синхронизируется
+    // из Net Name при вводе.
+    document.getElementById('ns-dev').value = currentNetSettings['net-name'] || '';
+    document.getElementById('ns-net-name').oninput = () => {
+      document.getElementById('ns-dev').value = document.getElementById('ns-net-name').value.trim();
+    };
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';

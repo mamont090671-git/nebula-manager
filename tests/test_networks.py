@@ -306,6 +306,28 @@ def test_save_config_forces_dev_name(client, iso):
     assert saved["dev"] == "n"
 
 
+def test_save_config_dev_follows_incoming_net_name(client, iso):
+    """A4 аудита 2026-12-14: dev выводится из net-name ТЕЛА запроса.
+
+    Без фикса dev брался из current_net_name() (СОХРАНЁННЫЙ файл) → при
+    переименовании сети в этом же POST dev оставался старым до рестарта.
+    """
+    iso["config_path"].write_text(yaml.safe_dump({"net-name": "old", "hosts": {}, "lighthouse": {}}))
+    payload = {
+        "net-name": "renamed",
+        "dev": "whatever",
+        "hosts": {},
+        "lighthouse": {
+            "lh-1": {"am_lighthouse": True, "nebula_ip": {"ipv4": "192.168.10.101"}, "ip_suffix": 101, "port": "4242"}
+        },
+        "blocklist": [],
+    }
+    assert client.post("/api/config", headers=SUPER, json=payload).status_code == 200
+    saved = yaml.safe_load(iso["config_path"].read_text())
+    assert saved["dev"] == "renamed", "dev должен следовать за incoming net-name, а не за сохранённым файлом"
+    assert saved["net-name"] == "renamed"
+
+
 def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
     """N5: boot-конфиг map/import пишет dev = <net-name> БЕЗ префикса "nebula-"."""
     missing = tmp_path / "missing-config.yaml"

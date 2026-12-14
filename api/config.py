@@ -72,7 +72,11 @@ def save_config(data: dict, request: Request):
     # Требование 2026-12-13: tun.dev каждой сети = <net-name> (ОТОБРАЖАЕМОЕ имя сети),
     # БЕЗ префикса "nebula-". У сети default net-name = "nebula-net" → dev = "nebula-net"
     # (НЕ "nebula-default" и НЕ "nebula-nebula-net").
-    data["dev"] = shared.current_net_name()
+    # A4 аудита 2026-12-14: dev выводится из incoming net-name ТЕЛА запроса, а не из
+    # current_net_name() (та читает СОХРАНЁННЫЙ файл → устаревшее значение при
+    # переименовании сети в этом же POST). Фолбэк — current_net_name(), если
+    # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
+    data["dev"] = str(data.get("net-name") or "").strip() or shared.current_net_name()
     try:
         shared.save_validated_config(data)
     except ValueError as exc:
