@@ -22,7 +22,6 @@ jobs:
           images: ghcr.io/mamont090671-git/nebula-manager
           tags: |
             type=ref,event=tag
-            type=sha,prefix=
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
