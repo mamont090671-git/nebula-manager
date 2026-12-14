@@ -35,6 +35,7 @@ Thumbs.db
 tokens.yaml
 networks/
 .write.lock
+/data/
 
 # Agent workspace files
 AGENTS.md

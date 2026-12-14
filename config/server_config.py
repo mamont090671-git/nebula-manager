@@ -1,6 +1,7 @@
 """Server host/port configuration — loaded from .env with defaults."""
 
 import contextlib
+import errno
 import os
 import sys
 import threading
@@ -16,15 +17,43 @@ except ImportError:  # pragma: no cover
 
 _PROJECT_DIR = Path(__file__).resolve().parent.parent
 
+
+def data_dir() -> Path:
+    """Каталог изменяемого состояния: NEBULA_MANAGER_DATA_DIR override, иначе корень проекта.
+
+    Docker-сценарий: монтируйте ТОЛЬКО директории (./data:/app/data +
+    NEBULA_MANAGER_DATA_DIR=/app/data). Одиночные bind-mount файлов ломают
+    атомарную запись: os.replace поверх mount point даёт EBUSY (ядро запрещает
+    rename поверх mount point) — для file-mount срабатывает fallback
+    truncate-in-place в atomic_write_text. Внутри смонтированного каталога
+    rename работает атомарно.
+    """
+    d = os.environ.get("NEBULA_MANAGER_DATA_DIR")
+    return Path(d) if d else _PROJECT_DIR
+
+
 _WRITE_LOCK = threading.RLock()
 _local = threading.local()
 _lock_fd: int | None = None
 _lock_fd_path: str | None = None
 _flock_warned = False
+_ebusy_warned = False
+
+
+def _warn_ebusy_fallback() -> None:
+    global _ebusy_warned
+    if not _ebusy_warned:
+        _ebusy_warned = True
+        sys.stderr.write(
+            "WARNING: os.replace → EBUSY (одиночный bind-mount файла в Docker) — "
+            "fallback truncate-in-place. Монтируйте директории: ./data:/app/data + "
+            "NEBULA_MANAGER_DATA_DIR=/app/data.\n"
+        )
+        sys.stderr.flush()
 
 
 def _lock_file_path() -> str:
-    return str(_PROJECT_DIR / ".write.lock")
+    return str(data_dir() / ".write.lock")
 
 
 def _flock_acquire() -> bool:
@@ -112,6 +141,12 @@ def atomic_write_text(path, text: str, mode: int | None = None) -> None:
     запись оставляют исходный файл целым (tmp удаляется, replace не состоялся).
     mode задаёт права на tmp ДО replace (иначе os.replace перенёс бы umask-права
     и 0600 для .env/tokens.yaml потерялся бы).
+
+    EBUSY-fallback: если path — ОДИНОЧНЫЙ bind-mount файла (docker -v file:file),
+    ядро запрещает rename поверх mount point (EBUSY «Device or resource busy») →
+    fallback truncate-in-place (нетом, но содержимое целое). Чтобы атомарность
+    сохранялась, монтируйте ДИРЕКТОРИИ (./data:/app/data + NEBULA_MANAGER_DATA_DIR),
+    а не одиночные файлы.
     """
     path = Path(path)
     tmp = path.with_name(path.name + f".tmp.{os.getpid()}.{threading.get_ident()}")
@@ -122,7 +157,20 @@ def atomic_write_text(path, text: str, mode: int | None = None) -> None:
             os.fsync(f.fileno())
         if mode is not None:
             os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        try:
+            os.replace(tmp, path)
+        except OSError as e:
+            if e.errno != errno.EBUSY:
+                raise
+            _warn_ebusy_fallback()
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+                f.flush()
+                os.fsync(f.fileno())
+            if mode is not None:
+                os.chmod(path, mode)
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
     except BaseException:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
@@ -146,7 +194,7 @@ def load_env_file(env_path: Path | None = None) -> dict[str, str]:
     is_file() + try/except — .env как каталог (docker-монтирование) не роняет
     запросы: get_host/get_port/allow_* возвращают дефолты.
     """
-    path = env_path if env_path is not None else _PROJECT_DIR / ".env"
+    path = env_path if env_path is not None else data_dir() / ".env"
     try:
         if not path.is_file():
             return {}

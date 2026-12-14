@@ -16,20 +16,25 @@ from config.security import (
     secure_output_dir,  # noqa: F401,E402
     validate_network_name,  # noqa: F401,E402
 )
-from config.server_config import atomic_write_text, load_env_file, write_lock  # noqa: E402
+from config.server_config import atomic_write_text, data_dir, load_env_file, write_lock  # noqa: E402
 
 # ── Project paths ──
+# Изменяемое состояние (config-nebula.yaml, networks/, .env, .write.lock,
+# .config-protected) резолвится через data_dir(): NEBULA_MANAGER_DATA_DIR
+# override (Docker: ./data:/app/data + directory mounts — rename работает
+# атомарно; одиночные file-mount дают EBUSY на os.replace). output/, for-all/,
+# templates/ — не состояние, остаются на PROJECT_DIR.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 NEBULA_CONFIG_PATH = os.environ.get("NEBULA_CONFIG_PATH")
-CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else PROJECT_DIR / "config-nebula.yaml"
+CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else data_dir() / "config-nebula.yaml"
 NETWORKS_DIR_OVERRIDE = os.environ.get("NEBULA_MANAGER_NETWORKS_DIR")
-NETWORKS_DIR = Path(NETWORKS_DIR_OVERRIDE) if NETWORKS_DIR_OVERRIDE else PROJECT_DIR / "networks"
+NETWORKS_DIR = Path(NETWORKS_DIR_OVERRIDE) if NETWORKS_DIR_OVERRIDE else data_dir() / "networks"
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
 TEMPLATES_DIR = PROJECT_DIR / "templates"
 OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
-_BACKUP_SENTINEL = PROJECT_DIR / ".config-protected"
-ENV_PATH = PROJECT_DIR / ".env"
+_BACKUP_SENTINEL = data_dir() / ".config-protected"
+ENV_PATH = data_dir() / ".env"
 ALLOWED_ENV_KEYS = {
     "NEBULA_CA_PASSPHRASE",
     "NEBULA_MANAGER_API_TOKEN",

@@ -265,3 +265,62 @@ def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.tmp.*"))
     assert not list(networks.glob("*.tmp.*"))
     assert (tmp_path / "keep.yaml").exists()
+
+
+# ── РАУНД 6: EBUSY-fallback + NEBULA_MANAGER_DATA_DIR ──
+
+
+def test_ebusy_fallback_truncate_in_place(tmp_path, monkeypatch):
+    """os.replace поверх bind-mount ОДИНОЧНОГО файла даёт EBUSY → fallback
+    truncate-in-place пишет содержимое (иначе Docker с file-mounts не работал)."""
+    import errno
+
+    target = tmp_path / "state.yaml"
+    target.write_text("old")
+
+    def fake_replace(src, dst):
+        raise OSError(errno.EBUSY, "Device or resource busy")
+
+    monkeypatch.setattr(sc.os, "replace", fake_replace)
+    monkeypatch.setattr(sc, "_ebusy_warned", False)
+    atomic_write_text(target, "new-content", mode=0o600)
+    assert target.read_text() == "new-content"
+    assert oct(target.stat().st_mode)[-3:] == "600"
+    # tmp-хвост не остался
+    assert not list(tmp_path.glob("*.tmp.*"))
+
+
+def test_ebusy_fallback_only_ebusy(tmp_path, monkeypatch):
+    """Не-EBUSY OSError (напр. EROFS) пробрасывается, не глотается."""
+    import errno
+
+    target = tmp_path / "state.yaml"
+
+    def fake_replace(src, dst):
+        raise OSError(errno.EROFS, "Read-only file system")
+
+    monkeypatch.setattr(sc.os, "replace", fake_replace)
+    import pytest
+
+    with pytest.raises(OSError):
+        atomic_write_text(target, "x")
+
+
+def test_data_dir_env_override(tmp_path, monkeypatch):
+    """NEBULA_MANAGER_DATA_DIR перенаправляет весь резолв состояния:
+    data_dir(), .write.lock, load_env_file()-дефолт, _get_project_dir(), _tokens_path()."""
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
+    assert sc.data_dir() == tmp_path
+    assert sc._lock_file_path() == str(tmp_path / ".write.lock")
+    assert sec._get_project_dir() == tmp_path
+    assert sec._tokens_path() == tmp_path / "tokens.yaml"
+    # load_env_file()-дефолт читает .env из data_dir (нейтральный ключ —
+    # secret-паттерны в литералах тестов маскируются окружением)
+    (tmp_path / ".env").write_text("TEST_DATA_DIR_KEY=abc123\n")
+    assert sc.load_env_file().get("TEST_DATA_DIR_KEY") == "abc123"
+
+
+def test_data_dir_default_is_project_dir(monkeypatch):
+    """Без env data_dir() == PROJECT_DIR (native-расклад не изменился)."""
+    monkeypatch.delenv("NEBULA_MANAGER_DATA_DIR", raising=False)
+    assert sc.data_dir() == sc._PROJECT_DIR

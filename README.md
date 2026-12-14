@@ -228,6 +228,7 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 | `ALLOW_SHUTDOWN` | `false` | Разрешить POST `/api/shutdown` |
 | `ALLOW_DEPLOY` | `true` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
 | `ALLOW_NETWORKS` | `true` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
+| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
 
 Шаблон: `.env.example`
 
@@ -247,22 +248,25 @@ docker compose build
 
 ### Параметры монтирования
 
+Монтируются **только директории** — одиночные bind-mount файлов ломают атомарную запись: `os.replace` поверх mount point даёт EBUSY «Device or resource busy» (ядро запрещает rename поверх mount point). Всё изменяемое состояние сети живёт в `./data/`:
+
 | Volume | Назначение |
 |--------|-----------|
-| `config-nebula.yaml` | Мастер-конфиг (атомарная запись: tmp + fsync + rename; конкурентные записи сериализованы) |
+| `./data/` | Всё изменяемое состояние: `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
 | `output/` | Сертификаты + сгенерированные конфиги (0700) |
 | `for-all/` | Бинарники nebula/nebula-cert |
-| `.env` | Секреты (`NEBULA_MANAGER_API_TOKEN`, `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_HOST`, `NEBULA_MANAGER_PORT`) |
+
+Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Миграция со старого расклада (состояние в корне): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
 
 ### Без docker-compose
 
 ```bash
 docker build --build-arg TARGETARCH=amd64 --build-arg NEBULA_MANAGER_PORT=3000 -t nebula-manager .
 docker run -p 3000:3000 \
-  -v $(pwd)/config-nebula.yaml:/app/config-nebula.yaml \
+  -v $(pwd)/data:/app/data \
   -v $(pwd)/output:/app/output \
   -v $(pwd)/for-all:/app/for-all \
-  -v $(pwd)/.env:/app/.env:ro \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
   -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
   -e NEBULA_MANAGER_HOST=\$NEBULA_MANAGER_HOST \
   -e NEBULA_MANAGER_PORT=\$NEBULA_MANAGER_PORT \

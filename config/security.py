@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from config.server_config import atomic_write_text, load_env_file, write_lock
+from config.server_config import atomic_write_text, data_dir, load_env_file, write_lock
 
 # ─────────────────────────────────────────────
 # API Authentication
@@ -102,7 +102,9 @@ def ensure_initial_token() -> None:
 
 
 def _get_project_dir() -> Path:
-    return Path(__file__).resolve().parent.parent
+    # Каталог изменяемого состояния (.env, tokens.yaml) — через data_dir():
+    # NEBULA_MANAGER_DATA_DIR override (Docker directory-mounts), иначе PROJECT_DIR.
+    return data_dir()
 
 
 def get_token_expires_at() -> int:

@@ -15,21 +15,17 @@ services:
       # маппинг синхронизирован с обеими сторонами
       - "${NEBULA_MANAGER_PORT:-3000}:${NEBULA_MANAGER_PORT:-3000}"
     volumes:
-      # config-nebula.yaml должен существовать на хосте до первого запуска
-      # (иначе docker создаст каталог вместо файла → 500 на всех конфиг-эндпоинтах)
-      - ./config-nebula.yaml:/app/config-nebula.yaml
-      - ./networks:/app/networks
-      # tokens.yaml должен существовать на хосте до первого запуска
-      # (иначе docker создаст каталог вместо файла): touch tokens.yaml && chmod 600 tokens.yaml
-      - ./tokens.yaml:/app/tokens.yaml
-      # .env монтируется read-only. Если токена в нём нет, запись .env из
-      # контейнера невозможна (best-effort: старт выживет, токен живёт только
-      # в памяти процесса и исчезнет при рестарте). Создайте .env на хосте до
-      # первого запуска: NEBULA_MANAGER_API_TOKEN=*** && chmod 600 .env
-      - ./.env:/app/.env:ro
+      # Монтируются ТОЛЬКО директории: одиночные bind-mount файлов ломают
+      # атомарную запись (os.replace поверх mount point → EBUSY
+      # «Device or resource busy»). Всё изменяемое состояние сети — в ./data/:
+      # config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock.
+      # Миграция со старого расклада: mkdir -p data && mv config-nebula.yaml
+      # tokens.yaml .env networks data/
+      - ./data:/app/data
       - ./output:/app/output
       - ./for-all:/app/for-all
     environment:
+      - NEBULA_MANAGER_DATA_DIR=/app/data
       - NEBULA_MANAGER_API_TOKEN=${NEBULA_MANAGER_API_TOKEN:-}
       - NEBULA_CA_PASSPHRASE=${NEBULA_CA_PASSPHRASE:-}
       - NEBULA_MANAGER_HOST=${NEBULA_MANAGER_HOST:-0.0.0.0}
