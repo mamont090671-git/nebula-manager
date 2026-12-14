@@ -325,6 +325,9 @@ class TestBrokenJsonBody:
             "/api/env/set",
             "/api/deploy/remove",
             "/api/deploy/deploy-single",
+            # A7 аудита 2026-12-14: certs-эндпоинты переведены на shared._json_body
+            "/api/certs/generate-ca",
+            "/api/certs/generate-host-certs",
         ],
     )
     def test_broken_json_400(self, client, monkeypatch, path):

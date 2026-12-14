@@ -22,11 +22,9 @@ async def generate_ca(request: Request):
     """Generate CA certificate (with optional passphrase)."""
     import asyncio
 
-    # Read body before threadpool
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    # A7 аудита 2026-12-14: единый разбор тела (A10) — битый JSON → 400,
+    # пустое тело → {}, не-объект → {}
+    body = await shared._json_body(request)
     passphrase = body.get("passphrase", "") if body else ""
 
     def _blocking_work():
@@ -74,10 +72,8 @@ async def generate_host_certs(request: Request):
     """Generate host certificates for all nodes."""
     import asyncio
 
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    # A7 аудита 2026-12-14: единый разбор тела (A10)
+    body = await shared._json_body(request)
     passphrase = body.get("passphrase", "") if body else ""
 
     def _blocking_work(passphrase: str):
