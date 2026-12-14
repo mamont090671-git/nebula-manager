@@ -79,20 +79,26 @@ def _write_token_to_env(token: str, expires_at: int) -> None:
 
 
 def ensure_initial_token() -> None:
-    """Создать токен при старте, если его нет. Пишет в .env с правами 0600."""
-    # Сначала читаем из .env — токен уже установлен?
-    token = _load_token(_get_project_dir())
-    if token:
-        # Токен есть — только синхронизировать expires_at из .env, не трогаем файл
-        # expires_at тоже через единственный парсер load_env_file
-        expires_at = int(load_env_file().get("NEBULA_MANAGER_TOKEN_EXPIRES_AT") or 0)
-        os.environ["NEBULA_MANAGER_API_TOKEN"] = token
-        os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
-        _refresh_token_vars()
-        return
+    """Создать токен при старте, если его нет. Пишет в .env с правами 0600.
 
-    # Только если токена нет — генерим
-    _write_token_to_env(secrets.token_urlsafe(32), int(time.time()) + TOKEN_TTL_SECONDS)
+    Check-then-create под write_lock: при --workers > 1 несколько процессов
+    стартуют одновременно — без лока все сгенерировали бы РАЗНЫЕ токены и
+    перезатёрли бы .env друг друга (осколки аутентификации между воркерами).
+    """
+    with write_lock():
+        # Сначала читаем из .env — токен уже установлен?
+        token = _load_token(_get_project_dir())
+        if token:
+            # Токен есть — только синхронизировать expires_at из .env, не трогаем файл
+            # expires_at тоже через единственный парсер load_env_file
+            expires_at = int(load_env_file().get("NEBULA_MANAGER_TOKEN_EXPIRES_AT") or 0)
+            os.environ["NEBULA_MANAGER_API_TOKEN"] = token
+            os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
+            _refresh_token_vars()
+            return
+
+        # Только если токена нет — генерим
+        _write_token_to_env(secrets.token_urlsafe(32), int(time.time()) + TOKEN_TTL_SECONDS)
 
 
 def _get_project_dir() -> Path:

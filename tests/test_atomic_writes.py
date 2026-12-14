@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 import yaml
 
 import config.security as sec
+import config.server_config as sc
 from api import shared
 from config.server_config import atomic_write_text, write_lock
 
@@ -167,9 +168,31 @@ def test_tokens_rmw_no_lost_update(tmp_path, monkeypatch):
 
 
 def test_write_lock_nested_rlock():
-    """write_lock — RLock: вложенный захват в том же потоке не дедлокится."""
+    """write_lock — вложенный захват в том же потоке не дедлокится."""
     with write_lock(), write_lock():
         pass
+
+
+def test_write_lock_flock_interprocess(tmp_path, monkeypatch):
+    """flock даёт межпроцессную исключительность: пока родитель держит
+    write_lock, дочерний процесс не может захватить лок (LOCK_NB → ошибка);
+    после выхода — может. Якорь --workers > 1 / двух экземпляров менеджера."""
+    import subprocess
+    import sys
+
+    monkeypatch.setattr(sc, "_PROJECT_DIR", tmp_path)
+    lock_path = tmp_path / ".write.lock"
+    child = (
+        "import fcntl, os\n"
+        f"fd = os.open({str(lock_path)!r}, os.O_RDWR)\n"
+        "fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)\n"
+    )
+    with write_lock():
+        assert lock_path.exists()
+        r = subprocess.run([sys.executable, "-c", child], capture_output=True)
+        assert r.returncode != 0, "дочерний процесс должен получить EWOULDBLOCK"
+    r = subprocess.run([sys.executable, "-c", child], capture_output=True)
+    assert r.returncode == 0, f"после освобождения лок должен браться: {r.stderr.decode()[:200]}"
 
 
 def test_startup_restore_from_bak(tmp_path, monkeypatch):

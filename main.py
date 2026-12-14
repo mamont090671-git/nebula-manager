@@ -78,17 +78,22 @@ async def lifespan(app: FastAPI):
     # Миграция дублей listen-портов между сетями:
     # идемпотентно при каждом старте; порт default-сети не трогается.
     # Миграция dev-имён сетей: dev = nebula-<имя-сети> у всех сетей.
+    # Под write_lock: при --workers > 1 воркеры стартуют одновременно —
+    # flock сериализует миграции между процессами (иначе конкурентные
+    # read-modify-write networks/*.yaml гонят друг друга).
     try:
         from api import shared as _shared
+        from config.server_config import write_lock as _write_lock
 
-        for line in _shared.migrate_duplicate_network_ports():
-            print(f"[ports-migration] {line}", flush=True)
-        for line in _shared.migrate_network_dev_names():
-            print(f"[dev-migration] {line}", flush=True)
-        for line in _shared.migrate_lighthouse_am_relay():
-            print(f"[relay-migration] {line}", flush=True)
-        for line in _shared.migrate_ssh_target_strip_path():
-            print(f"[ssh-target-migration] {line}", flush=True)
+        with _write_lock():
+            for line in _shared.migrate_duplicate_network_ports():
+                print(f"[ports-migration] {line}", flush=True)
+            for line in _shared.migrate_network_dev_names():
+                print(f"[dev-migration] {line}", flush=True)
+            for line in _shared.migrate_lighthouse_am_relay():
+                print(f"[relay-migration] {line}", flush=True)
+            for line in _shared.migrate_ssh_target_strip_path():
+                print(f"[ssh-target-migration] {line}", flush=True)
     except Exception as exc:  # startup не роняем ради миграции
         print(f"[migration] ERROR: {exc}", flush=True)
 
