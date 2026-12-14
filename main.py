@@ -65,6 +65,16 @@ async def lifespan(app: FastAPI):
 
     secure_output_dir(shared.OUTPUT_DIR)
 
+    # Уборка осиротевших .tmp-хвостов после краша: при SIGKILL/panic
+    # atomic_write_text не успевает удалить свой tmp-файл. Хвосты безвредны
+    # (чтение идёт только из финального файла), но копятся при повторных крашах.
+    for d in (shared.CONFIG_PATH.parent, shared.NETWORKS_DIR):
+        try:
+            for stale in d.glob("*.tmp.*"):
+                stale.unlink(missing_ok=True)
+        except OSError:
+            pass
+
     # Миграция дублей listen-портов между сетями:
     # идемпотентно при каждом старте; порт default-сети не трогается.
     # Миграция dev-имён сетей: dev = nebula-<имя-сети> у всех сетей.

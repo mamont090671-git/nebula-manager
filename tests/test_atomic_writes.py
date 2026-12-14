@@ -205,3 +205,40 @@ def test_startup_restore_from_bak(tmp_path, monkeypatch):
             os.environ[k] = v
     data = yaml.safe_load(cfg.read_text())
     assert data["net-name"] == "restored-net"
+
+
+def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
+    """Осиротевшие .tmp-хвосты после краша убираются на старте (main.py lifespan)."""
+    import main
+
+    cfg = tmp_path / "config-nebula.yaml"
+    networks = tmp_path / "networks"
+    networks.mkdir()
+    cfg.write_text(yaml.safe_dump(_valid_config("cleanup-net")))
+    # хвосты: в директории конфига и в networks/
+    (tmp_path / "config-nebula.yaml.tmp.999.1").write_text("junk")
+    (tmp_path / "networks" / "office.yaml.tmp.999.2").write_text("junk")
+    # не .tmp-файлы не трогаем
+    (tmp_path / "keep.yaml").write_text("keep: 1")
+
+    monkeypatch.setattr(shared, "CONFIG_PATH", cfg)
+    monkeypatch.setattr(shared, "NETWORKS_DIR", networks)
+    monkeypatch.setattr(shared, "OUTPUT_DIR", tmp_path / "output")
+    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "tokens.yaml"))
+    monkeypatch.setattr(sec, "_get_project_dir", lambda: tmp_path)
+    saved_env = {k: os.environ.get(k) for k in ("NEBULA_MANAGER_API_TOKEN", "NEBULA_MANAGER_TOKEN_EXPIRES_AT")}
+
+    async def run():
+        async with main.lifespan(main.app):
+            pass
+
+    asyncio.run(run())
+
+    for k, v in saved_env.items():
+        if v is None:
+            os.environ.pop(k, None)
+        else:
+            os.environ[k] = v
+    assert not list(tmp_path.glob("*.tmp.*"))
+    assert not list(networks.glob("*.tmp.*"))
+    assert (tmp_path / "keep.yaml").exists()
