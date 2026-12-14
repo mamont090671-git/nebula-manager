@@ -6,6 +6,7 @@ Server: `http://127.0.0.1:3000`
 
 ## Table of Contents
 
+- [Summary table](#summary-table)
 - [Configuration](#configuration)
   - [GET /api/config](#get-apiconfig)
   - [POST /api/config](#post-apiconfig)
@@ -52,6 +53,48 @@ Server: `http://127.0.0.1:3000`
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
 - [Network scoping: /api/net/{network}/...](#network-scoping)
+
+## Summary table
+
+| # | Method | Endpoint | Description |
+|---|--------|----------|-------------|
+| 1 | GET | `/api/config` | Get master config |
+| 2 | POST | `/api/config` | Save master config |
+| 3 | POST | `/api/config/validate` | Validate config |
+| 4 | GET | `/api/config/template` | Get config template |
+| 5 | POST | `/api/config/generate` | Generate configs + certs + tar.gz (packed_no_ssh) |
+| 6 | GET | `/api/config/export` | Download config-nebula.yaml |
+| 7 | GET | `/api/config/export-node/{node_name}` | Download node tar.gz archive |
+| 8 | POST | `/api/config/import` | Upload config-nebula.yaml |
+| 9 | POST | `/api/certs/generate-ca` | Generate CA |
+| 10 | POST | `/api/certs/generate-host-certs` | Generate host certs |
+| 11 | GET | `/api/certs/status` | Certificate status |
+| 12 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
+| 13 | GET | `/api/certs/expiring` | Expiring certificates |
+| 14 | GET | `/api/certs/download-ca` | Download CA |
+| 15 | POST | `/api/deploy/dry-run` | Dry-run deploy |
+| 16 | POST | `/api/deploy/push` | Deploy all nodes |
+| 17 | POST | `/api/deploy/deploy-single` | Deploy single node |
+| 18 | POST | `/api/deploy/remove` | Remove Nebula from node |
+| 19 | GET | `/api/map/export` | Topology map (JSON) |
+| 20 | POST | `/api/map/import` | Import map → config |
+| 21 | GET | `/api/env/get` | Server environment (key in query) |
+| 22 | POST | `/api/env/set` | Update env variables |
+| 23 | GET | `/api/env/token-status` | API token expiration status |
+| 24 | POST | `/api/backup/create` | Create backup |
+| 25 | GET | `/api/ansible-inventory` | Node inventory |
+| 26 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
+| 27 | GET | `/api/shutdown-status` | Check shutdown availability |
+| 28 | POST | `/api/shutdown` | Shutdown server |
+| 29 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
+| 30 | GET | `/api/ping` | Ping all node IPv4 addresses (fast_ping) |
+| 31 | GET | `/api/tokens` | List network tokens (super-admin only) |
+| 32 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
+| 33 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
+| 34 | GET | `/api/networks` | List networks (super: all; network admin: own) |
+| 35 | POST | `/api/networks` | Create network `networks/<name>.yaml` |
+| 36 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
+| 37 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
 ---
 

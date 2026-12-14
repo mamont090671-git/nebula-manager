@@ -1,0 +1,268 @@
+# Архитектура
+
+🌐 **Язык:** Русский | [English](architecture-EN.md) · [README](../README.md)
+
+> Структура проекта, конфигурация, безопасность, блокировка записи, Docker.
+
+## Пайплайн
+
+```mermaid
+flowchart LR
+    A[Веб-редактор топологии] -->|POST /api/map/import| B[config-nebula.yaml]
+    B --> C{Валидатор & Генератор}
+    C -->|nebula-cert| D[CA + Сертификаты узлов]
+    C -->|Шаблоны| E[Конфиги узлов + systemd]
+    D & E -->|SSH / Dry-run| F[Удалённые хосты Nebula]
+```
+
+## Структура проекта
+
+```
+nebula-manager/
+├── main.py                    # FastAPI приложение
+├── api/                       # APIRouter модули
+│   ├── __init__.py
+│   ├── shared.py              # Общие константы и helpers
+│   ├── config.py              # Config CRUD + generate + export-node
+│   ├── certs.py               # Сертификаты
+│   ├── deploy.py              # Деплой
+│   ├── map.py                 # Карта топологии
+│   ├── env.py                 # Переменные окружения
+│   ├── misc.py                # Backup, inventory, shutdown
+│   ├── ping.py                # Пинг узлов (fast_ping)
+│   ├── tokens.py              # Токены админов сетей (супер-админ)
+│   └── networks.py            # Реестр сетей (CRUD networks/<имя>.yaml)
+├── config/
+│   ├── __init__.py
+│   ├── generator.py           # Генерация конфига
+│   ├── validator.py           # Валидация config-nebula.yaml
+│   ├── inventory.py           # Динамический инвентарь Ansible
+│   ├── deployer.py            # Логика SSH-деплоя
+│   ├── security.py            # API-аутентификация + права файлов
+│   ├── server_config.py       # get_host(), get_port() из .env
+│   ├── arch_map.py            # Маппинг архитектур (binary URLs)
+│   ├── ip_allocator.py        # Аллокатор IP-адресов
+├── templates/
+│   ├── config.yaml            # Шаблон Nebula config
+│   ├── deploy.sh              # Шаблон deploy-скрипта (dual-mode: manual/push)
+│   ├── gateway-setup.sh       # Шаблон ОС-настройки узла-шлюза (ip_forward + firewall)
+│   └── nebula.service         # Шаблон systemd unit
+├── public/                    # Веб-интерфейс
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_validator.py
+│   ├── test_generator.py
+│   ├── test_deployer.py
+│   ├── test_inventory.py
+│   ├── test_ip_allocator.py
+│   ├── test_api.py
+│   ├── test_api_integration.py
+│   ├── test_api_ping.py
+│   ├── test_config_mapping.py
+│   ├── test_map_local.py
+│   ├── test_unsafe_routes.py
+│   ├── test_rbac.py
+│   ├── test_networks.py
+│   ├── test_atomic_writes.py
+│   ├── test_docs_hygiene.py
+│   ├── test_flags.py
+│   ├── test_lighthouse_readonly.py
+│   ├── test_output_per_network.py
+│   └── test_scoping.py
+├── docs/                      # Документация (API)
+├── screenshots/               # Скриншоты для README
+├── for-all/                   # Бинарники nebula/nebula-cert
+├── output/                    # Сгенерированные конфиги + сертификаты (0700)
+├── config-nebula.yaml         # Мастер-конфиг сети default (не в репо)
+├── networks/                  # Конфиги дополнительных сетей: networks/<имя-сети>.yaml (не в репо)
+├── data/                      # состояние в Docker-раскладке (не в репо): конфиг/токены/.env/networks
+├── tokens.yaml                # Хэши токенов админов сетей (не в репо)
+├── enable-auth.sh             # Управление API-токеном
+├── install.sh                 # Автоустановка (Python, pip, venv, .env)
+├── run.sh                     # Запуск с source .env + activate venv
+├── .env.example               # Шаблон конфигурации
+├── Dockerfile                 # Docker-образ
+├── docker-compose.yml         # Docker Compose
+├── .dockerignore              # Исключения Docker
+├── .gitignore                 # исключения git
+├── .github/workflows/         # CI (pytest-матрица 3.11–3.14) + docker publish
+├── pyproject.toml             # зависимости + ruff + pytest
+├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
+├── README.md
+├── README-EN.md
+└── LICENSE
+```
+
+## Конфигурация (.env)
+
+Файл `.env` в корне проекта:
+
+| Переменная | По умолчанию | Описание |
+|------------|-------------|----------|
+| `NEBULA_MANAGER_HOST` | `127.0.0.1` | Адрес привязки сервера |
+| `NEBULA_MANAGER_PORT` | `3000` | Порт сервера |
+| `NEBULA_MANAGER_API_TOKEN` | (пусто) | API-токен (автогенерация при первом запуске) |
+| `NEBULA_CA_PASSPHRASE` | (пусто) | Пароль CA-сертификата |
+| `ALLOW_ENV_EDIT` | `false` | Разрешить POST `/api/env/set` |
+| `ALLOW_SHUTDOWN` | `false` | Разрешить POST `/api/shutdown` |
+| `ALLOW_DEPLOY` | `true` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
+| `ALLOW_NETWORKS` | `true` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
+| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
+
+Шаблон: `.env.example`
+
+## Конфигурация
+
+- **Host/Port:** `NEBULA_MANAGER_HOST` / `NEBULA_MANAGER_PORT` из `.env` (не хардкод)
+- **Автоустановка:** `install.sh` — Python, pip, venv, .env, токен, компиляция fast_ping (gcc + -lm)
+- **Запуск:** `run.sh` — source .env + activate venv + uvicorn
+- **Шаблон:** `.env.example` — все переменные с дефолтами
+- **server_config.py:** `get_host()`, `get_port()` — чтение .env
+- **Блокировка записи — двухуровневая:** запись конфигов атомарна (tmp + fsync + rename); конкурентные записи сериализованы threading-локом (потоки одного процесса uvicorn) И fcntl.flock(LOCK_EX) на `.write.lock` (разные процессы — безопасно при `--workers > 1` и при одновременном запуске двух экземпляров; ядро снимает лок при смерти процесса). Без fcntl (Windows) / read-only fs — best-effort деградация с предупреждением в stderr.
+
+## Безопасность
+
+- **API-токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
+- **Права файлов:** `output/` → 0700, `*.key` → 0600, конфиги → 0644
+- **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
+- **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
+- **Защитные флаги:** `ALLOW_ENV_EDIT=false` — запретить POST `/api/env/set` (только SSH); `ALLOW_SHUTDOWN=false` — запретить POST `/api/shutdown` (только SSH)
+- **Опциональные кнопки тулбара:** `ALLOW_DEPLOY=false` — запретить массовый деплой POST `/api/deploy/push` (кнопка Deploy скрыта; индивидуальный деплой с карточки узла НЕ гейтится); `ALLOW_NETWORKS=false` — запретить создание сетей POST `/api/networks` (кнопка Networks скрыта; удаление сетей НЕ гейтится). Дефолт обоих — `true`. Состояние: GET `/api/flags-status`.
+
+## Редактор топологии
+
+- Холст 100000×100000px, перетаскивание и масштабирование
+- Перетаскиваемые узлы (в том числе отрицательные координаты)
+- Связи с автоопределением ближайшего края/угла карточки (9 точек подключения)
+- Динамический размер карточек (читает DOM offsetWidth/Height)
+- CRUD узлов (серверы, роутеры, ПК, телефоны и т.д.)
+- CRUD связей (физические, WiFi, виртуальные, **сотовая связь**)
+- **Лейблы связей:** два отдельных поля — метка у source и у target
+- Кнопка Edit на линии связи при hover
+- Миникарта для навигации
+- Имена узлов: только ASCII (a-z, A-Z, 0-9, -, _)
+- Физические устройства (принтер/телефон/хранилище): бейдж "Только IP", не деплоятся
+- **Internet Cloud** (тип "Internet"): карточка облака с drag, rename, удалением и 9 точками подключения
+
+## UI
+
+- Отображение срока действия CA-сертификата в тулбаре (дата, дней осталось, цветовая индикация)
+- Отдельные чекбоксы Lighthouse и Relay для каждого узла
+- Relay-серверы автоматически вычисляются из узлов с флагом relay
+- Кнопки Edit/Delete на карточках узлов (hover)
+- Кнопка Edit на линии связи при hover
+- Две метки связей — у каждого конца линии
+- Сотовая связь — 4-й тип связей (жёлтая линия)
+- Стиль линии связи зависит от онлайн-статуса узлов: оба конца онлайн — сплошная линия, любой конец офлайн — пунктирная (обновляется каждые 60 с через `GET /api/ping`; тип связи влияет только на цвет)
+- 9 точек подключения на карточках (4 края + 4 угла)
+- Логирование деплоя/удаления в консоль сервера (print+flush)
+- Кнопка скачивания архива (S) на карточках узлов без SSH target (в архиве лежит `deploy.sh`: распаковал → `sudo bash deploy.sh` → забыл)
+- Кнопки D/R скрыты на карточках узлов без SSH target (кроме локального узла — машины, на которой запущен менеджер; определяется автоматически по её IPv4)
+- Тултип со всеми IP узла при наведении на карточку (nebula v4, nebula v6, public, local)
+- Пинг всех IPv4-адресов узлов раз в минуту (fast_ping): доступные адреса подсвечиваются зелёным (`GET /api/ping`)
+
+## Генерация конфига Nebula и деплой
+
+- `config-nebula.yaml` из топологии
+- Валидация конфига (CIDR, порт, ssh_target, blocklist)
+- Генерация CA-сертификата с шифрованием ключа (v2)
+- Генерация сертификатов узлов (node.crt/node.key)
+- Деплой конфига на серверы (SSH): fire-and-forget — менеджер создаёт приватный staging-каталог `/tmp/nebula-stage-<node>/` (0700) на узле, кладёт туда архив+скрипт и запускает detached (каталог не удаляется, перезаписывается при каждом деплое); архитектуру и бинарники v1.12.0 ставит сам узел; узел проверяет версию бинарников (`nebula -version`) и пропускает скачивание, если уже стоит нужная
+- Создание systemd сервиса (`nebula-<имя-сети>.service`; у сети default — `nebula-default.service`)
+- Автобэкап конфига перед записью
+- Деплой на все узлы (`POST /api/deploy`) или на один узел
+- Удаление Nebula с узла (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
+- Динамический инвентарь Ansible
+- Relay-серверы автоподтягиваются из узлов с `am_relay: true`
+- Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
+- Авто-упаковка `output/<node>/<node>.tar.gz` для всех узлов (конфиг + ca.crt + сертификаты; + `deploy.sh` только у узлов без SSH target)
+- **Advertised Routes (unsafe_routes):** поле в модалке узла — CIDR-список подсетей за узлом-шлюзом. Генератор автоматически: подставляет их в `tun.unsafe_routes` конфигов ВСЕХ остальных узлов (via = nebula-IP шлюза), добавляет `-unsafe-networks` в сертификат шлюза и `local_cidr`-правила firewall (необходимы с Nebula v1.10.0)
+
+## Установка
+
+```bash
+# Автоустановка (рекомендуется)
+chmod +x install.sh
+./install.sh
+
+# Или вручную
+pip install -e .
+cp .env.example .env
+# Заполнить .env, затем:
+./run.sh
+```
+
+## Запуск
+
+```bash
+# Через run.sh (рекомендуется)
+./run.sh
+
+# Или вручную
+python main.py
+
+# Продакшн
+uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
+```
+
+Сервер на `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (по умолчанию `127.0.0.1:3000`).
+
+## Docker
+
+### Быстрый старт
+
+```bash
+docker compose up -d
+```
+
+### Сборка
+
+```bash
+docker compose build
+```
+
+### Параметры монтирования
+
+Монтируются **только директории** — одиночные bind-mount файлов ломают атомарную запись: `os.replace` поверх mount point даёт EBUSY «Device or resource busy» (ядро запрещает rename поверх mount point). Всё изменяемое состояние сети живёт в `./data/`:
+
+| Volume | Назначение |
+|--------|-----------|
+| `./data/` | Всё изменяемое состояние: `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
+| `output/` | Сертификаты + сгенерированные конфиги (0700) |
+| `for-all/` | Бинарники nebula/nebula-cert |
+
+Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Миграция со старого расклада (состояние в корне): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
+
+### Без docker-compose
+
+```bash
+docker build --build-arg TARGETARCH=amd64 --build-arg NEBULA_MANAGER_PORT=3000 -t nebula-manager .
+docker run -p 3000:3000 \
+  -v $(pwd)/data:/app/data \
+  -v $(pwd)/output:/app/output \
+  -v $(pwd)/for-all:/app/for-all \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
+  -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
+  -e NEBULA_MANAGER_HOST=\$NEBULA_MANAGER_HOST \
+  -e NEBULA_MANAGER_PORT=\$NEBULA_MANAGER_PORT \
+  nebula-manager
+```
+
+### SSH-ключи для деплоя
+
+Для `POST /api/deploy` контейнеру нужны SSH-ключи. По умолчанию OpenSSH ищет ключи в `$HOME/.ssh/` — у нас HOME=/app (пользователь `nebula`), поэтому:
+
+```yaml
+# В docker-compose.yml:
+volumes:
+  - ~/.ssh:/app/.ssh:ro
+```
+
+**Важно:** права и UID. OpenSSH отвергает ключи, если владелец файла не совпадает с UID контейнера. Решения:
+- Совпадение UID: `docker run --user $(id -u):$(id -g) ...`
+- Или права 0600: `chmod 600 ~/.ssh/id_*`
+- И `~/.ssh/` тоже 0700: `chmod 700 ~/.ssh`
+
+Контейнер автоматически подхватит `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
+Отпечатки новых серверов пишутся в `/tmp/nebula_known_hosts` (не в read-only том).

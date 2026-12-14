@@ -6,6 +6,7 @@ Server: `http://127.0.0.1:3000`
 
 ## Содержание
 
+- [Сводная таблица](#сводная-таблица)
 - [Конфигурация](#configuration)
   - [GET /api/config](#get-apiconfig)
   - [POST /api/config](#post-apiconfig)
@@ -52,6 +53,48 @@ Server: `http://127.0.0.1:3000`
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
 - [GET /api/ping](#get-apiping)
 - [Скоупинг по сети: /api/net/{network}/...](#network-scoping)
+
+## Сводная таблица
+
+| # | Метод | Эндпоинт | Описание |
+|---|-------|----------|----------|
+| 1 | GET | `/api/config` | Получить master-конфиг |
+| 2 | POST | `/api/config` | Сохранить master-конфиг |
+| 3 | POST | `/api/config/validate` | Валидация конфига |
+| 4 | GET | `/api/config/template` | Получить шаблон конфига |
+| 5 | POST | `/api/config/generate` | Сгенерировать конфиги + сертификаты + tar.gz (packed_no_ssh) |
+| 6 | GET | `/api/config/export` | Скачать config-nebula.yaml |
+| 7 | GET | `/api/config/export-node/{node_name}` | Скачать tar.gz архив узла |
+| 8 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
+| 9 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
+| 10 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
+| 11 | GET | `/api/certs/status` | Статус сертификатов |
+| 12 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
+| 13 | GET | `/api/certs/expiring` | Истекающие сертификаты |
+| 14 | GET | `/api/certs/download-ca` | Скачать CA |
+| 15 | POST | `/api/deploy/dry-run` | Сухой деплой |
+| 16 | POST | `/api/deploy/push` | Деплой всех узлов |
+| 17 | POST | `/api/deploy/deploy-single` | Деплой одного узла |
+| 18 | POST | `/api/deploy/remove` | Удалить Nebula с узла |
+| 19 | GET | `/api/map/export` | Карта топологии (JSON) |
+| 20 | POST | `/api/map/import` | Импорт карты → config |
+| 21 | GET | `/api/env/get` | Окружение сервера (ключ из query) |
+| 22 | POST | `/api/env/set` | Обновить env-переменные |
+| 23 | GET | `/api/env/token-status` | Статус API-токена |
+| 24 | POST | `/api/backup/create` | Создать бэкап |
+| 25 | GET | `/api/ansible-inventory` | Инвентарь узлов |
+| 26 | GET | `/api/ansible-inventory/download` | Скачать инвентарь (JSON) |
+| 27 | GET | `/api/shutdown-status` | Проверить доступность shutdown |
+| 28 | POST | `/api/shutdown` | Остановить сервер |
+| 29 | POST | `/api/auth/rotate` | Ротация API-токена (требуется валидный токен) |
+| 30 | GET | `/api/ping` | Пинг всех IPv4-адресов узлов (fast_ping) |
+| 31 | GET | `/api/tokens` | Список токенов сетей (только супер-админ) |
+| 32 | POST | `/api/tokens` | Выдать токен админу сети (только супер-админ) |
+| 33 | DELETE | `/api/tokens/{hash8}` | Отозвать токен (только супер-админ) |
+| 34 | GET | `/api/networks` | Список сетей (супер-админ: все; админ сети: своя) |
+| 35 | POST | `/api/networks` | Создать сеть `networks/<имя>.yaml` |
+| 36 | DELETE | `/api/networks/{name}` | Удалить сеть (только супер-админ) |
+| 37 | GET | `/api/flags-status` | Состояние опциональных кнопок (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
 ---
 

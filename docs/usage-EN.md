@@ -1,0 +1,115 @@
+# Usage Scenario
+
+🌐 **Language:** [Русский](usage.md) | English · [README](../README-EN.md)
+
+> Authentication and the step-by-step scenario: first node → others → generate → deploy.
+
+## Authentication
+
+**Default — enabled.** On first run, if `NEBULA_MANAGER_API_TOKEN` is not set — a random token is auto-generated with 30-day expiry, written to `.env` (0600 permissions).
+
+To configure manually — on the server:
+```bash
+# Via script (auto-restarts the server):
+./enable-auth.sh --enable "my-secret-token"
+
+# Or manually (token written to .env):
+export NEBULA_MANAGER_API_TOKEN="my-secret-token"
+```
+
+Check status: `./enable-auth.sh --status`
+
+After that, a token modal will appear in the browser on login — enter the same token.
+
+Renew: `./enable-auth.sh --rotate`
+
+## Usage
+
+> **Order:** first node → export → other nodes → auto.
+
+### Step 1: First Node (Lighthouse)
+
+Click `+ Node` → fill:
+
+1. **Name** → `mh`
+2. **Type** → `Server`
+3. **Nebula Port** → `1194`
+4. **IP Suffix** → `101` (required! validator requires 1-254)
+5. **Public IP** → `85.140.x.x` (if available — needed for lighthouse/relay static_hosts; the validator does not require it)
+6. **Groups** → `home,ssh,ssh_lan`
+7. **Lighthouse** → ✓
+8. **Relay** → ✓
+9. **SSH target** → `root@85.140.x.x`
+10. **Description** → (optional)
+
+**DO NOT fill:** Nebula IP, IPv6 Nebula, Base IPv4, Base IPv6, Local IP, IP Suffix (auto), IPv4, IPv6, Network.
+**DO NOT check:** Use relays (a relay node doesn't need relay itself).
+
+Click `Save`.
+
+> **Note:** config-nebula.yaml is created automatically when saving the first node.
+
+### Step 2: Other nodes (auto-fill)
+
+Click `+ Node` → fill:
+
+1. **Name** → `fl-hysteria`
+2. **Public IP** → `85.140.y.y` (if available — not all nodes have a public IP)
+3. **SSH target** → `root@85.140.y.y` (optional but recommended)
+4. **Lighthouse** → ✓ (if also lighthouse)
+5. **Relay** → ✓ (if relay)
+
+**Auto from config-nebula.yaml:**
+
+| Auto | From |
+|------|------|
+| Base IPv4 | from lighthouse |
+| Base IPv6 | from lighthouse |
+| IP Suffix | suffix_lh + 1 |
+| Nebula IP | Base IPv4 + Suffix |
+| IPv6 Nebula | Base IPv6 + Suffix |
+| Nebula Port | lighthouse port |
+
+### 2. Export to config-nebula.yaml
+```bash
+curl -X POST http://127.0.0.1:3000/api/map/import \
+  -H 'Content-Type: application/json' \
+  -d '{"nodes": [...], "links": [...]}'
+```
+
+### 3. Generate configs
+```bash
+curl -X POST http://127.0.0.1:3000/api/config/generate
+```
+
+### 4. Generate CA with encryption
+```bash
+# Passphrase via ENV only (never in YAML!)
+export NEBULA_CA_PASSPHRASE="my-secret"
+curl -X POST http://127.0.0.1:3000/api/certs/generate-ca
+```
+
+Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
+
+### 5. Deploy
+
+#### Deploy to all nodes
+```bash
+# Dry-run
+curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
+
+# Push
+curl -X POST http://127.0.0.1:3000/api/deploy/push
+```
+
+#### Remove Nebula from a node
+```bash
+curl -X POST http://127.0.0.1:3000/api/deploy/remove \
+  -H 'Content-Type: application/json' \
+  -d '{"node": "FL-hysteria"}'
+```
+
+### 6. Ansible inventory
+```bash
+curl http://127.0.0.1:3000/api/ansible-inventory
+```
