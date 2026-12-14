@@ -411,7 +411,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 10 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
 | 11 | GET | `/api/certs/status` | Статус сертификатов |
 | 12 | GET | `/api/certs/ca-key-status` | Шифрован ли CA key |
-| 13 | GET | `/api/certs/renew-expiring` | Истекающие сертификаты |
+| 13 | GET | `/api/certs/expiring` | Истекающие сертификаты |
 | 14 | GET | `/api/certs/download-ca` | Скачать CA |
 | 15 | POST | `/api/deploy/dry-run` | Сухой деплой |
 | 16 | POST | `/api/deploy/push` | Деплой всех узлов |

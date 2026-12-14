@@ -20,7 +20,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
   - [GET /api/certs/status](#get-apicertsstatus)
   - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
-  - [GET /api/certs/renew-expiring](#get-apicertsrenew-expiring)
+  - [GET /api/certs/expiring](#get-apicertsexpiring)
   - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
 - [Deploy](#deploy)
   - [POST /api/deploy/dry-run](#post-apideploydry-run)
@@ -360,13 +360,13 @@ curl http://127.0.0.1:3000/api/certs/ca-key-status
 
 </details>
 
-<details id="get-apicertsrenew-expiring">
-<summary>GET `/api/certs/renew-expiring`</summary>
+<details id="get-apicertsexpiring">
+<summary>GET `/api/certs/expiring`</summary>
 
 Certificates expiring within N days (default 30).
 
 ```bash
-curl 'http://127.0.0.1:3000/api/certs/renew-expiring?days=30'
+curl 'http://127.0.0.1:3000/api/certs/expiring?days=30'
 ```
 
 **Response:**

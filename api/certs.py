@@ -165,9 +165,13 @@ def ca_key_status():
     return {"exists": True, "encrypted": "ENCRYPTED" in first_line}
 
 
-@router.get("/renew-expiring")
-def renew_expiring_certs(days: int = 30):
-    """Renew certificates expiring within N days. D3: параметр days теперь используется."""
+@router.get("/expiring")
+def expiring_certs(days: int = 30):
+    """Список сертификатов, истекающих в течение N дней (read-only, НЕ перевыпускает).
+
+    F3 аудита ponytail 2026-12-14: имя прежнее «renew-expiring» обещало действие;
+    эндпоинт только перечисляет. Переименован в «expiring»; вызывающих в UI ноль.
+    """
     status = certs_status()
     expiring = [
         h
