@@ -40,6 +40,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
+  - [GET /api/flags-status](#get-apiflags-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
 - [Network tokens (super-admin only)](#tokens)
   - [GET /api/tokens](#get-apitokens)
@@ -448,6 +449,8 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
   "waves": [{"wave": 1, "nodes": ["ASUS"]}, {"wave": 3, "nodes": ["RU"]}]
 }
 ```
+
+**Response `403` (if `ALLOW_DEPLOY=false` in `.env`):** `{"detail": "Bulk deploy is disabled. Set ALLOW_DEPLOY=true in .env"}` — bulk deploy is optional (requirement 2026-12-14); individual `POST /api/deploy/deploy-single` is NOT gated by this flag.
 </details>
 
 <details id="post-apideploydeploy-single">
@@ -545,7 +548,7 @@ Get value of a whitelisted env var from `.env` file.
 
 | Param | Required | Description |
 |-------|----------|-------------|
-| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN` |
+| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN`, `ALLOW_DEPLOY`, `ALLOW_NETWORKS` |
 
 ```bash
 curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
@@ -688,6 +691,22 @@ curl http://127.0.0.1:3000/api/shutdown-status
 
 </details>
 
+<details id="get-apiflags-status">
+<summary>GET `/api/flags-status`</summary>
+
+State of the optional toolbar buttons (requirement 2026-12-14): reads `ALLOW_DEPLOY` and `ALLOW_NETWORKS` from `.env` (both default to `true`). Accessible to any authenticated role (not server-only).
+
+```bash
+curl http://127.0.0.1:3000/api/flags-status
+```
+
+**Response:** `{"allow_deploy": true, "allow_networks": true}`
+
+- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (bulk deploy) = 403; the Deploy button is hidden in the UI. Individual `POST /api/deploy/deploy-single` is NOT gated (explicit requirement).
+- `ALLOW_NETWORKS=false` → `POST /api/networks` (create network) = 403; the Networks button is hidden in the UI. `DELETE /api/networks/{name}` is NOT gated.
+
+</details>
+
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
 
@@ -799,6 +818,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 
 - Duplicate network → `409`; name `default` → `409` (reserved).
 - A network admin can create only the network bound to their token (otherwise `403`).
+- **Response `403` (if `ALLOW_NETWORKS=false` in `.env`):** `{"detail": "Network creation is disabled. Set ALLOW_NETWORKS=true in .env"}` — network creation is optional (requirement 2026-12-14); `DELETE /api/networks/{name}` is NOT gated by this flag.
 
 </details>
 

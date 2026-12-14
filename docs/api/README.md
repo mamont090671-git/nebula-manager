@@ -40,6 +40,7 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/ansible-inventory/download](#get-apiansible-inventorydownload)
   - [POST /api/shutdown](#post-apishutdown)
   - [GET /api/shutdown-status](#get-apishutdown-status)
+  - [GET /api/flags-status](#get-apiflags-status)
   - [POST /api/auth/rotate](#post-apiauthrotate)
 - [Токены сетей (только супер-админ)](#tokens)
   - [GET /api/tokens](#get-apitokens)
@@ -448,6 +449,8 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
   "waves": [{"wave": 1, "nodes": ["ASUS"]}, {"wave": 3, "nodes": ["RU"]}]
 }
 ```
+
+**Response `403` (если `ALLOW_DEPLOY=false` в `.env`):** `{"detail": "Bulk deploy is disabled. Set ALLOW_DEPLOY=true in .env"}` — массовый деплой опционален (требование 2026-12-14); индивидуальный `POST /api/deploy/deploy-single` этим флагом НЕ гейтится.
 </details>
 
 <details id="post-apideploydeploy-single">
@@ -544,7 +547,7 @@ Get value of a whitelisted env var from `.env` file.
 
 | Param | Required | Description |
 |-------|----------|-------------|
-| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN` |
+| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN`, `ALLOW_DEPLOY`, `ALLOW_NETWORKS` |
 
 ```bash
 curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
@@ -684,6 +687,22 @@ curl http://127.0.0.1:3000/api/shutdown-status
 
 </details>
 
+<details id="get-apiflags-status">
+<summary>GET `/api/flags-status`</summary>
+
+Состояние опциональных кнопок тулбара (требование 2026-12-14): читает `ALLOW_DEPLOY` и `ALLOW_NETWORKS` из `.env` (дефолт обоих — `true`). Доступен любой аутентифицированной роли (не серверный).
+
+```bash
+curl http://127.0.0.1:3000/api/flags-status
+```
+
+**Response:** `{"allow_deploy": true, "allow_networks": true}`
+
+- `ALLOW_DEPLOY=false` → `POST /api/deploy/push` (массовый деплой) = 403; кнопка Deploy скрывается в UI. Индивидуальный `POST /api/deploy/deploy-single` НЕ гейтится (прямое требование).
+- `ALLOW_NETWORKS=false` → `POST /api/networks` (создание сети) = 403; кнопка Networks скрывается в UI. `DELETE /api/networks/{name}` НЕ гейтится.
+
+</details>
+
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
 
@@ -795,6 +814,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 
 - Дубль существующей сети → `409`; имя `default` → `409` (зарезервировано).
 - Админ сети может создать только сеть, привязанную к его токену (иначе `403`).
+- **Response `403` (если `ALLOW_NETWORKS=false` в `.env`):** `{"detail": "Network creation is disabled. Set ALLOW_NETWORKS=true in .env"}` — создание сетей опционально (требование 2026-12-14); `DELETE /api/networks/{name}` этим флагом НЕ гейтится.
 
 </details>
 

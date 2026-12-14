@@ -106,6 +106,7 @@ Nodes without `ssh_target` (cannot be deployed over SSH) get `deploy.sh` in thei
 - **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
 - **Config backup:** auto-backup before writes, auto-restore on startup
 - **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
+- **Optional toolbar buttons (requirement 2026-12-14):** `ALLOW_DEPLOY=false` — disable bulk deploy POST `/api/deploy/push` (Deploy button hidden; individual deploy from a node card is NOT gated); `ALLOW_NETWORKS=false` — disable network creation POST `/api/networks` (Networks button hidden; network deletion is NOT gated). Both default to `true`. State: GET `/api/flags-status`.
 
 #### Group-based access control (ACL)
 
@@ -226,6 +227,8 @@ Server on `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (default `127.0.0.1
 | `NEBULA_CA_PASSPHRASE` | (empty) | CA certificate passphrase |
 | `ALLOW_ENV_EDIT` | `false` | Allow POST `/api/env/set` |
 | `ALLOW_SHUTDOWN` | `false` | Allow POST `/api/shutdown` |
+| `ALLOW_DEPLOY` | `true` | Allow bulk deploy POST `/api/deploy/push` (Deploy button) |
+| `ALLOW_NETWORKS` | `true` | Allow network creation POST `/api/networks` (Networks button) |
 
 Template: `.env.example`
 
@@ -438,6 +441,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 34 | GET | `/api/networks` | List networks (super: all; network admin: own) |
 | 35 | POST | `/api/networks` | Create network `networks/<name>.yaml` |
 | 36 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
+| 37 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
 ## Project Structure
 

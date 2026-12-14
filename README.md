@@ -104,6 +104,7 @@ flowchart LR
 - **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
 - **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
 - **Защитные флаги:** `ALLOW_ENV_EDIT=false` — запретить POST `/api/env/set` (только SSH); `ALLOW_SHUTDOWN=false` — запретить POST `/api/shutdown` (только SSH)
+- **Опциональные кнопки тулбара (требование 2026-12-14):** `ALLOW_DEPLOY=false` — запретить массовый деплой POST `/api/deploy/push` (кнопка Deploy скрыта; индивидуальный деплой с карточки узла НЕ гейтится); `ALLOW_NETWORKS=false` — запретить создание сетей POST `/api/networks` (кнопка Networks скрыта; удаление сетей НЕ гейтится). Дефолт обоих — `true`. Состояние: GET `/api/flags-status`.
 
 #### Разграничение доступа по группам (ACL)
 
@@ -224,6 +225,8 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 | `NEBULA_CA_PASSPHRASE` | (пусто) | Пароль CA-сертификата |
 | `ALLOW_ENV_EDIT` | `false` | Разрешить POST `/api/env/set` |
 | `ALLOW_SHUTDOWN` | `false` | Разрешить POST `/api/shutdown` |
+| `ALLOW_DEPLOY` | `true` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
+| `ALLOW_NETWORKS` | `true` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
 
 Шаблон: `.env.example`
 
@@ -437,6 +440,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 | 34 | GET | `/api/networks` | Список сетей (супер-админ: все; админ сети: своя) |
 | 35 | POST | `/api/networks` | Создать сеть `networks/<имя>.yaml` |
 | 36 | DELETE | `/api/networks/{name}` | Удалить сеть (только супер-админ) |
+| 37 | GET | `/api/flags-status` | Состояние опциональных кнопок (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
 ## Структура проекта
 
