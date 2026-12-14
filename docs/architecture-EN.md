@@ -83,7 +83,8 @@ nebula-manager/
 ├── run.sh                     # Run with source .env + activate venv
 ├── .env.example               # Configuration template
 ├── Dockerfile                 # Docker image
-├── docker-compose.yml         # Docker Compose
+├── docker-compose.yml         # Docker Compose (pull from GHCR)
+├── docker-compose.dev.yml     # Docker Compose override (build from source)
 ├── .dockerignore              # Docker exclusions
 ├── .gitignore                 # git exclusions
 ├── .github/workflows/         # CI (pytest matrix 3.11–3.14) + docker publish
@@ -214,15 +215,21 @@ Server on `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (default `127.0.0.1
 
 ### Quick Start
 
+`docker-compose.yml` pulls the ready multi-arch image `ghcr.io/mamont090671-git/nebula-manager:latest` from GHCR — no fast_ping.c compilation and no source download needed:
+
 ```bash
 docker compose up -d
 ```
 
-### Build
+On a `vX.Y.Z` tag release the workflow updates the `latest` tag in parallel (the version is pinned by the `vX.Y.Z` tag).
+
+### Build from source
 
 ```bash
-docker compose build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
+
+`docker-compose.dev.yml` overrides `image` with the local `nebula-manager:dev` and adds `build:` from the repository root.
 
 ### Volume Mounts
 

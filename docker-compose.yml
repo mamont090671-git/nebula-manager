@@ -1,10 +1,9 @@
 services:
   nebula-manager:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        TARGETARCH: ${TARGETARCH:-amd64}
+    # Готовый multi-arch образ тянется из GHCR; при выпуске тега vX.Y.Z
+    # workflow параллельно обновляет :latest (.github/workflows/docker-publish.yml).
+    # Сборка из исходников: docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+    image: ghcr.io/mamont090671-git/nebula-manager:latest
     container_name: nebula-manager
     # NET_RAW: контейнер работает от непривилегированного пользователя nebula,
     # без NET_RAW raw-сокеты для ICMP не откроются (fast_ping fallback-путь)

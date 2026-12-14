@@ -29,13 +29,13 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 
 Server: `http://127.0.0.1:3000`. The API token is generated on first run and written to `.env` (0600).
 
-**Docker:**
+**Docker** (ready multi-arch image is pulled from GHCR, no build needed):
 
 ```bash
-docker compose up -d --build
+docker compose up -d
 ```
 
-Ready multi-arch image: `ghcr.io/mamont090671-git/nebula-manager:v0.1.0`.
+Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag release the `latest` tag is updated in parallel; the version is pinned by the `vX.Y.Z` tag). Build from source via override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 
 ## Basic Scenario
 

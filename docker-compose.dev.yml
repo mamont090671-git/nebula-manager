@@ -1,0 +1,11 @@
+# Сборка из исходников вместо pulls готового образа из GHCR:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+# Основной docker-compose.yml тянет ghcr.io/mamont090671-git/nebula-manager:latest.
+services:
+  nebula-manager:
+    image: nebula-manager:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        TARGETARCH: ${TARGETARCH:-amd64}

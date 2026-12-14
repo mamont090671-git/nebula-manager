@@ -83,7 +83,8 @@ nebula-manager/
 ├── run.sh                     # Запуск с source .env + activate venv
 ├── .env.example               # Шаблон конфигурации
 ├── Dockerfile                 # Docker-образ
-├── docker-compose.yml         # Docker Compose
+├── docker-compose.yml         # Docker Compose (pull из GHCR)
+├── docker-compose.dev.yml     # Docker Compose override (build из исходников)
 ├── .dockerignore              # Исключения Docker
 ├── .gitignore                 # исключения git
 ├── .github/workflows/         # CI (pytest-матрица 3.11–3.14) + docker publish
@@ -212,15 +213,21 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 
 ### Быстрый старт
 
+`docker-compose.yml` тянет готовый multi-arch образ `ghcr.io/mamont090671-git/nebula-manager:latest` из GHCR — компиляция fast_ping.c и скачивание исходников не нужны:
+
 ```bash
 docker compose up -d
 ```
 
-### Сборка
+При выпуске тега `vX.Y.Z` workflow параллельно обновляет тег `latest` (версия закреплена за тегом `vX.Y.Z`).
+
+### Сборка из исходников
 
 ```bash
-docker compose build
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 ```
+
+`docker-compose.dev.yml` переопределяет `image` локальным `nebula-manager:dev` и добавляет `build:` из корня репозитория.
 
 ### Параметры монтирования
 
