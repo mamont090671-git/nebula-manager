@@ -152,6 +152,8 @@ curl -X POST http://127.0.0.1:3000/api/config \
 **Response `200 OK`:** `{"ok": true, "message": "Config saved"}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
 
+Валидация `net-name` (A1 аудита 2026-12-14): `[a-zA-Z0-9_-]`, 1-15 символов — net-name уходит в `tun.dev` (лимит ядра IFNAMSIZ=16) и в путь деплоя `/etc/nebula-<net-name>`; пробелы, кириллица, точка, слэш или >15 символов → 400.
+
 </details>
 
 <details id="post-apiconfigvalidate">

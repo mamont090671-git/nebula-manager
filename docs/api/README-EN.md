@@ -152,6 +152,8 @@ curl -X POST http://127.0.0.1:3000/api/config \
 **Response `200 OK`:** `{"ok": true, "message": "Config saved"}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
 
+`net-name` validation (audit A1, 2026-12-14): `[a-zA-Z0-9_-]`, 1-15 chars — net-name becomes `tun.dev` (kernel IFNAMSIZ=16 limit) and the deploy path `/etc/nebula-<net-name>`; spaces, Cyrillic, dot, slash or >15 chars → 400.
+
 </details>
 
 <details id="post-apiconfigvalidate">

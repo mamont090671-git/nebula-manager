@@ -61,6 +61,44 @@ class TestValidateConfigSafe:
         assert config[0] is False
         assert "net-name" in config[1]
 
+    @pytest.mark.parametrize(
+        "bad_name",
+        [
+            "has space",  # пробел
+            "имя-сети",  # кириллица
+            "x" * 16,  # >15 символов (IFNAMSIZ)
+            "dot.name",  # точка
+            "slash/name",  # слэш (путь деплоя /etc/nebula-<net-name>)
+        ],
+    )
+    def test_net_name_format_validated(self, bad_name):
+        """A1 аудита 2026-12-14: net-name проходит NETWORK_NAME_RE {1,15}."""
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": bad_name,
+                "lighthouse": {
+                    "lh-1": {"nebula_ip": {"ipv4": "192.168.10.1/24", "ip_suffix": 1}},
+                },
+                "hosts": {},
+            }
+        )
+        assert is_valid is False
+        assert "net-name" in error
+
+    def test_net_name_valid_formats_accepted(self):
+        """A1: валидные net-name (латиница/цифры/-/_, 1-15) проходят."""
+        for good in ("net-homelab", "a", "ABC-123", "x" * 15):
+            is_valid, error = ConfigValidator.validate(
+                {
+                    "net-name": good,
+                    "lighthouse": {
+                        "lh-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 1},
+                    },
+                    "hosts": {},
+                }
+            )
+            assert is_valid is True, f"{good!r}: {error}"
+
     def test_missing_lighthouse(self):
         """Валидация требует хотя бы один lighthouse."""
         is_valid, error = ConfigValidator.validate(

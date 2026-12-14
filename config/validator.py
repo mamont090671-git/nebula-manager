@@ -7,6 +7,7 @@ import ipaddress
 import re
 
 from api import shared
+from config.security import NETWORK_NAME_RE
 
 
 def _config_path():
@@ -40,10 +41,18 @@ class ConfigValidator:
             if not has_ip:
                 return False, "Хотя бы один lighthouse должен иметь nebula_ip (ipv4 или ipv6)"
 
-            # net-name
-            net_name = config_dict.get("net-name", "")
-            if not net_name.strip():
+            # net-name (A1 аудита 2026-12-14): формат и длина — как у внутреннего
+            # имени сети (NETWORK_NAME_RE {1,15}): net-name уходит в tun.dev
+            # (IFNAMSIZ=16) и в путь деплоя /etc/nebula-<net-name>. Пробелы,
+            # кириллица, >15 символов → 400 на записи.
+            net_name = str(config_dict.get("net-name", "") or "").strip()
+            if not net_name:
                 return False, "net-name не может быть пустым"
+            if not NETWORK_NAME_RE.match(net_name):
+                return False, (
+                    f"net-name '{net_name}': допустимы [a-zA-Z0-9_-], 1-15 символов "
+                    "(tun.dev = net-name, лимит ядра IFNAMSIZ=16)"
+                )
 
             # in_pub path validation
             in_pub = config_dict.get("in_pub", "") or ""
