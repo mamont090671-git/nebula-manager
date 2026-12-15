@@ -44,9 +44,8 @@ nebula-manager/
 │   ├── ip_allocator.py        # Аллокатор IP-адресов
 ├── templates/
 │   ├── config.yaml            # Шаблон Nebula config
-│   ├── deploy.sh              # Шаблон deploy-скрипта (dual-mode: manual/push)
-│   ├── gateway-setup.sh       # Шаблон ОС-настройки узла-шлюза (ip_forward + firewall)
-│   └── nebula.service         # Шаблон systemd unit
+│   ├── deploy.sh              # Шаблон deploy-скрипта (dual-mode: manual/push; содержит юнит systemd)
+│   └── gateway-setup.sh       # Шаблон ОС-настройки узла-шлюза (ip_forward + firewall)
 ├── public/                    # Веб-интерфейс
 ├── tests/
 │   ├── __init__.py

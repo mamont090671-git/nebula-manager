@@ -326,7 +326,7 @@ class TestDeployPush:
                 r.stdout = '{"tag_name": "v2.3.6"}'
             return r
 
-        service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "nebula.service"
+        service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "config.yaml"
 
         def mock_popen(*args, **kwargs):
             r = MagicMock()

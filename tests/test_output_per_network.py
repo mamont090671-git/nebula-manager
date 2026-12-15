@@ -179,6 +179,28 @@ def test_deploy_sh_service_name_per_network(client, iso):
     assert "legacy nebula.service removed" in script
 
 
+def test_deploy_sh_non_root_layout(client, iso):
+    """Юнит в рендеренном deploy.sh — non-root: User=nebula + capabilities, без root и CAP_NET_RAW."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    script = (iso["output_dir"] / "office" / "lh-office" / "deploy.sh").read_text()
+    assert "User=nebula" in script
+    assert "Group=nebula" in script
+    assert "CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE" in script
+    assert "AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE" in script
+    assert "useradd --system" in script
+    assert "chown -R nebula:nebula" in script
+    # root-расклад вытеснен
+    assert "User=root" not in script
+    assert "CAP_NET_RAW" not in script
+
+
 def test_export_node_archive_per_network(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     # Кладём архив в per-network каталог и скачиваем через префикс сети

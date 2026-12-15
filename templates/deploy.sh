@@ -57,6 +57,14 @@ log() {
 fail() { log "FAIL node=$NODE_NAME: $*"; exit 1; }
 trap 'log "FAIL node=$NODE_NAME rc=$?"' ERR
 
+# 0b. Пользователь nebula — рантайм-процесс работает от него (юнит шагом 7:
+#     User=nebula + CapabilityBoundingSet). Идемпотентно: если пользователь
+#     уже существует, id -u возвращает 0 и useradd пропускается.
+if ! id -u nebula >/dev/null 2>&1; then
+    useradd --system --shell /usr/sbin/nologin nebula
+    log "useradd: создан системный пользователь nebula"
+fi
+
 # 1. Архитектура узла — ЛОКАЛЬНО
 ARCH=$(uname -m)
 case "$ARCH" in
@@ -130,6 +138,12 @@ install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
 install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
 install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
 
+# 6b. Владение каталогом узла: процесс nebula работает от пользователя nebula
+#     (юнит шагом 7: User=nebula). Файлы установлены от root — вернуть
+#     владение, иначе процесс не прочитает свой ключ 0600 и tun не поднимется.
+chown -R nebula:nebula "$NEBULA_DIR"
+chmod 0700 "$NEBULA_DIR"
+
 # 6.5. Автоматическая ОС-настройка узла-шлюза:
 #      ip_forward + автодетект firewall-менеджера (ufw/firewalld/nftables/iptables) + persistence.
 #      Файл есть в архиве ТОЛЬКО у узлов с advertised_routes. Идемпотентен.
@@ -137,7 +151,7 @@ if [[ -f "$SRC_DIR/gateway-setup.sh" ]]; then
     bash "$SRC_DIR/gateway-setup.sh" || log "WARN gateway OS setup failed (см. вывод выше)"
 fi
 
-# 7. Юнит + запуск — содержимое как templates/nebula.service
+# 7. Юнит + запуск — единственный источник юнита: этот heredoc
 cat > /etc/systemd/system/{{SERVICE_NAME}} <<'SVCEOF'
 [Unit]
 Description=Nebula overlay networking ({{SERVICE_NAME}})
@@ -151,9 +165,12 @@ ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5
 
-# Hardening
-User=root
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE
+# Non-root: процесс работает от пользователя nebula с минимальными
+# capabilities (CAP_NET_ADMIN — tun; CAP_NET_BIND_SERVICE — порты <1024).
+User=nebula
+Group=nebula
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE
 ProtectSystem=strict
 ProtectHome=true
 NoNewPrivileges=true
