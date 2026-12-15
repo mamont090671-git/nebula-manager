@@ -207,6 +207,17 @@ HOST_VAL="${INPUT_HOST:-127.0.0.1}"
 read -r -p "  Port (порт) [3000]: " INPUT_PORT
 PORT_VAL="${INPUT_PORT:-3000}"
 
+# Валидация перед sed-подстановкой: метасимволы (& | \) повреждают .env.
+# Тот же класс защиты, что для токена в enable-auth.sh.
+if ! [[ "$HOST_VAL" =~ ^[A-Za-z0-9_.:-]+$ ]]; then
+    echo "ERROR: Host должен состоять только из [A-Za-z0-9_.:-] (IP/hostname, без sed-метасимволов & | \\)" >&2
+    exit 1
+fi
+if ! [[ "$PORT_VAL" =~ ^[0-9]+$ ]]; then
+    echo "ERROR: Port должен быть числом" >&2
+    exit 1
+fi
+
 # Обновить .env
 sed -i "s/^NEBULA_MANAGER_HOST=.*/NEBULA_MANAGER_HOST=$HOST_VAL/" "$ENV_FILE"
 sed -i "s/^NEBULA_MANAGER_PORT=.*/NEBULA_MANAGER_PORT=$PORT_VAL/" "$ENV_FILE"
