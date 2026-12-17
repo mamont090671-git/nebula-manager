@@ -25,6 +25,9 @@ from config.server_config import (  # noqa: E402
     write_lock,
 )
 
+# ── Nebula defaults ──
+NEBULA_DEFAULT_PORT = 4242  # стандартный порт Nebula (listen: 0.0.0.0:4242)
+
 # ── Project paths ──
 # Изменяемое состояние (config-nebula.yaml, networks/, .env, .write.lock,
 # .config-protected) резолвится через data_dir(): NEBULA_MANAGER_DATA_DIR
@@ -433,7 +436,7 @@ def _default_nebula_anchor() -> tuple:
         with open(CONFIG_PATH, encoding="utf-8") as f:
             cfg = yaml.safe_load(f) or {}
     except Exception:
-        return None, None, 1, 4242
+        return None, None, 1, NEBULA_DEFAULT_PORT
     for entry in (cfg.get("lighthouse") or {}).values():
         if not isinstance(entry, dict):
             continue
@@ -450,7 +453,7 @@ def _default_nebula_anchor() -> tuple:
             port = _parse_port(entry.get("port"))
         if net4 is not None and net6 is not None and suffix is not None and port is not None:
             break
-    return net4, net6, (suffix if suffix is not None else 1), (port if port is not None else 4242)
+    return net4, net6, (suffix if suffix is not None else 1), (port if port is not None else NEBULA_DEFAULT_PORT)
 
 
 def _used_base_networks() -> tuple[set, set]:
@@ -790,7 +793,7 @@ def migrate_duplicate_network_ports() -> list[str]:
         if p is not None:
             counts[p] = counts.get(p, 0) + 1
     default_port = net_port.get("default")
-    anchor = default_port if default_port is not None else 4242
+    anchor = default_port if default_port is not None else NEBULA_DEFAULT_PORT
     used: set = {p for p in counts if p is not None}
     # Первая (по алфавиту) не-default сеть с дублирующим портом сохраняет его,
     # остальные получают новые — детерминированно и без изменений у default.

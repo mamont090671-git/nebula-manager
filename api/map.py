@@ -16,6 +16,9 @@ from . import shared
 
 router = APIRouter(prefix="/api/map", tags=["map"])
 
+# Стандартный порт Nebula (импортируется из api.shared для единого источника)
+NEBULA_DEFAULT_PORT = shared.NEBULA_DEFAULT_PORT
+
 
 def _interface_ipv4() -> set[str]:
     """Все IPv4 всех интерфейсов: ip(8) на Linux, UDP-connect как фолбэк."""
@@ -107,7 +110,7 @@ def import_map(data: dict, request: Request):
         entry = {
             "groups": node.get("groups", "home"),
             "nebula_ip": {},
-            "port": node.get("port_nebula", "4242"),
+            "port": node.get("port_nebula", str(NEBULA_DEFAULT_PORT)),
             "_map_id": node.get("id", ""),
             "_map_x": node.get("x", 0),
             "_map_y": node.get("y", 0),
@@ -254,7 +257,7 @@ def export_map():
             "type": "server" if is_lh else data.get("_node_type", "host"),
             "ip_nebula": nebula_ip.get("ipv4", ""),
             "ipv6_nebula": nebula_ip.get("ipv6", ""),
-            "port_nebula": data.get("port", "4242"),
+            "port_nebula": data.get("port", str(NEBULA_DEFAULT_PORT)),
             "ip_public": data.get("public_ip", ""),
             "groups": _norm_groups(groups),  # единый нормализатор (str|list → список имён)
             "is_lh": is_lh,
