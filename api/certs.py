@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import tarfile
+from datetime import UTC
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
@@ -395,4 +396,90 @@ async def rotate_deploy(request: Request):
         }
 
     result = await asyncio.to_thread(_blocking_work, phase)
+    return result
+
+
+@router.post("/rotate-finish")
+async def rotate_finish(request: Request):
+    """Finish CA rotation: remove old CA from bundle, rotate keys.
+
+    Шаги:
+    1. Проверка: все узлы успешны в phase=certs (иначе 409)
+    2. ca.crt остаётся с ОДНИМ v2-блоком
+    3. ca_v2.key → ca.key (старый ключ в ca_v1.key.bak)
+    4. Запись rotation-state.json с bak_cleanup_after = now + 10 дней
+
+    Guard идемпотентности: если bundle уже 1 блок v2 → 409 already_finished.
+    """
+    import asyncio
+    import json
+    import shutil
+    from datetime import datetime, timedelta
+
+    def _blocking_work():
+        ca_dir = shared.active_output_dir() / "ca"
+        ca_crt = ca_dir / "ca.crt"
+        ca_v2_key = ca_dir / "ca_v2.key"
+        rotation_state = ca_dir / "rotation-state.json"
+
+        if not ca_crt.exists():
+            raise HTTPException(status_code=404, detail="CA not found")
+        if not ca_v2_key.exists():
+            raise HTTPException(status_code=400, detail="CA v2 key not found")
+
+        # Guard идемпотентности: bundle уже одноблочный?
+        with open(ca_crt) as f:
+            pem_count = f.read().count("BEGIN NEBULA CERTIFICATE")
+        if pem_count == 1:
+            raise HTTPException(status_code=409, detail="Rotation already finished")
+
+        # Проверка: certs-фаза завершена?
+        if not rotation_state.exists():
+            raise HTTPException(status_code=409, detail="Certs phase not completed. Run phase=certs first.")
+        with open(rotation_state) as f:
+            state = json.load(f)
+        if state.get("certs_completed") is not True:
+            raise HTTPException(status_code=409, detail="Certs phase not completed. Run phase=certs first.")
+
+        # Шаг 1: извлекаем v2-блок из bundle
+        with open(ca_crt) as f:
+            bundle = f.read()
+
+        # Находим второй PEM-блок (v2)
+        blocks = bundle.split("-----BEGIN NEBULA CERTIFICATE-----")
+        if len(blocks) < 2:
+            raise HTTPException(status_code=500, detail="Bundle corrupted: expected 2 PEM blocks")
+
+        # v2 = второй блок (индекс 1)
+        v2_block = "-----BEGIN NEBULA CERTIFICATE-----" + blocks[1]
+
+        # Шаг 2: записываем bundle только с v2
+        from config.server_config import atomic_write_text
+
+        atomic_write_text(ca_crt, v2_block)
+
+        # Шаг 3: ротируем ключи
+        ca_key = ca_dir / "ca.key"
+        ca_v1_key_bak = ca_dir / "ca_v1.key.bak"
+
+        if ca_key.exists():
+            shutil.move(str(ca_key), str(ca_v1_key_bak))
+
+        shutil.move(str(ca_v2_key), str(ca_key))
+
+        # Шаг 4: запись rotation-state с таймером автоудаления (D2: 10 дней)
+        cleanup_after = datetime.now(UTC) + timedelta(days=10)
+        state["finished"] = True
+        state["bak_cleanup_after"] = cleanup_after.isoformat()
+        with open(rotation_state, "w") as f:
+            json.dump(state, f)
+
+        return {
+            "ok": True,
+            "finished": True,
+            "message": "CA rotation finished. Old CA removed from bundle. .bak files will be cleaned up after 10 days.",
+            "bak_cleanup_after": cleanup_after.isoformat(),
+        }
+
+    result = await asyncio.to_thread(_blocking_work)
     return result
