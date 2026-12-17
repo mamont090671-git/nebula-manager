@@ -52,7 +52,29 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 | Architecture: project structure, configuration (.env), security, ACL, write locking, Docker | [docs/architecture-EN.md](docs/architecture-EN.md) |
 | Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
-| REST API: all 37 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+| REST API: all 41 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+
+## Backups, Restore and Migrations
+
+Network state is files in the state directory (`data/` in Docker, the project root for native runs): `config-nebula.yaml` (+ `networks/*.yaml` for named networks), `tokens.yaml`, `.env`.
+
+**What to back up:**
+
+| File | Contents |
+|------|----------|
+| `config-nebula.yaml` | Master config of the default network (nodes, groups, IPs) |
+| `networks/*.yaml` | Named-network configs |
+| `tokens.yaml` | Hashes of network admin tokens |
+| `.env` | API token, CA passphrase, flags |
+| `output/` | Generated configs + CA + node certificates |
+
+**Automation:**
+- Every config write gets a `.bak` backup first; on server start a corrupted/empty config is restored from `.bak` automatically
+- Atomic writes (tmp + fsync + rename): a crash never leaves a truncated file
+
+**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with `config-nebula.yaml` + the whole `output/`. Restore: unpack the archive, put `config-nebula.yaml` and `output/` back, restart the server.
+
+**Migrations on version updates:** idempotent migrations run at server start (logs to stdout, a backup of every edited `networks/<name>.yaml` is `.bak`): unique network listen ports, `dev`/`net-name`, `am_relay` on lighthouses, stripping the path from `ssh_target`, removing the legacy `nebula.service` unit. No manual steps are required on update; saving a copy of the state directory before updating is recommended.
 
 ## Tests
 

@@ -130,6 +130,31 @@ Template: `.env.example`
 - **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
 - **Optional toolbar buttons:** `ALLOW_DEPLOY=false` — disable bulk deploy POST `/api/deploy/push` (Deploy button hidden; individual deploy from a node card is NOT gated); `ALLOW_NETWORKS=false` — disable network creation POST `/api/networks` (Networks button hidden; network deletion is NOT gated). Both default to `true`. State: GET `/api/flags-status`.
 
+### Private CA Key Storage
+
+The root CA key (`ca.key`) is the most critical single point of failure in Nebula: its compromise allows issuing a trusted certificate for any node in the network.
+
+**At rest (on disk):**
+- `output/ca/` — mode 0700, `ca.key` — 0600 (owner read/write only); permissions are hardened automatically at startup and after every generation (`secure_output_dir`)
+- Encryption at rest: `nebula-cert ca -encrypt` — the key is stored encrypted (`ENCRYPTED` marker on the first line); the passphrase is set via `NEBULA_CA_PASSPHRASE` (env / `.env` 0600 / POST `/api/env/set` when `ALLOW_ENV_EDIT=true`) or the `passphrase` field in the request body; the passphrase never lands in configs or YAML
+- Encryption status: GET `/api/certs/ca-key-status` (whether the key is encrypted)
+- If the key is encrypted but no passphrase is provided — certificate signing stops with an explicit error (the passphrase is not recoverable — store it safely)
+- Key/CA rotation without downtime: the dual-CA scenario (POST `/api/certs/rotate-prepare` → `rotate-deploy` trust/certs → `rotate-finish`); the old key moves to `ca_v1.key.bak`
+
+**External KMS/Vault:** there is NO support for external key stores (HashiCorp Vault, cloud KMS) — the passphrase lives in `.env`/the process environment. Recommendation for strict requirements: keep `.env` on an encrypted volume (LUKS) and restrict access to the project directory; injecting the secret via the container environment (`docker compose` environment) provides an equivalent protection level.
+
+**Passphrase compromise:** the only way out is a full CA rotation (the dual-CA scenario above); an encrypted key without its passphrase is not recoverable.
+
+### Privilege Isolation (fast_ping)
+
+`fast_ping` is a separate compiled binary (from `fast_ping.c`) for ICMP pinging of nodes. The entire FastAPI process runs WITHOUT root privileges:
+
+- The binary tries `SOCK_DGRAM` ICMP (the unprivileged path, works when `net.ipv4.ping_group_range` covers the process GID) and falls back to `SOCK_RAW`, which requires `CAP_NET_RAW`
+- The minimal capability is attached ONLY to the binary file: `setcap cap_net_raw+ep fast_ping` (install.sh applies it automatically when run as root; the Dockerfile — at build time). The manager process receives no capabilities
+- Docker: the container runs as the unprivileged user `nebula`; `cap_add: [NET_RAW]` in `docker-compose.yml` is needed for the raw-socket fallback path inside the container
+- Without caps and without a suitable `ping_group_range`: `/api/ping` returns a socket error for every address (the UI keeps working — pinging is decorative); building fast_ping is optional, and if it is missing the endpoint answers 503
+- Check: `getcap fast_ping` → expected `fast_ping cap_net_raw=ep`
+
 ## Topology Editor
 
 - 100000×100000px canvas, pannable and zoomable
