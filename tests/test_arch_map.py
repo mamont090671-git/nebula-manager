@@ -84,7 +84,7 @@ class TestNebulaArchMap:
 
         value_counts = Counter(NEBULA_ARCH_MAP.values())
         duplicates = {v: c for v, c in value_counts.items() if c > 1}
-        #_arm64 маппится из aarch64 и arm64 — это нормально
+        # _arm64 маппится из aarch64 и arm64 — это нормально
         # Но проверяем, что это осознанно
         assert "arm64" in duplicates  # aarch64 и arm64 → arm64
         assert "arm-7" in duplicates  # armv7l и armhf → arm-7
