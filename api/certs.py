@@ -329,3 +329,70 @@ async def rotate_prepare(request: Request):
 
     result = await asyncio.to_thread(_blocking_work)
     return result
+
+
+@router.post("/rotate-deploy")
+async def rotate_deploy(request: Request):
+    """Deploy CA rotation: two phases (trust bundle → host certs).
+
+    Фазы:
+    - trust: scp только ca.crt на все узлы + systemctl reload (без рестарта)
+    - certs: ca.crt + {node}.crt.v2→{node}.crt + {node}.key.v2→{node}.key + restart
+
+    Guard: certs без завершённого trust → 409.
+    """
+    import asyncio
+    import json
+
+    body = await shared._json_body(request)
+    phase = body.get("phase", "")
+
+    if phase not in ("trust", "certs"):
+        raise HTTPException(status_code=400, detail="phase must be 'trust' or 'certs'")
+
+    def _blocking_work(phase: str):
+        ca_dir = shared.active_output_dir() / "ca"
+        rotation_state = ca_dir / "rotation-state.json"
+
+        # Guard для фазы certs: trust должна быть завершена
+        if phase == "certs":
+            if not rotation_state.exists():
+                raise HTTPException(status_code=409, detail="Trust phase not completed. Run phase=trust first.")
+            with open(rotation_state) as f:
+                state = json.load(f)
+            if state.get("trust_completed") is not True:
+                raise HTTPException(status_code=409, detail="Trust phase not completed. Run phase=trust first.")
+
+        config = shared.val.load_config()
+        if config is None:
+            raise HTTPException(status_code=400, detail="Invalid config")
+
+        lighthouses = config.get("lighthouse", {})
+        hosts = config.get("hosts", {})
+
+        # Для ротации: все узлы сразу (не волны)
+        # Используем deploy_configs с dry_run=False
+        result = shared.dep.deploy_configs(
+            config,
+            lighthouses,
+            hosts,
+            dry_run=False,
+            output_root=shared.active_output_dir(),
+            network_name=shared.current_net_name(),
+        )
+
+        # Отмечаем завершение trust-фазы
+        if phase == "trust":
+            ca_dir.mkdir(parents=True, exist_ok=True)
+            with open(rotation_state, "w") as f:
+                json.dump({"trust_completed": True}, f)
+
+        return {
+            "ok": True,
+            "phase": phase,
+            "deploy_result": result,
+            "message": f"Rotation phase '{phase}' completed",
+        }
+
+    result = await asyncio.to_thread(_blocking_work, phase)
+    return result
