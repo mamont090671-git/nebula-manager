@@ -67,6 +67,60 @@ async def generate_ca(request: Request):
     return result
 
 
+@router.post("/generate-ca-v2")
+async def generate_ca_v2(request: Request):
+    """Generate CA v2 certificate for rotation (without downtime).
+
+    Генерирует ca_v2.crt/ca_v2.key в том же каталоге, НЕ трогая текущую CA.
+    Guard идемпотентности: если ca_v2.crt уже существует — возвращает exists: true.
+    """
+    import asyncio
+
+    body = await shared._json_body(request)
+    passphrase = body.get("passphrase", "") if body else ""
+
+    def _blocking_work():
+        if not shared.active_config_path().exists():
+            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+
+        config = shared.val.load_config()
+        if config is None:
+            raise HTTPException(status_code=400, detail="Invalid config")
+
+        network_name = config.get("net-name", "nebula-net")
+        ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
+        if not ca_passphrase:
+            ca_passphrase = passphrase
+
+        nebula_cert = shared.find_nebula_cert()
+        if not nebula_cert:
+            raise HTTPException(status_code=500, detail="nebula-cert not found. Install in for-all/ or PATH.")
+
+        ca_dir = shared.active_output_dir() / "ca"
+        ca_dir.mkdir(parents=True, exist_ok=True)
+
+        ca_v2_crt = ca_dir / "ca_v2.crt"
+        ca_v2_key = ca_dir / "ca_v2.key"
+
+        # Guard идемпотентности: v2 уже сгенерирован
+        if ca_v2_crt.exists() and ca_v2_key.exists():
+            return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(ca_passphrase), "exists": True}
+
+        try:
+            result = run_ca_cmd(nebula_cert, network_name, ca_dir, ca_passphrase, "ca_v2.crt", "ca_v2.key")
+            if result.returncode != 0:
+                raise HTTPException(status_code=500, detail=f"CA v2 generation failed: {result.stderr}")
+            shared.secure_output_dir(shared.active_output_dir())
+            return {"ok": True, "ca_dir": str(ca_dir), "encrypted": bool(ca_passphrase)}
+        except subprocess.TimeoutExpired:
+            raise HTTPException(status_code=500, detail="CA v2 generation timed out")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"CA v2 generation error: {e}")
+
+    result = await asyncio.to_thread(_blocking_work)
+    return result
+
+
 @router.post("/generate-host-certs")
 async def generate_host_certs(request: Request):
     """Generate host certificates for all nodes."""

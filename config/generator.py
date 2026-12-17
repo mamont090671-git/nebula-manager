@@ -43,8 +43,18 @@ def node_remote_dir(network_name: str) -> str:
     return f"/etc/nebula-{network_name}"
 
 
-def run_ca_cmd(nebula_cert: str, network_name: str, ca_dir: Path, passphrase: str = "") -> subprocess.CompletedProcess:
-    """Единственная точка генерации CA: всегда -version 2. Вызывается из api/certs.py и api/config.py."""
+def run_ca_cmd(
+    nebula_cert: str,
+    network_name: str,
+    ca_dir: Path,
+    passphrase: str = "",
+    crt_name: str = "ca.crt",
+    key_name: str = "ca.key",
+) -> subprocess.CompletedProcess:
+    """Единственная точка генерации CA: всегда -version 2. Вызывается из api/certs.py и api/config.py.
+
+    crt_name/key_name — имена выходных файлов в ca_dir (для ротации: ca_v2.crt/ca_v2.key).
+    """
     cmd = [
         nebula_cert,
         "ca",
@@ -53,9 +63,9 @@ def run_ca_cmd(nebula_cert: str, network_name: str, ca_dir: Path, passphrase: st
         "-version",
         CERT_VERSION,
         "-out-key",
-        str(ca_dir / "ca.key"),
+        str(ca_dir / key_name),
         "-out-crt",
-        str(ca_dir / "ca.crt"),
+        str(ca_dir / crt_name),
     ]
     env = {}
     if passphrase:
