@@ -1,87 +1,107 @@
 # nebula-manager
 
-Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
+Visual topology editor and deployment manager for [Nebula VPN](https://github.com/slackhq/nebula).
 
-🌐 **Язык:** Русский | [English](README-EN.md)
+🌐 **Language:** English | [Русский](README-RU.md)
 
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com)
 [![ruff](https://img.shields.io/badge/lint-ruff-ff69b4.svg)](https://github.com/astral-sh/ruff)
 
 <table>
   <tr>
-    <td align="center"><b>Карта топологии</b><br><img src="screenshots/topology-map.png" width="420"></td>
-    <td align="center"><b>Редактирование узла</b><br><img src="screenshots/node-editor.png" width="420"></td>
+    <td align="center"><b>Topology Map</b><br><img src="screenshots/topology-map.png" width="420"></td>
+    <td align="center"><b>Node Editor</b><br><img src="screenshots/node-editor.png" width="420"></td>
   </tr>
 </table>
 
-> **Редактор топологии** — визуальный редактор сети Nebula с холстом 100000×100000px, перетаскиваемыми узлами и связями.
-> **Деплой** — генерация конфигов, сертификатов и автоматический деплой на удалённые хосты.
+> **Topology Editor** — visual editor for Nebula networks with a 100000×100000px canvas, draggable nodes and connections.
+> **Deploy** — config/cert generation and automatic deployment to remote hosts.
+
+## How It Compares
+
+| Feature | **nebula-manager** | Defined Networking | Nebula Commander | Tunnels |
+|---------|:------------------:|:------------------:|:----------------:|:-------:|
+| **Self-hosted** | ✅ Free, MIT | ❌ Managed ($1/host) | ✅ Self-host or $9/mo | ❌ Managed |
+| **Visual topology editor** | ✅ Drag-and-drop canvas | ❌ List view only | ❌ List view only | ❌ |
+| **Multi-network + RBAC** | ✅ Isolated networks, per-network admin tokens | ✅ Roles | ✅ OIDC + 2FA | ❌ |
+| **CA rotation without downtime** | ✅ Dual-CA scenario | ✅ Automatic | ✅ Automatic | ❌ |
+| **Gateway OS automation** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
+| **Archive-based deploy** | ✅ "Unpack → run → forget" for SSH-less nodes | ❌ | ❌ | ❌ |
+| **API endpoints** | 41 REST endpoints | Full REST API | Full REST API | Limited |
+| **Cloud dependency** | None (pure self-hosted) | Requires Defined cloud | Optional cloud | Requires Tunnels cloud |
+
+**Unique advantages:**
+- **Visual topology editor** — drag-and-drop canvas with live ping status, not just a list
+- **Gateway automation** — automatic ip_forward + firewall rules on deploy (no manual SSH)
+- **Archive deploy** — nodes without SSH get a tar.gz with `deploy.sh`: unpack → run → forget
+- **Zero cloud dependency** — everything runs on your hardware, no external control plane
 
 ## Quick Start
 
 ```bash
 git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manager
-./install.sh        # Python, pip, venv, .env, API-токен, компиляция fast_ping
-./run.sh            # запуск сервера
+./install.sh        # Python, pip, venv, .env, API token, fast_ping build
+./run.sh            # start the server
 ```
 
-Сервер: `http://127.0.0.1:3000`. API-токен генерируется при первом запуске и пишется в `.env` (0600).
+Server: `http://127.0.0.1:3000`. The API token is generated on first run and written to `.env` (0600).
 
-**Docker** (готовый multi-arch образ тянется из GHCR, компиляция не нужна):
+**Docker** (ready multi-arch image is pulled from GHCR, no build needed):
 
 ```bash
 docker compose up -d
 ```
 
-Образ: `ghcr.io/mamont090671-git/nebula-manager:latest` (при выпуске тега `vX.Y.Z` тег `latest` обновляется параллельно; версия закреплена за тегом `vX.Y.Z`). Сборка из исходников — через override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
+Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag release the `latest` tag is updated in parallel; the version is pinned by the `vX.Y.Z` tag). Build from source via override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 
-## Базовый сценарий
+## Basic Scenario
 
-1. Откройте веб-интерфейс, введите API-токен (модал при входе).
-2. `+ Node` → первый узел (Lighthouse): Name, Type=Server, Nebula Port, IP Suffix, Groups, SSH target. Сохранение первого узла создаёт `config-nebula.yaml`.
-3. Остальные узлы: IP заполняются автоматически от lighthouse (Base IPv4/IPv6, IP Suffix = suffix_lh+1, Nebula IP).
-4. Генерация конфигов и сертификатов, деплой — через UI или REST API (подробно: [docs/usage.md](docs/usage.md)).
+1. Open the web UI, enter the API token (login modal).
+2. `+ Node` → first node (Lighthouse): Name, Type=Server, Nebula Port, IP Suffix, Groups, SSH target. Saving the first node creates `config-nebula.yaml`.
+3. Other nodes: IPs are auto-filled from the lighthouse (Base IPv4/IPv6, IP Suffix = suffix_lh+1, Nebula IP).
+4. Config/cert generation, deploy — via UI or REST API (details: [docs/usage-EN.md](docs/usage-EN.md)).
 
-## Документация
+## Documentation
 
-| Тема | Файл |
-|------|------|
-| Сценарий использования: аутентификация, первый узел, генерация, деплой, Ansible | [docs/usage.md](docs/usage.md) |
-| Архитектура: структура проекта, конфигурация (.env), безопасность, ACL, блокировка записи, Docker | [docs/architecture.md](docs/architecture.md) |
-| Несколько сетей и роли: изоляция, RBAC, скоупинг, хранилище, миграции | [docs/multi-network.md](docs/multi-network.md) |
-| Узел-шлюз и узлы без SSH: ОС-настройка при деплое, gateway-setup.sh, архивная автоматизация | [docs/gateway.md](docs/gateway.md) |
-| REST API: все 41 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
+| Topic | File |
+|-------|------|
+| Usage scenario: authentication, first node, generation, deploy, Ansible | [docs/usage-EN.md](docs/usage-EN.md) |
+| Architecture: project structure, configuration (.env), security, ACL, write locking, Docker | [docs/architecture-EN.md](docs/architecture-EN.md) |
+| Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
+| Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
+| REST API: all 41 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
 
-## Бэкапы, восстановление и миграции
+## Backups, Restore and Migrations
 
-Состояние сети — это файлы в каталоге состояния (`data/` в Docker, корень проекта при native-запуске): `config-nebula.yaml` (+ `networks/*.yaml` для именованных сетей), `tokens.yaml`, `.env`.
+Network state is files in the state directory (`data/` in Docker, the project root for native runs): `config-nebula.yaml` (+ `networks/*.yaml` for named networks), `tokens.yaml`, `.env`.
 
-**Что бэкапить:**
+**What to back up:**
 
-| Файл | Что содержит |
-|------|--------------|
-| `config-nebula.yaml` | Мастер-конфиг сети default (узлы, группы, IP) |
-| `networks/*.yaml` | Конфиги именованных сетей |
-| `tokens.yaml` | Хэши токенов админов сетей |
-| `.env` | API-токен, CA-passphrase, флаги |
-| `output/` | Сгенерированные конфиги + CA + сертификаты узлов |
+| File | Contents |
+|------|----------|
+| `config-nebula.yaml` | Master config of the default network (nodes, groups, IPs) |
+| `networks/*.yaml` | Named-network configs |
+| `tokens.yaml` | Hashes of network admin tokens |
+| `.env` | API token, CA passphrase, flags |
+| `output/` | Generated configs + CA + node certificates |
 
-**Автоматика:**
-- Перед каждой записью конфиг получает `.bak`-бэкап; при старте сервера битый/пустой конфиг автоматически восстанавливается из `.bak`
-- Атомарная запись (tmp + fsync + rename): краш не оставляет обрезанный файл
+**Automation:**
+- Every config write gets a `.bak` backup first; on server start a corrupted/empty config is restored from `.bak` automatically
+- Atomic writes (tmp + fsync + rename): a crash never leaves a truncated file
 
-**Ручной бэкап** (только супер-админ): `POST /api/backup/create` — tar.gz с `config-nebula.yaml` + всем `output/`. Восстановление: распаковать архив, вернуть `config-nebula.yaml` и `output/` на место, перезапустить сервер.
+**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with `config-nebula.yaml` + the whole `output/`. Restore: unpack the archive, put `config-nebula.yaml` and `output/` back, restart the server.
 
-**Миграции при обновлении версий:** при старте сервера выполняются идемпотентные миграции (логи в stdout, бэкап каждого правленого `networks/<имя>.yaml` — `.bak`): уникальные listen-порты сетей, `dev`/`net-name`, `am_relay` у маяков, очистка пути из `ssh_target`, удаление legacy-юнита `nebula.service`. Ручных шагов при обновлении не требуется; перед обновлением рекомендуется сохранить копию каталога состояния.
+**Migrations on version updates:** idempotent migrations run at server start (logs to stdout, a backup of every edited `networks/<name>.yaml` is `.bak`): unique network listen ports, `dev`/`net-name`, `am_relay` on lighthouses, stripping the path from `ssh_target`, removing the legacy `nebula.service` unit. No manual steps are required on update; saving a copy of the state directory before updating is recommended.
 
-## Тесты
+## Tests
 
 ```bash
 pytest tests/ -v
 ```
 
-## Лицензия
+## License
 
-MIT License — см. [LICENSE](LICENSE).
+MIT License — see [LICENSE](LICENSE).

@@ -1,6 +1,6 @@
 # Architecture
 
-🌐 **Language:** [Русский](architecture.md) | English · [README](../README-EN.md)
+🌐 **Language:** [Русский](architecture.md) | English · [README](../README.md)
 
 > Project structure, configuration, security, write locking, Docker.
 
@@ -90,7 +90,7 @@ nebula-manager/
 ├── pyproject.toml             # deps + ruff + pytest
 ├── fast_ping.c                # fast_ping source (binary is gitignored)
 ├── README.md
-├── README-EN.md
+├── README.md
 └── LICENSE
 ```
 

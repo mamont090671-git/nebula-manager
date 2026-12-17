@@ -1,6 +1,6 @@
 # Gateway Node and Nodes without SSH
 
-🌐 **Language:** [Русский](gateway.md) | English · [README](../README-EN.md)
+🌐 **Language:** [Русский](gateway.md) | English · [README](../README.md)
 
 > Gateway OS setup on deploy, the "unpack → run → forget" scenario.
 

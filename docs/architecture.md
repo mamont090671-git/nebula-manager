@@ -90,7 +90,7 @@ nebula-manager/
 ├── pyproject.toml             # зависимости + ruff + pytest
 ├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
 ├── README.md
-├── README-EN.md
+├── README.md           # English (primary)
 └── LICENSE
 ```
 

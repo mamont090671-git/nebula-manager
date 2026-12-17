@@ -1,6 +1,6 @@
 # Multiple Networks and RBAC
 
-🌐 **Language:** [Русский](multi-network.md) | English · [README](../README-EN.md)
+🌐 **Language:** [Русский](multi-network.md) | English · [README](../README.md)
 
 > Network isolation, roles, ACL, scoping, storage, migrations.
 

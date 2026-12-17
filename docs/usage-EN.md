@@ -1,6 +1,6 @@
 # Usage Scenario
 
-🌐 **Language:** [Русский](usage.md) | English · [README](../README-EN.md)
+🌐 **Language:** [Русский](usage.md) | English · [README](../README.md)
 
 > Authentication and the step-by-step scenario: first node → others → generate → deploy.
 
