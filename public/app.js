@@ -2,6 +2,14 @@
 let _LH_PORT = "";/* global localStorage */
 
 // ═══════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════
+const FOCUS_DELAY_MS = 100;  // задержка фокуса в модалках
+const PING_INTERVAL_MS = 60000;  // интервал пинга узлов
+const TOOLTIP_DELAY_MS = 150;  // задержка показа tooltip
+const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутках
+
+// ═══════════════════════════════════════════
 //  STATE
 // ═══════════════════════════════════════════
 let nodes = [];
@@ -60,7 +68,7 @@ function openTokenModal() {
   document.getElementById('token-modal').classList.add('open');
   document.getElementById('token-error').textContent = '';
   document.getElementById('token-input').value = '';
-  setTimeout(() => document.getElementById('token-input').focus(), 100);
+  setTimeout(() => document.getElementById('token-input').focus(), FOCUS_DELAY_MS);
 }
 function closeTokenModal() {
   document.getElementById('token-modal').classList.remove('open');
@@ -281,7 +289,7 @@ let _passphraseResolve = null;
 function askPassphrase() {
   document.getElementById('passphrase-input').value = '';
   document.getElementById('passphrase-modal').classList.add('open');
-  setTimeout(() => document.getElementById('passphrase-input').focus(), 100);
+  setTimeout(() => document.getElementById('passphrase-input').focus(), FOCUS_DELAY_MS);
   return new Promise(r => { _passphraseResolve = r; });
 }
 
@@ -361,7 +369,7 @@ window.addEventListener('load', async () => {
   loadFeatureFlags();
   refreshPingStatus();
   if (_pingTimer) clearInterval(_pingTimer);
-  _pingTimer = setInterval(refreshPingStatus, 60000);
+  _pingTimer = setInterval(refreshPingStatus, PING_INTERVAL_MS);
 });
 
 // ── Tooltip via event delegation ──
@@ -393,7 +401,7 @@ document.addEventListener('mouseover', e => {
   const btn = e.target.closest('[data-tooltip]');
   if (!btn) return;
   clearTimeout(_tooltipTimer);
-  _tooltipTimer = setTimeout(() => showTooltip(btn.dataset.tooltip, btn), 150);
+  _tooltipTimer = setTimeout(() => showTooltip(btn.dataset.tooltip, btn), TOOLTIP_DELAY_MS);
 });
 
 document.addEventListener('mouseout', e => {
@@ -590,7 +598,7 @@ async function loadCaExpiry() {
     if (data.ca && data.ca.notAfter) {
       const expiry = new Date(data.ca.notAfter);
       const now = new Date();
-      const daysLeft = Math.ceil((expiry - now) / (1000 * 60 * 60 * 24));
+      const daysLeft = Math.ceil((expiry - now) / MS_PER_DAY);
       const dateStr = expiry.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
       let text = `CA: ${dateStr} (${daysLeft}д)`;
@@ -2320,7 +2328,7 @@ async function deleteCloud(e) {
 function editCloudName() {
   document.getElementById('cloud-rename-input').value = cloud.name || 'Internet';
   document.getElementById('cloud-rename-modal').classList.add('open');
-  setTimeout(() => document.getElementById('cloud-rename-input').focus(), 100);
+  setTimeout(() => document.getElementById('cloud-rename-input').focus(), FOCUS_DELAY_MS);
 }
 function closeCloudRename() {
   document.getElementById('cloud-rename-modal').classList.remove('open');
