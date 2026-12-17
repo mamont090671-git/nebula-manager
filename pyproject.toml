@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nebula-manager"
-version = "0.1.0"
+version = "0.1.1"
 description = "Visual editor and deployment manager for Nebula VPN"
 requires-python = ">=3.11"
 dependencies = [
