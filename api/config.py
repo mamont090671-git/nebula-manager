@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
-from config.server_config import atomic_write_text
+from config.server_config import CONFIG_FILENAME, atomic_write_text
 
 from . import shared
 
@@ -409,8 +409,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 def export_config():
     """Download config-nebula.yaml."""
     if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-    return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename="config-nebula.yaml")
+        raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
+    return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename=CONFIG_FILENAME)
 
 
 @router.get("/export-node/{node_name}")

@@ -16,7 +16,14 @@ from config.security import (
     secure_output_dir,  # noqa: F401,E402
     validate_network_name,  # noqa: F401,E402
 )
-from config.server_config import atomic_write_text, data_dir, load_env_file, write_lock  # noqa: E402
+from config.server_config import (  # noqa: E402
+    CONFIG_FILENAME,
+    ENV_FILENAME,
+    atomic_write_text,
+    data_dir,
+    load_env_file,
+    write_lock,
+)
 
 # ── Project paths ──
 # Изменяемое состояние (config-nebula.yaml, networks/, .env, .write.lock,
@@ -26,7 +33,7 @@ from config.server_config import atomic_write_text, data_dir, load_env_file, wri
 # templates/ — не состояние, остаются на PROJECT_DIR.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 NEBULA_CONFIG_PATH = os.environ.get("NEBULA_CONFIG_PATH")
-CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else data_dir() / "config-nebula.yaml"
+CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else data_dir() / CONFIG_FILENAME
 NETWORKS_DIR_OVERRIDE = os.environ.get("NEBULA_MANAGER_NETWORKS_DIR")
 NETWORKS_DIR = Path(NETWORKS_DIR_OVERRIDE) if NETWORKS_DIR_OVERRIDE else data_dir() / "networks"
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
@@ -34,7 +41,7 @@ TEMPLATES_DIR = PROJECT_DIR / "templates"
 OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
 _BACKUP_SENTINEL = data_dir() / ".config-protected"
-ENV_PATH = data_dir() / ".env"
+ENV_PATH = data_dir() / ENV_FILENAME
 ALLOWED_ENV_KEYS = {
     "NEBULA_CA_PASSPHRASE",
     "NEBULA_MANAGER_API_TOKEN",

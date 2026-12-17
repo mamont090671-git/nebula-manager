@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from config.server_config import atomic_write_text, data_dir, load_env_file, write_lock
+from config.server_config import ENV_FILENAME, TOKENS_FILENAME, atomic_write_text, data_dir, load_env_file, write_lock
 
 # ─────────────────────────────────────────────
 # API Authentication
@@ -36,7 +36,7 @@ def _refresh_token_vars() -> None:
 def _load_token(env_dir: Path) -> str | None:
     # единственный парсер .env — server_config.load_env_file (.env как
     # каталог/недоступен best-effort внутри парсера, старт не падает)
-    return load_env_file(env_dir / ".env").get("NEBULA_MANAGER_API_TOKEN") or None
+    return load_env_file(env_dir / ENV_FILENAME).get("NEBULA_MANAGER_API_TOKEN") or None
 
 
 def _write_token_to_env(token: str, expires_at: int) -> None:
@@ -49,7 +49,7 @@ def _write_token_to_env(token: str, expires_at: int) -> None:
     """
     os.environ["NEBULA_MANAGER_API_TOKEN"] = token
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
-    env_path = _get_project_dir() / ".env"
+    env_path = _get_project_dir() / ENV_FILENAME
     with write_lock():
         lines = []
         # is_file() + try/except — если .env заменён каталогом (docker-монтирование)
@@ -176,7 +176,7 @@ RESERVED_NETWORK_NAMES = frozenset({"ca"})
 def _tokens_path() -> Path:
     """Путь к tokens.yaml. Override через NEBULA_MANAGER_TOKENS_PATH (тесты)."""
     p = os.environ.get("NEBULA_MANAGER_TOKENS_PATH")
-    return Path(p) if p else _get_project_dir() / "tokens.yaml"
+    return Path(p) if p else _get_project_dir() / TOKENS_FILENAME
 
 
 def validate_network_name(name: str) -> str:

@@ -17,6 +17,11 @@ except ImportError:  # pragma: no cover
 
 _PROJECT_DIR = Path(__file__).resolve().parent.parent
 
+# ── Имена файлов — единый источник истины ──
+CONFIG_FILENAME = "config-nebula.yaml"
+TOKENS_FILENAME = "tokens.yaml"
+ENV_FILENAME = ".env"
+
 
 def data_dir() -> Path:
     """Каталог изменяемого состояния: NEBULA_MANAGER_DATA_DIR override, иначе корень проекта.
@@ -194,7 +199,7 @@ def load_env_file(env_path: Path | None = None) -> dict[str, str]:
     is_file() + try/except — .env как каталог (docker-монтирование) не роняет
     запросы: get_host/get_port/allow_* возвращают дефолты.
     """
-    path = env_path if env_path is not None else data_dir() / ".env"
+    path = env_path if env_path is not None else data_dir() / ENV_FILENAME
     try:
         if not path.is_file():
             return {}
