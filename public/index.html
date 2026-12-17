@@ -700,6 +700,7 @@
         <button onclick="startLinkMode()">Link</button>
         <div class="sep"></div>
         <button id="btn-networks" onclick="openNetworksModal()" style="display:none">Networks</button>
+        <button id="btn-rotate-ca" onclick="openCaRotateModal()" style="display:none">Rotate CA</button>
         <button onclick="openNetSettings()">Settings</button>
         <button onclick="exportNebulaConfig()">Nebula</button>
         <button id="btn-deploy" onclick="deployNebula()">Deploy</button>
@@ -924,9 +925,22 @@
       </div>
     </div>
 
+    <!-- CA Rotation Modal -->
+    <div class="modal-overlay" id="ca-rotate-modal">
+      <div class="modal">
+        <h3>Rotate CA</h3>
+        <div id="ca-rotate-status" style="font-size:12px;color:var(--text-dim);margin-bottom:12px"></div>
+        <div id="ca-rotate-error" style="font-size:12px;color:var(--red);margin-bottom:8px;min-height:16px;white-space:pre-wrap;word-break:break-word"></div>
+        <div class="btns">
+          <button onclick="closeCaRotateModal()">Close</button>
+          <button id="ca-rotate-step-btn" class="primary" onclick="caRotateNextStep()">Start</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=34"></script>
+    <script src="app.js?v=35"></script>
   </body>
 </html>

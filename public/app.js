@@ -117,8 +117,10 @@ function renderNetTabs() {
   if (SERVER_ROLE !== 'super') {
     row.style.display = 'none';
     if (btn) btn.style.display = 'none';
+    updateCaRotateButtonVisibility();
     return;
   }
+  updateCaRotateButtonVisibility();
   row.style.display = 'flex';
   if (btn) btn.style.display = ALLOW_NETWORKS_FLAG ? '' : 'none';
   const nets = NETWORK_LIST.includes('default') ? NETWORK_LIST : ['default'].concat(NETWORK_LIST);
@@ -367,6 +369,7 @@ window.addEventListener('load', async () => {
   loadTokenExpiry();
   loadShutdownAllowed();
   loadFeatureFlags();
+  updateCaRotateButtonVisibility();
   refreshPingStatus();
   if (_pingTimer) clearInterval(_pingTimer);
   _pingTimer = setInterval(refreshPingStatus, PING_INTERVAL_MS);
@@ -423,6 +426,9 @@ document.addEventListener('keydown', e => {
     }
     if (document.getElementById('passphrase-modal').classList.contains('open')) {
       closePassphraseModal();
+    }
+    if (document.getElementById('ca-rotate-modal').classList.contains('open')) {
+      closeCaRotateModal();
     }
   }
 });
@@ -2365,3 +2371,126 @@ document.addEventListener('mouseup', e => {
     saveMap(); dragCloud = false;
   }
 });
+
+
+// ═══════════════════════════════════════════
+//  CA ROTATION (dual-CA without downtime)
+// ═══════════════════════════════════════════
+let _caRotateStep = 0; // 0=idle, 1=prepare, 2=trust, 3=certs, 4=finish
+
+function openCaRotateModal() {
+  _caRotateStep = 0;
+  document.getElementById('ca-rotate-error').textContent = '';
+  document.getElementById('ca-rotate-status').textContent = '';
+  document.getElementById('ca-rotate-step-btn').textContent = 'Start';
+  document.getElementById('ca-rotate-modal').classList.add('open');
+  refreshCaRotateStatus();
+}
+
+function closeCaRotateModal() {
+  document.getElementById('ca-rotate-modal').classList.remove('open');
+}
+
+async function refreshCaRotateStatus() {
+  const statusEl = document.getElementById('ca-rotate-status');
+  try {
+    const res = await apiFetch('/api/certs/status');
+    if (!res.ok) { statusEl.textContent = 'CA not found'; return; }
+    const data = await res.json();
+    if (data.ca && data.ca.notAfter) {
+      const expiry = new Date(data.ca.notAfter);
+      const daysLeft = Math.ceil((expiry - new Date()) / MS_PER_DAY);
+      statusEl.textContent = `Current CA expires: ${expiry.toLocaleDateString('ru-RU')} (${daysLeft} days)`;
+    } else {
+      statusEl.textContent = 'CA not generated';
+    }
+  } catch (e) {
+    statusEl.textContent = 'Error loading CA status';
+  }
+}
+
+async function caRotateNextStep() {
+  const errEl = document.getElementById('ca-rotate-error');
+  const btnEl = document.getElementById('ca-rotate-step-btn');
+  errEl.textContent = '';
+  btnEl.disabled = true;
+
+  try {
+    if (_caRotateStep === 0) {
+      // Step 1: Generate CA v2
+      const ok = await showConfirm('Generate CA v2', 'Generate new CA v2 certificate? Current CA will not be touched.');
+      if (!ok) { btnEl.disabled = false; return; }
+      const res = await apiFetch('/api/certs/generate-ca-v2', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+      _caRotateStep = 1;
+      btnEl.textContent = 'Prepare bundle';
+      errEl.textContent = '';
+      showStatus('CA v2 generated', true);
+
+    } else if (_caRotateStep === 1) {
+      // Step 2: Prepare trust bundle + sign host certs v2
+      const ok = await showConfirm('Prepare rotation', 'Create trust bundle (old + new CA) and sign host certificates with v2?');
+      if (!ok) { btnEl.disabled = false; return; }
+      const res = await apiFetch('/api/certs/rotate-prepare', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+      _caRotateStep = 2;
+      btnEl.textContent = 'Deploy trust';
+      showStatus('Trust bundle prepared', true);
+
+    } else if (_caRotateStep === 2) {
+      // Step 3: Deploy trust phase
+      const ok = await showConfirm('Deploy trust', 'Deploy new CA bundle to all nodes? (reload, no restart)');
+      if (!ok) { btnEl.disabled = false; return; }
+      const res = await apiFetch('/api/certs/rotate-deploy', {
+        method: 'POST',
+        body: JSON.stringify({ phase: 'trust' })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+      _caRotateStep = 3;
+      btnEl.textContent = 'Deploy certs';
+      showStatus('Trust phase deployed', true);
+
+    } else if (_caRotateStep === 3) {
+      // Step 4: Deploy certs phase
+      const ok = await showConfirm('Deploy certs', 'Deploy new host certificates to all nodes? (restart)');
+      if (!ok) { btnEl.disabled = false; return; }
+      const res = await apiFetch('/api/certs/rotate-deploy', {
+        method: 'POST',
+        body: JSON.stringify({ phase: 'certs' })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+      _caRotateStep = 4;
+      btnEl.textContent = 'Finish';
+      showStatus('Certs phase deployed', true);
+
+    } else if (_caRotateStep === 4) {
+      // Step 5: Finish rotation
+      const ok = await showConfirm('Finish rotation', 'Remove old CA from bundle and rotate keys? Old CA will be backed up (.bak files).');
+      if (!ok) { btnEl.disabled = false; return; }
+      const res = await apiFetch('/api/certs/rotate-finish', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+      _caRotateStep = 0;
+      btnEl.textContent = 'Start';
+      closeCaRotateModal();
+      showStatus('CA rotation finished', true);
+      loadCaExpiry(); // refresh CA expiry indicator
+
+    }
+  } catch (e) {
+    errEl.textContent = 'Error: ' + e.message;
+  } finally {
+    btnEl.disabled = false;
+  }
+}
+
+// Show/hide Rotate CA button based on role (super only)
+function updateCaRotateButtonVisibility() {
+  const btn = document.getElementById('btn-rotate-ca');
+  if (!btn) return;
+  btn.style.display = SERVER_ROLE === 'super' ? '' : 'none';
+}
