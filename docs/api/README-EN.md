@@ -18,11 +18,15 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/config/import](#post-apiconfigimport)
 - [Certificates](#certificates)
   - [POST /api/certs/generate-ca](#post-apicertsgenerate-ca)
+  - [POST /api/certs/generate-ca-v2](#post-apicertsgenerate-ca-v2)
   - [POST /api/certs/generate-host-certs](#post-apicertsgenerate-host-certs)
   - [GET /api/certs/status](#get-apicertsstatus)
   - [GET /api/certs/ca-key-status](#get-apicertsca-key-status)
   - [GET /api/certs/expiring](#get-apicertsexpiring)
   - [GET /api/certs/download-ca](#get-apicertsdownload-ca)
+  - [POST /api/certs/rotate-prepare](#post-apicertsrotate-prepare)
+  - [POST /api/certs/rotate-deploy](#post-apicertsrotate-deploy)
+  - [POST /api/certs/rotate-finish](#post-apicertsrotate-finish)
 - [Deploy](#deploy)
   - [POST /api/deploy/dry-run](#post-apideploydry-run)
   - [POST /api/deploy/push](#post-apideploypush)
@@ -67,12 +71,16 @@ Server: `http://127.0.0.1:3000`
 | 7 | GET | `/api/config/export-node/{node_name}` | Download node tar.gz archive |
 | 8 | POST | `/api/config/import` | Upload config-nebula.yaml |
 | 9 | POST | `/api/certs/generate-ca` | Generate CA |
-| 10 | POST | `/api/certs/generate-host-certs` | Generate host certs |
-| 11 | GET | `/api/certs/status` | Certificate status |
-| 12 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
-| 13 | GET | `/api/certs/expiring` | Expiring certificates |
-| 14 | GET | `/api/certs/download-ca` | Download CA |
-| 15 | POST | `/api/deploy/dry-run` | Dry-run deploy |
+| 10 | POST | `/api/certs/generate-ca-v2` | Generate CA v2 (for rotation) |
+| 11 | POST | `/api/certs/generate-host-certs` | Generate host certs |
+| 12 | GET | `/api/certs/status` | Certificate status |
+| 13 | GET | `/api/certs/ca-key-status` | CA key encrypted status |
+| 14 | GET | `/api/certs/expiring` | Expiring certificates |
+| 15 | GET | `/api/certs/download-ca` | Download CA |
+| 16 | POST | `/api/certs/rotate-prepare` | Prepare CA rotation (bundle + certs v2) |
+| 17 | POST | `/api/certs/rotate-deploy` | Deploy CA rotation (phases: trust → certs) |
+| 18 | POST | `/api/certs/rotate-finish` | Finish CA rotation (remove old CA) |
+| 19 | POST | `/api/deploy/dry-run` | Dry-run deploy |
 | 16 | POST | `/api/deploy/push` | Deploy all nodes |
 | 17 | POST | `/api/deploy/deploy-single` | Deploy single node |
 | 18 | POST | `/api/deploy/remove` | Remove Nebula from node |
@@ -345,6 +353,29 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
 
 </details>
 
+<details id="post-apicertsgenerate-ca-v2">
+<summary>POST `/api/certs/generate-ca-v2`</summary>
+
+Generate CA v2 certificate for rotation without downtime. Generates `ca_v2.crt`/`ca_v2.key` in the same directory, WITHOUT touching the current CA.
+
+**Body:** `{"passphrase": "secret"}` (optional)
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/generate-ca-v2 \
+  -H 'Content-Type: application/json'
+```
+
+**Response (new CA v2):**
+```json
+{"ok": true, "ca_dir": "...", "encrypted": true}
+```
+**Response (exists):** same + `"exists": true` (idempotency guard)
+**Response `500`:** `{"detail": "nebula-cert not found. Install in for-all/ or PATH."}`
+
+**Result:** `output/ca/ca_v2.crt` and `output/ca/ca_v2.key` (current `ca.crt`/`ca.key` untouched)
+
+</details>
+
 <details id="post-apicertsgenerate-host-certs">
 <summary>POST `/api/certs/generate-host-certs`</summary>
 
@@ -444,6 +475,101 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ```
 
 **Archive contents:** `ca.crt`
+
+</details>
+
+<details id="post-apicertsrotate-prepare">
+<summary>POST `/api/certs/rotate-prepare`</summary>
+
+Prepare CA rotation: create trust bundle + sign host certs with v2.
+
+Steps:
+1. Backup `ca.crt` → `ca.crt.v1.bak`
+2. `ca.crt` = bundle (ca_v1 + ca_v2) — two PEM blocks
+3. Generate host certs signed by v2: `{node}.crt.v2`/`{node}.key.v2`
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/rotate-prepare
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "bundle_ready": true,
+  "host_certs": {"success": ["RU", "ASUS"], "failed": []},
+  "message": "Trust bundle prepared, 2 host certs signed with v2"
+}
+```
+**Response (idempotency):** `{"ok": true, "bundle_ready": true, "message": "Trust bundle already prepared"}`
+**Response `404`:** `{"detail": "CA not found. Generate CA first."}`
+**Response `400`:** `{"detail": "CA v2 not found. Generate CA v2 first."}`
+
+**Result:** `output/ca/ca.crt` (bundle with 2 PEM blocks), `output/ca/ca.crt.v1.bak`, `output/<node>/<node>.crt.v2`, `output/<node>/<node>.key.v2`
+
+</details>
+
+<details id="post-apicertsrotate-deploy">
+<summary>POST `/api/certs/rotate-deploy`</summary>
+
+Deploy CA rotation: two phases (trust bundle → host certs).
+
+Phases:
+- `trust`: deploy ca.crt to all nodes + systemctl reload (without restart)
+- `certs`: deploy ca.crt + {node}.crt.v2→{node}.crt + {node}.key.v2→{node}.key + restart
+
+**Body:** `{"phase": "trust"}` or `{"phase": "certs"}`
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/rotate-deploy \
+  -H 'Content-Type: application/json' \
+  -d '{"phase": "trust"}'
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "phase": "trust",
+  "deploy_result": {"deployed": [...], "failed": [...], "skipped": [...]},
+  "message": "Rotation phase 'trust' completed"
+}
+```
+**Response `400`:** `{"detail": "phase must be 'trust' or 'certs'"}`
+**Response `409`:** `{"detail": "Trust phase not completed. Run phase=trust first."}` (certs without trust)
+
+**State:** `output/ca/rotation-state.json` tracks phase completion.
+
+</details>
+
+<details id="post-apicertsrotate-finish">
+<summary>POST `/api/certs/rotate-finish`</summary>
+
+Finish CA rotation: remove old CA from bundle, rotate keys.
+
+Steps:
+1. Check: certs phase completed (otherwise 409)
+2. `ca.crt` keeps only ONE v2 block
+3. `ca_v2.key` → `ca.key` (old key moves to `ca_v1.key.bak`)
+4. Write `rotation-state.json` with `bak_cleanup_after` = now + 10 days
+
+```bash
+curl -X POST http://127.0.0.1:3000/api/certs/rotate-finish
+```
+
+**Response:**
+```json
+{
+  "ok": true,
+  "finished": true,
+  "message": "CA rotation finished. Old CA removed from bundle. .bak files will be cleaned up after 10 days.",
+  "bak_cleanup_after": "2026-12-28T12:00:00+00:00"
+}
+```
+**Response `409`:** `{"detail": "Rotation already finished"}` (bundle already has 1 block)
+**Response `409`:** `{"detail": "Certs phase not completed. Run phase=certs first."}`
+
+**Result:** `output/ca/ca.crt` (1 PEM block), `output/ca/ca.key` (v2 key), `output/ca/ca_v1.key.bak` (old key)
 
 </details>
 
