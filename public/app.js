@@ -1739,6 +1739,12 @@ function saveNodeModal() {
       // Без публичного IP → 0
       finalPort = '0';
     }
+  } else if (!finalPort) {
+    // Лайтхаус с пустым портом: явное значение вместо '' (мусорные данные
+    // в master-конфиге). 4242 = стандартный порт Nebula по умолчанию
+    // (генератор теперь подставляет его же в static_host_map).
+    finalPort = '4242';
+    document.getElementById('nm-port-nebula').value = finalPort;
   }
 
   // Name validation: ONLY Latin, digits, -, _

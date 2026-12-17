@@ -33,7 +33,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 1. **Name** → `mh`
 2. **Type** → `Server`
-3. **Nebula Port** → `1194`
+3. **Nebula Port** → `1194` (если оставить пустым — используется стандартный порт Nebula 4242: и в listen, и в static_host_map)
 4. **IP Suffix** → `101` (обязательно! валидатор требует 1-254)
 5. **Public IP** → `85.140.x.x` (если есть — нужен для static_hosts маяка/ретрансляции; валидатор его не требует)
 6. **Groups** → `home,ssh,ssh_lan`

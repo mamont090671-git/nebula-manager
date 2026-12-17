@@ -90,6 +90,69 @@ class TestConfigGenerator:
         # Должен включать самого себя
         assert "192.168.10.101" in result
 
+    def test_static_host_map_two_lighthouses_one_empty_port(self, generator):
+        """Тест-якорь: два маяка, один с пустым port — ОБА в static_host_map.
+
+        Requirement: nebula-host-discovery.md:52 «каждый узел должен иметь
+        запись для КАЖДОГО lighthouse». Пустой port = дефолтный 4242
+        (nebula-overlay-network.md:90,155), а не «пропустить маяк».
+        Без fallback'а в generator.py этот тест FAIL (второй маяк выпадает).
+        """
+        lighthouses = {
+            "lh-1": {
+                "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00:a::101/64"},
+                "port": "4242",
+                "public_ip": "203.0.113.1",
+            },
+            "lh-2": {
+                "nebula_ip": {"ipv4": "192.168.10.107/24", "ipv6": "fd00:a::107/64"},
+                "port": "",  # пустой порт — якорь дефекта
+                "public_ip": "198.51.100.7",
+            },
+        }
+        result = generator.build_static_host_map_for_client(lighthouses)
+        # маяк с явным портом
+        assert '"203.0.113.1:4242"' in result
+        # маяк с ПУСТЫМ портом — fallback на 4242, запись обязательна
+        assert '"198.51.100.7:4242"' in result
+        assert "192.168.10.107" in result
+        assert "fd00:a::107" in result
+
+    def test_static_host_map_lighthouse_without_public_ip_skipped(self, generator):
+        """Маяк без public_ip в static_host_map не попадает (до него не достучаться)."""
+        lighthouses = {
+            "lh-1": {
+                "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                "port": "4242",
+                "public_ip": "",  # нет публичного адреса
+            },
+        }
+        result = generator.build_static_host_map_for_client(lighthouses)
+        assert "192.168.10.101" not in result
+
+    def test_render_config_static_host_map_two_lighthouses(self, generator, template):
+        """Интеграция: render_config клиента содержит записи ОБЕИХ маяков."""
+        import yaml
+
+        lighthouses = {
+            "lh-1": {
+                "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                "port": "4242",
+                "public_ip": "203.0.113.1",
+            },
+            "lh-2": {
+                "nebula_ip": {"ipv4": "192.168.10.107/24"},
+                "port": "",  # якорь дефекта: пустой порт
+                "public_ip": "198.51.100.7",
+            },
+        }
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "0"}
+        out = generator.render_config(template, "client-1", node, "host", lighthouses, [], [])
+        parsed = yaml.safe_load(out)
+        shm = parsed["static_host_map"]
+        assert shm["192.168.10.101"] == ["203.0.113.1:4242"]
+        assert shm["192.168.10.107"] == ["198.51.100.7:4242"]
+
     def test_build_lighthouse_hosts_for_client(self, generator, lighthouses):
         """hosts для клиента должен содержать все lighthouse."""
         result = generator.build_lighthouse_hosts_for_client(lighthouses)

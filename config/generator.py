@@ -106,7 +106,11 @@ class ConfigGenerator:
             ipv4 = ipv4_raw.split("/")[0] if ipv4_raw else ""
             ipv6 = ipv6_raw.split("/")[0] if ipv6_raw else ""
             public_ip = lh_data.get("public_ip", "")
-            port = lh_data.get("port", "")
+            # Пустой порт маяка = «использовать стандартный» (Nebula default 4242,
+            # wiki nebula-overlay-network.md:90,155). Без fallback маяк с пустым
+            # port выпадал из static_host_map — нарушалось требование «запись для
+            # КАЖДОГО lighthouse» (nebula-host-discovery.md:52).
+            port = str(lh_data.get("port", "") or "").strip() or "4242"
 
             if ipv4 and public_ip and port:
                 lines.append(f'  "{ipv4}": ["{public_ip}:{port}"]')
