@@ -254,3 +254,78 @@ def download_ca():
         media_type="application/gzip",
         headers={"Content-Disposition": 'attachment; filename="ca-certs.tar.gz"'},
     )
+
+
+@router.post("/rotate-prepare")
+async def rotate_prepare(request: Request):
+    """Prepare CA rotation: create trust bundle + sign host certs with v2.
+
+    Шаги:
+    1. Бэкап ca.crt → ca.crt.v1.bak
+    2. ca.crt = bundle (ca_v1 + ca_v2) — два PEM-блока
+    3. Генерация host certs новой печатью: {node}.crt.v2/{node}.key.v2
+
+    Guard идемпотентности: если bundle уже содержит 2 блока — no-op.
+    """
+    import asyncio
+
+    def _blocking_work():
+        ca_dir = shared.active_output_dir() / "ca"
+        ca_crt = ca_dir / "ca.crt"
+        ca_v2_crt = ca_dir / "ca_v2.crt"
+        ca_v2_key = ca_dir / "ca_v2.key"
+
+        if not ca_crt.exists():
+            raise HTTPException(status_code=404, detail="CA not found. Generate CA first.")
+        if not ca_v2_crt.exists() or not ca_v2_key.exists():
+            raise HTTPException(status_code=400, detail="CA v2 not found. Generate CA v2 first.")
+
+        # Guard идемпотентности: bundle уже готов?
+        with open(ca_crt) as f:
+            pem_count = f.read().count("BEGIN NEBULA CERTIFICATE")
+        if pem_count >= 2:
+            return {"ok": True, "bundle_ready": True, "message": "Trust bundle already prepared"}
+
+        # Шаг 1: бэкап старой CA
+        ca_v1_bak = ca_dir / "ca.crt.v1.bak"
+        if not ca_v1_bak.exists():
+            import shutil
+
+            shutil.copy2(ca_crt, ca_v1_bak)
+
+        # Шаг 2: склейка bundle (старый + новый)
+        with open(ca_crt) as f:
+            v1_pem = f.read()
+        with open(ca_v2_crt) as f:
+            v2_pem = f.read()
+
+        bundle = v1_pem.rstrip() + "\n" + v2_pem
+        from config.server_config import atomic_write_text
+
+        atomic_write_text(ca_crt, bundle)
+
+        # Шаг 3: генерация host certs новой печатью
+        config = shared.val.load_config()
+        if config is None:
+            raise HTTPException(status_code=400, detail="Invalid config")
+
+        results = shared.gen.generate_host_certs(
+            config,
+            passphrase="",  # passphrase не нужна — CA v2 уже сгенерирована
+            output_dir=shared.active_output_dir(),
+            find_nebula_cert=shared.find_nebula_cert,
+            output_dir_cls=type(shared.OUTPUT_DIR),
+            ca_crt_name="ca_v2.crt",
+            ca_key_name="ca_v2.key",
+            suffix=".v2",
+        )
+
+        return {
+            "ok": True,
+            "bundle_ready": True,
+            "host_certs": results,
+            "message": f"Trust bundle prepared, {len(results['success'])} host certs signed with v2",
+        }
+
+    result = await asyncio.to_thread(_blocking_work)
+    return result

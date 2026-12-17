@@ -336,11 +336,22 @@ class ConfigGenerator:
         return result
 
     def generate_host_certs(
-        self, config: dict, passphrase: str = "", output_dir=None, find_nebula_cert=None, output_dir_cls=None
+        self,
+        config: dict,
+        passphrase: str = "",
+        output_dir=None,
+        find_nebula_cert=None,
+        output_dir_cls=None,
+        ca_crt_name: str = "ca.crt",
+        ca_key_name: str = "ca.key",
+        suffix: str = "",
     ) -> dict:
         """Подписывает сертификаты для всех узлов.
 
         Возвращает: {"success": [nodes], "failed": [(node, error)]}
+
+        ca_crt_name/ca_key_name — имена файлов CA в output/ca/ (для ротации: ca_v2.crt/ca_v2.key).
+        suffix — суффикс для выходных файлов хостов (для ротации: ".v2" → {node}.crt.v2).
         """
         from pathlib import Path as _Path
 
@@ -353,9 +364,9 @@ class ConfigGenerator:
 
         if output_dir is None:
             output_dir = output_dir_cls("output")
-        ca_crt = output_dir / "ca" / "ca.crt"
+        ca_crt = output_dir / "ca" / ca_crt_name
         if not ca_crt.exists():
-            raise RuntimeError("CA not found. Generate CA first.")
+            raise RuntimeError(f"CA not found: {ca_crt_name}. Generate CA first.")
 
         if find_nebula_cert is None:
             raise RuntimeError("find_nebula_cert not provided")
@@ -363,7 +374,7 @@ class ConfigGenerator:
         if not nebula_cert:
             raise RuntimeError("nebula-cert not found")
 
-        ca_key = output_dir / "ca" / "ca.key"
+        ca_key = output_dir / "ca" / ca_key_name
         env = {}
         if ca_key.exists():
             with open(ca_key) as f:
@@ -411,10 +422,13 @@ class ConfigGenerator:
             cert_name = node_data.get("name", node_name)
             node_dir = output_dir / node_name
             node_dir.mkdir(parents=True, exist_ok=True)
-            for ext in (".crt", ".key"):
-                old = node_dir / f"{node_name}{ext}"
-                if old.exists():
-                    old.unlink()
+            # Удаляем старые файлы только если suffix пустой (обычная генерация)
+            # Для ротации (suffix=".v2") старые файлы не трогаем
+            if not suffix:
+                for ext in (".crt", ".key"):
+                    old = node_dir / f"{node_name}{ext}"
+                    if old.exists():
+                        old.unlink()
             cmd = [
                 nebula_cert,
                 "sign",
@@ -445,7 +459,14 @@ class ConfigGenerator:
                 in_pub_path = output_dir / in_pub if not in_pub.startswith("/") else _Path(in_pub)
                 if in_pub_path.exists():
                     cmd.extend(["-in-pub", in_pub])
-            cmd.extend(["-out-crt", str(node_dir / f"{node_name}.crt"), "-out-key", str(node_dir / f"{node_name}.key")])
+            cmd.extend(
+                [
+                    "-out-crt",
+                    str(node_dir / f"{node_name}.crt{suffix}"),
+                    "-out-key",
+                    str(node_dir / f"{node_name}.key{suffix}"),
+                ]
+            )
 
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
