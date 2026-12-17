@@ -12,6 +12,7 @@ Production-деплой идёт единственно через stage_and_lau
 на узле (юнит и бинарники создаёт/скачивает сам deploy.sh).
 """
 
+import logging
 import shlex
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from pathlib import Path
 from config.generator import ADMIN_GROUP, NO_DEPLOY_TYPES, _norm_groups, node_remote_dir
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+logger = logging.getLogger(__name__)
 
 SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
 
@@ -218,7 +220,7 @@ class Deployer:
         в deploy.sh при следующем деплое (владение legacy-юнитом на машине,
         где живёт несколько сетей, однозначно не определить).
         """
-        print(f"Remove: node={node_name} host={host} base={remote_base} service={service_name}", flush=True)
+        logger.info(f"Remove: node={node_name} host={host} base={remote_base} service={service_name}")
         svc_q = shlex.quote(service_name)
         steps = [
             (f"systemctl stop {svc_q} 2>/dev/null; systemctl disable {svc_q} 2>/dev/null", "stop"),
@@ -232,7 +234,7 @@ class Deployer:
             ("systemctl daemon-reload", "daemon-reload"),
         ]
         for cmd, label in steps:
-            print(f"Remove: {node_name} -> {label}...", flush=True)
+            logger.info(f"Remove: {node_name} -> {label}...")
             proc = subprocess.run(
                 ["ssh", *SSH_BASE, host, cmd],
                 capture_output=True,
@@ -241,7 +243,7 @@ class Deployer:
             )
             if proc.returncode != 0:
                 err = f"Step '{label}' failed: {proc.stderr.strip()[:300]}"
-                print(f"Remove: ERROR {node_name}: {err}", flush=True)
+                logger.error(f"Remove: ERROR {node_name}: {err}")
                 return False, err
-        print(f"Remove: OK {node_name}", flush=True)
+        logger.info(f"Remove: OK {node_name}")
         return True, "Nebula removed"

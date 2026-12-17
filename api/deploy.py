@@ -1,10 +1,14 @@
 """Deployment endpoints."""
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Request
 
 from config.generator import node_remote_dir
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/deploy", tags=["deploy"])
 
@@ -142,7 +146,7 @@ async def deploy_remove(request: Request):
         return ok, msg
 
     ok, msg = await asyncio.to_thread(_blocking_work)
-    print(f"Remove: node={node_name} result={ok} msg={msg[:100]}", flush=True)
+    logger.info(f"Remove: node={node_name} result={ok} msg={msg[:100]}")
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
     return {"ok": True, "message": msg}
@@ -190,7 +194,7 @@ async def deploy_single(request: Request):
         return res["launched"], res["message"]
 
     ok, msg = await asyncio.to_thread(_blocking_work)
-    print(f"Deploy single: node={node_name} result={ok} msg={msg[:100]}", flush=True)
+    logger.info(f"Deploy single: node={node_name} result={ok} msg={msg[:100]}")
     if not ok:
         raise HTTPException(status_code=500, detail=msg)
     return {"ok": True, "message": msg}

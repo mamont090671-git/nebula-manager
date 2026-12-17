@@ -4,6 +4,7 @@ nebula-manager — FastAPI application
 Visual editor and deployment manager for Nebula VPN.
 """
 
+import logging
 import re
 import time
 from contextlib import asynccontextmanager
@@ -15,6 +16,14 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from api import certs, config, deploy, env, map, misc, networks, ping, shared, tokens
+
+# Настройка логирования — единая точка для всего приложения
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
 
 # ── Security ──
 from config.security import (  # noqa: E402
@@ -57,7 +66,7 @@ async def lifespan(app: FastAPI):
     cfg_broken = (not cfg.exists()) or cfg.stat().st_size == 0 or not _parses_yaml(cfg)
     if cfg_broken and backup.exists() and _parses_yaml(backup):
         atomic_write_text(cfg, backup.read_text(encoding="utf-8"))
-        print("[restore] config восстановлен из .bak (конфиг был отсутствовать/пуст/бит)", flush=True)
+        logger.info("[restore] config восстановлен из .bak (конфиг был отсутствовать/пуст/бит)")
 
     # Secure output dir
     shared.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -87,15 +96,15 @@ async def lifespan(app: FastAPI):
 
         with _write_lock():
             for line in _shared.migrate_duplicate_network_ports():
-                print(f"[ports-migration] {line}", flush=True)
+                logger.info(f"[ports-migration] {line}")
             for line in _shared.migrate_network_dev_names():
-                print(f"[dev-migration] {line}", flush=True)
+                logger.info(f"[dev-migration] {line}")
             for line in _shared.migrate_lighthouse_am_relay():
-                print(f"[relay-migration] {line}", flush=True)
+                logger.info(f"[relay-migration] {line}")
             for line in _shared.migrate_ssh_target_strip_path():
-                print(f"[ssh-target-migration] {line}", flush=True)
+                logger.info(f"[ssh-target-migration] {line}")
     except Exception as exc:  # startup не роняем ради миграции
-        print(f"[migration] ERROR: {exc}", flush=True)
+        logger.error(f"[migration] ERROR: {exc}")
 
     yield
 
