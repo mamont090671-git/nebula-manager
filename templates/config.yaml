@@ -26,6 +26,7 @@ lighthouse:
   interval: 60
   hosts:
       # LHM
+  # ADVERTISE_ADDRS
 
 # Listen address
 listen:

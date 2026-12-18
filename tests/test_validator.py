@@ -377,7 +377,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "routines": 4,
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is True
@@ -388,7 +388,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "routines": 6,
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is True
@@ -399,7 +399,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "routines": 0,
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
@@ -411,7 +411,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "routines": 9,
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
@@ -423,7 +423,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "routines": "abc",
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
@@ -434,7 +434,7 @@ class TestCheckCertsParsing:
         is_valid, _ = ConfigValidator.validate(
             {
                 "net-name": "test",
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is True
@@ -445,7 +445,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "handshakes": {"try_interval": "200ms", "retries": 20, "trigger_buffer": 128, "query_buffer": 2048},
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is True
@@ -456,7 +456,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "handshakes": {"try_interval": "abc"},
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
@@ -468,7 +468,7 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "handshakes": {"retries": 0},
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
@@ -480,11 +480,58 @@ class TestCheckCertsParsing:
             {
                 "net-name": "test",
                 "handshakes": {"trigger_buffer": 0},
-                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
             }
         )
         assert is_valid is False
         assert "handshakes.trigger_buffer" in err
+
+    def test_advertise_addrs_valid(self):
+        """advertise_addrs валидный ip:port проходит."""
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
+                "hosts": {
+                    "node1": {
+                        "advertise_addrs": ["203.0.113.42:5555"],
+                        "nebula_ip": {"ipv4": "10.0.0.2"},
+                        "ip_suffix": 2,
+                    }
+                },
+            }
+        )
+        assert is_valid is True
+
+    def test_advertise_addrs_invalid_format(self):
+        """advertise_addrs мусор -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
+                "hosts": {"node1": {"advertise_addrs": ["мусор"], "nebula_ip": {"ipv4": "10.0.0.2"}, "ip_suffix": 2}},
+            }
+        )
+        assert is_valid is False
+        assert "advertise_addrs" in err
+
+    def test_advertise_addrs_invalid_port(self):
+        """advertise_addrs порт 99999 -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
+                "hosts": {
+                    "node1": {
+                        "advertise_addrs": ["203.0.113.42:99999"],
+                        "nebula_ip": {"ipv4": "10.0.0.2"},
+                        "ip_suffix": 2,
+                    }
+                },
+            }
+        )
+        assert is_valid is False
+        assert "порт должен быть 0-65535" in err
 
 
 if __name__ == "__main__":

@@ -505,6 +505,36 @@ class TestPkiRemoteDir:
         with pytest.raises(ValueError, match="handshakes.trigger_buffer"):
             generator.render_config(template, "test-node", {}, "host", {}, [], [], hs_trigger_buffer=0)
 
+    def test_build_advertise_addrs_empty(self, generator):
+        """build_advertise_addrs пустой список -> None."""
+        result = generator.build_advertise_addrs({})
+        assert result is None
+
+    def test_build_advertise_addrs_list(self, generator):
+        """build_advertise_addrs список -> yaml блок."""
+        node_data = {"advertise_addrs": ["203.0.113.42:5555", "198.51.100.1:0"]}
+        result = generator.build_advertise_addrs(node_data)
+        assert result is not None
+        assert "advertise_addrs:" in result
+        assert "203.0.113.42:5555" in result
+        assert "198.51.100.1:0" in result
+
+    def test_render_config_advertise_addrs(self, generator, template):
+        """render_config с advertise_addrs -> в конфиге блок."""
+        import yaml
+
+        node = {
+            "nebula_ip": {"ipv4": "192.168.10.100/24"},
+            "port": "4242",
+            "advertise_addrs": ["203.0.113.42:5555"],
+        }
+        out = generator.render_config(template, "test-node", node, "host", {}, [], [])
+        parsed = yaml.safe_load(out)
+        # advertise_addrs в секции lighthouse
+        assert "lighthouse" in parsed
+        assert "advertise_addrs" in parsed["lighthouse"]
+        assert "203.0.113.42:5555" in parsed["lighthouse"]["advertise_addrs"]
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

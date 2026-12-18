@@ -238,6 +238,20 @@ class ConfigGenerator:
             lines.append(f'      - "{fp}"')
         return "\n".join(lines) + "\n"
 
+    def build_advertise_addrs(self, node_data: dict) -> str | None:
+        """Строит lighthouse.advertise_addrs блок из данных узла.
+
+        Возвращает готовый yaml блок или None если список пуст.
+        Только для НЕ-lighthouse узлов (lighthouse не анонсирует).
+        """
+        addrs = node_data.get("advertise_addrs") or []
+        if not addrs:
+            return None
+        lines = ["  advertise_addrs:"]
+        for addr in addrs:
+            lines.append(f'    - "{addr}"')
+        return "\n".join(lines)
+
     def render_config(
         self,
         template: str,
@@ -355,6 +369,9 @@ class ConfigGenerator:
         # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов; пусто -> ключ закомментирован
         unsafe_routes_val = self.build_unsafe_routes(all_nodes or {}, node_name)
         result = result.replace("  # UNSAFE_ROUTES", unsafe_routes_val or "  #unsafe_routes:")
+        # advertise_addrs: только для НЕ-lighthouse узлов
+        adv_addrs_val = self.build_advertise_addrs(node_data) if not is_lighthouse else None
+        result = result.replace("  # ADVERTISE_ADDRS", adv_addrs_val or "")
         result = result.replace("# {{INITIATING_VERSION}}", "initiating_version: 2")
 
         # Blocklist

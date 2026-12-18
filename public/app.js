@@ -1510,6 +1510,7 @@ function openAddNode() {
   document.getElementById('nm-ip-public').value = '';
   document.getElementById('nm-ip-local').value = '';
   document.getElementById('nm-ssh-target').value = '';
+  document.getElementById('nm-advertise-addrs').value = '';
   document.getElementById('nm-desc').value = '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
@@ -1600,6 +1601,7 @@ function openEditNode(id) {
   document.getElementById('nm-ip-public').value = n.ip_public || '';
   document.getElementById('nm-ip-local').value = n.ip_local || '';
   document.getElementById('nm-ssh-target').value = n.ssh_target || '';
+  document.getElementById('nm-advertise-addrs').value = (n.advertise_addrs || []).join('\n');
   document.getElementById('nm-desc').value = n.description || '';
   document.getElementById('node-modal').classList.add('open');
   document.getElementById('nm-label').focus();
@@ -1716,7 +1718,9 @@ function saveNodeModal() {
   const ip_local = document.getElementById('nm-ip-local').value.trim();
   // ssh_target = только user@IP (путь убран). Если вставили
   // старый формат user@host:/path — обрезаем путь, оставляем user@host.
-  const ssh_target = document.getElementById('nm-ssh-target').value.trim().replace(/:\/.*$/, '');
+  const ssh_target = document.getElementById('nm-ssh-target').value.trim().replace(/:.\/.*$/, '');
+  const advertise_addrs = document.getElementById('nm-advertise-addrs').value
+    .split('\n').map(s => s.trim()).filter(Boolean);
   const desc = document.getElementById('nm-desc').value.trim();
 
   // Авто-порт: только для НЕ-лайтхаусов
@@ -1833,6 +1837,7 @@ function saveNodeModal() {
     editingNode.use_relays = use_relays;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
+    editingNode.advertise_addrs = advertise_addrs;
     editingNode.has_nebula = netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
@@ -1847,6 +1852,7 @@ function saveNodeModal() {
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       advertised_routes: adv_routes,
+      advertise_addrs: advertise_addrs,
       port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
       _node_type: type,
       x: snap(cx), y: snap(cy),

@@ -154,6 +154,12 @@ def import_map(data: dict, request: Request):
                 adv_norm.append(str(ipaddress.ip_network(str(raw), strict=False)))
         if adv_norm:
             entry["advertised_routes"] = adv_norm
+        # Advertise Addrs: список ip:port (для port forwarding / multiple paths)
+        adv_addrs_raw = node.get("advertise_addrs") or []
+        if isinstance(adv_addrs_raw, str):
+            adv_addrs_raw = [s.strip() for s in adv_addrs_raw.split(",") if s.strip()]
+        if adv_addrs_raw:
+            entry["advertise_addrs"] = adv_addrs_raw
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
@@ -271,6 +277,7 @@ def export_map():
             "ip_local": data.get("ip_local", ""),
             "desc": data.get("desc", ""),
             "advertised_routes": data.get("advertised_routes", []) or [],
+            "advertise_addrs": data.get("advertise_addrs", []) or [],
             "has_nebula": bool(nebula_ip.get("ipv4") or nebula_ip.get("ipv6")),
             "is_local": _is_local(data),
             "x": data.get("_map_x", 0),

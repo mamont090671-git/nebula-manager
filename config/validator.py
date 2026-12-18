@@ -189,6 +189,18 @@ class ConfigValidator:
                                 return False, f"{label} '{name}': advertised_routes {raw} (v4) требует nebula_ip.ipv4"
                             if net.version == 6 and not nebula_v6:
                                 return False, f"{label} '{name}': advertised_routes {raw} (v6) требует nebula_ip.ipv6"
+                        # advertise_addrs: список ip:port; только для НЕ-lighthouse
+                        adv_addrs = data.get("advertise_addrs") or []
+                        if not isinstance(adv_addrs, list):
+                            return False, f"{label} '{name}': advertise_addrs должен быть списком ip:port"
+                        for addr in adv_addrs:
+                            addr_str = str(addr)
+                            # Формат: ip:port (IPv4 или IPv6 со скобками)
+                            if not re.match(r"^\[?[a-fA-F0-9.:]+\]?:\d+$", addr_str):
+                                return False, f"{label} '{name}': advertise_addrs '{addr}' должен быть ip:port"
+                            port = int(addr_str.rsplit(":", 1)[1])
+                            if not (0 <= port <= 65535):
+                                return False, f"{label} '{name}': advertise_addrs '{addr}' порт должен быть 0-65535"
 
             # blocklist fingerprint validation
             for fp in config_dict.get("blocklist", []) or []:
