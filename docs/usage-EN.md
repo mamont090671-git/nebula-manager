@@ -113,3 +113,23 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 ```bash
 curl http://127.0.0.1:3000/api/ansible-inventory
 ```
+
+### 7. Network Settings (routines, handshakes)
+
+Open `Settings` button → configure:
+
+- **Routines** (1-8, Linux only): packet processing threads per network. Default: 4. Maximum recommended: CPU cores / 2.
+- **Handshakes tuning**:
+  - `try_interval` — handshake interval with linear backoff (e.g. `100ms`, `1s`). Default: `100ms`.
+  - `retries` (1-100) — number of attempts before timeout. Default: 10 (≈5.5s total).
+  - `trigger_buffer` (1-65536) — buffer size for fast handshakes. Default: 64.
+  - `query_buffer` (1-65536) — buffer size for lighthouse queries. Default: 1024.
+
+### 8. Node Advanced Settings (advertise_addrs)
+
+Edit node → check `Advanced Settings` → fill:
+
+- **Advertise Addrs** — additional IP:port addresses announced to lighthouse (one per line).
+  - Useful for: port forwarding (e.g. `203.0.113.42:5555`), multiple internet paths, static IP behind NAT.
+  - Format: `ip:port` (port 0 = use real listening port).
+  - Only for non-lighthouse nodes (lighthouse doesn't advertise).
