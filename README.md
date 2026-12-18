@@ -37,6 +37,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - **Visual topology editor** — drag-and-drop canvas with live ping status, not just a list
 - **Gateway automation** — automatic ip_forward + firewall rules on deploy (no manual SSH)
 - **Archive deploy** — nodes without SSH get a tar.gz with `deploy.sh`: unpack → run → forget
+- **Multi-threading (routines)** — configure packet processing threads per network (Linux only, 1-8 threads, default 4)
 - **Zero cloud dependency** — everything runs on your hardware, no external control plane
 
 ## Quick Start
