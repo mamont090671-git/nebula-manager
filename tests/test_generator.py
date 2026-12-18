@@ -462,6 +462,49 @@ class TestPkiRemoteDir:
         with pytest.raises(ValueError, match="routines должен быть целым числом 1-8"):
             generator.render_config(template, "test-node", {}, "host", {}, [], [], routines="abc")
 
+    def test_render_config_handshakes_default(self, generator, template):
+        """handshakes дефолты в конфиге."""
+        result = generator.render_config(template, "test-node", {}, "host", {}, [], [])
+        assert "try_interval: 100ms" in result
+        assert "retries: 10" in result
+        assert "trigger_buffer: 64" in result
+        assert "query_buffer: 1024" in result
+
+    def test_render_config_handshakes_custom(self, generator, template):
+        """handshakes custom -> в конфиге значения."""
+        result = generator.render_config(
+            template,
+            "test-node",
+            {},
+            "host",
+            {},
+            [],
+            [],
+            hs_try_interval="200ms",
+            hs_retries=20,
+            hs_trigger_buffer=128,
+            hs_query_buffer=2048,
+        )
+        assert "try_interval: 200ms" in result
+        assert "retries: 20" in result
+        assert "trigger_buffer: 128" in result
+        assert "query_buffer: 2048" in result
+
+    def test_render_config_handshakes_invalid_retries(self, generator, template):
+        """handshakes.retries=0 -> ValueError."""
+        with pytest.raises(ValueError, match="handshakes.retries"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], hs_retries=0)
+
+    def test_render_config_handshakes_invalid_try_interval(self, generator, template):
+        """handshakes.try_interval='abc' -> ValueError."""
+        with pytest.raises(ValueError, match="handshakes.try_interval"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], hs_try_interval="abc")
+
+    def test_render_config_handshakes_invalid_buffer(self, generator, template):
+        """handshakes.trigger_buffer=0 -> ValueError."""
+        with pytest.raises(ValueError, match="handshakes.trigger_buffer"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], hs_trigger_buffer=0)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

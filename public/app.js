@@ -2214,6 +2214,12 @@ async function openNetSettings() {
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
     // routines: глобальная настройка сети (дефолт 4)
     document.getElementById('ns-routines').value = currentNetSettings['routines'] || 4;
+    // handshakes: tuning рукопожатий (дефолты Nebula)
+    const _hs = currentNetSettings['handshakes'] || {};
+    document.getElementById('ns-hs-try-interval').value = _hs.try_interval || '100ms';
+    document.getElementById('ns-hs-retries').value = _hs.retries || 10;
+    document.getElementById('ns-hs-trigger-buffer').value = _hs.trigger_buffer || 64;
+    document.getElementById('ns-hs-query-buffer').value = _hs.query_buffer || 1024;
 
     // CA passphrase — не храним в браузере, поле пустое
     // Пользователь вводит при необходимости генерации/сохранения
@@ -2244,6 +2250,34 @@ async function saveNetSettings() {
     return;
   }
   currentNetSettings['routines'] = routines;
+
+  // handshakes: валидация + чтение
+  const hs_try_interval = document.getElementById('ns-hs-try-interval').value.trim();
+  if (!/^\d+(ms|s|m)$/.test(hs_try_interval)) {
+    showStatus('Handshakes try_interval: формат числа+единицы (ms/s/m), например 100ms', false);
+    return;
+  }
+  const hs_retries = parseInt(document.getElementById('ns-hs-retries').value);
+  if (isNaN(hs_retries) || hs_retries < 1 || hs_retries > 100) {
+    showStatus('Handshakes retries: число 1-100', false);
+    return;
+  }
+  const hs_trigger_buffer = parseInt(document.getElementById('ns-hs-trigger-buffer').value);
+  if (isNaN(hs_trigger_buffer) || hs_trigger_buffer < 1 || hs_trigger_buffer > 65536) {
+    showStatus('Handshakes trigger_buffer: число 1-65536', false);
+    return;
+  }
+  const hs_query_buffer = parseInt(document.getElementById('ns-hs-query-buffer').value);
+  if (isNaN(hs_query_buffer) || hs_query_buffer < 1 || hs_query_buffer > 65536) {
+    showStatus('Handshakes query_buffer: число 1-65536', false);
+    return;
+  }
+  currentNetSettings['handshakes'] = {
+    try_interval: hs_try_interval,
+    retries: hs_retries,
+    trigger_buffer: hs_trigger_buffer,
+    query_buffer: hs_query_buffer,
+  };
 
   // CA passphrase — сохранить в .env
   const pp = document.getElementById('ns-ca-passphrase').value.trim();

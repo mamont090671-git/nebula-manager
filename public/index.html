@@ -834,6 +834,22 @@
           <input type="number" id="ns-routines" min="1" max="8" value="4" />
           <small>Максимум рекомендуется: CPU cores / 2. По умолчанию: 4</small>
         </div>
+        <div class="field">
+          <label>Handshakes: try_interval (например 100ms, 1s)</label>
+          <input type="text" id="ns-hs-try-interval" value="100ms" />
+        </div>
+        <div class="field">
+          <label>Handshakes: retries (1-100)</label>
+          <input type="number" id="ns-hs-retries" min="1" max="100" value="10" />
+        </div>
+        <div class="field">
+          <label>Handshakes: trigger_buffer (1-65536)</label>
+          <input type="number" id="ns-hs-trigger-buffer" min="1" max="65536" value="64" />
+        </div>
+        <div class="field">
+          <label>Handshakes: query_buffer (1-65536)</label>
+          <input type="number" id="ns-hs-query-buffer" min="1" max="65536" value="1024" />
+        </div>
         <div class="btns">
           <button onclick="closeNetSettings()">Cancel</button>
           <button class="primary" onclick="saveNetSettings()">Save</button>
@@ -946,6 +962,6 @@
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=37"></script>
+    <script src="app.js?v=38"></script>
   </body>
 </html>

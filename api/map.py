@@ -91,6 +91,8 @@ def import_map(data: dict, request: Request):
     config["dev"] = shared.current_net_name()
     # routines: глобальная настройка сети (из payload или дефолт 4)
     config["routines"] = data.get("routines", 4)
+    # handshakes: tuning рукопожатий (из payload или дефолт {})
+    config["handshakes"] = data.get("handshakes", {}) or {}
     new_lighthouse = {}
     new_hosts = {}
 
@@ -290,4 +292,10 @@ def export_map():
     if not links:
         links = []
 
-    return {"nodes": nodes, "links": links, "cloud": cloud, "routines": config.get("routines", 4)}
+    return {
+        "nodes": nodes,
+        "links": links,
+        "cloud": cloud,
+        "routines": config.get("routines", 4),
+        "handshakes": config.get("handshakes", {}),
+    }

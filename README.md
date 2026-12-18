@@ -38,6 +38,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - **Gateway automation** — automatic ip_forward + firewall rules on deploy (no manual SSH)
 - **Archive deploy** — nodes without SSH get a tar.gz with `deploy.sh`: unpack → run → forget
 - **Multi-threading (routines)** — configure packet processing threads per network (Linux only, 1-8 threads, default 4)
+- **Handshake tuning** — adjust handshake intervals, retries, and buffers per network (default: 100ms/10 retries)
 - **Zero cloud dependency** — everything runs on your hardware, no external control plane
 
 ## Quick Start

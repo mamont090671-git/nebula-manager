@@ -65,6 +65,14 @@ tunnels:
   drop_inactive: true
   inactivity_timeout: 10m
 
+# Handshake tuning (linear backoff: try_interval, 2*try_interval, ...)
+# 100ms × 10 retries ≈ 5.5s to timeout. Reloadable (SIGHUP).
+handshakes:
+  try_interval: {{HS_TRY_INTERVAL}}
+  retries: {{HS_RETRIES}}
+  trigger_buffer: {{HS_TRIGGER_BUFFER}}
+  query_buffer: {{HS_QUERY_BUFFER}}
+
 # Logging
 # Routines is the number of thread pairs to run that consume from the tun and UDP queues.
 # Default: 1 (single-threaded). Set to 4 for multi-core systems (Linux only).

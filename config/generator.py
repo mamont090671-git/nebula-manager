@@ -252,6 +252,10 @@ class ConfigGenerator:
         all_nodes: dict | None = None,
         network_name: str = "default",
         routines: int = 4,
+        hs_try_interval: str = "100ms",
+        hs_retries: int = 10,
+        hs_trigger_buffer: int = 64,
+        hs_query_buffer: int = 1024,
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
@@ -333,6 +337,21 @@ class ConfigGenerator:
         if not isinstance(routines, int) or routines < 1 or routines > 8:
             raise ValueError(f"routines должен быть целым числом 1-8, получено: {routines}")
         result = result.replace("{{ROUTINES}}", str(routines))
+        # handshakes: валидация + замена плейсхолдеров
+        import re as _re
+
+        if not _re.match(r"^\d+(ms|s|m)$", str(hs_try_interval)):
+            raise ValueError(f"handshakes.try_interval: формат числа+единицы (ms/s/m), получено: {hs_try_interval}")
+        if not isinstance(hs_retries, int) or hs_retries < 1 or hs_retries > 100:
+            raise ValueError(f"handshakes.retries: целое 1-100, получено: {hs_retries}")
+        if not isinstance(hs_trigger_buffer, int) or hs_trigger_buffer < 1 or hs_trigger_buffer > 65536:
+            raise ValueError(f"handshakes.trigger_buffer: целое 1-65536, получено: {hs_trigger_buffer}")
+        if not isinstance(hs_query_buffer, int) or hs_query_buffer < 1 or hs_query_buffer > 65536:
+            raise ValueError(f"handshakes.query_buffer: целое 1-65536, получено: {hs_query_buffer}")
+        result = result.replace("{{HS_TRY_INTERVAL}}", str(hs_try_interval))
+        result = result.replace("{{HS_RETRIES}}", str(hs_retries))
+        result = result.replace("{{HS_TRIGGER_BUFFER}}", str(hs_trigger_buffer))
+        result = result.replace("{{HS_QUERY_BUFFER}}", str(hs_query_buffer))
         # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов; пусто -> ключ закомментирован
         unsafe_routes_val = self.build_unsafe_routes(all_nodes or {}, node_name)
         result = result.replace("  # UNSAFE_ROUTES", unsafe_routes_val or "  #unsafe_routes:")

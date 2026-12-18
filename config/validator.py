@@ -86,6 +86,21 @@ class ConfigValidator:
             if not isinstance(routines, int) or routines < 1 or routines > 8:
                 return False, f"routines должен быть целым числом 1-8, получено: {routines}"
 
+            # handshakes: tuning рукопожатий (глобальная настройка сети)
+            hs = config_dict.get("handshakes", {}) or {}
+            ti = str(hs.get("try_interval", "100ms"))
+            if not re.match(r"^\d+(ms|s|m)$", ti):
+                return False, f"handshakes.try_interval: формат числа+единицы (ms/s/m), получено: {ti}"
+            retries = hs.get("retries", 10)
+            if not isinstance(retries, int) or retries < 1 or retries > 100:
+                return False, f"handshakes.retries: целое 1-100, получено: {retries}"
+            tb = hs.get("trigger_buffer", 64)
+            if not isinstance(tb, int) or tb < 1 or tb > 65536:
+                return False, f"handshakes.trigger_buffer: целое 1-65536, получено: {tb}"
+            qb = hs.get("query_buffer", 1024)
+            if not isinstance(qb, int) or qb < 1 or qb > 65536:
+                return False, f"handshakes.query_buffer: целое 1-65536, получено: {qb}"
+
             # node_name, ssh_target, ip_suffix, _map_id validation
             # (NODE_NAME_RE — модульный импорт из config.security, единый источник)
             # ЖЁСТКИЙ ЗАПРЕТ на дубли ip_suffix внутри сети —

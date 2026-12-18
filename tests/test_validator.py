@@ -429,6 +429,63 @@ class TestCheckCertsParsing:
         assert is_valid is False
         assert "routines должен быть целым числом 1-8" in err
 
+    def test_handshakes_valid_default(self):
+        """handshakes дефолты проходят."""
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is True
+
+    def test_handshakes_valid_custom(self):
+        """handshakes custom проходят."""
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "handshakes": {"try_interval": "200ms", "retries": 20, "trigger_buffer": 128, "query_buffer": 2048},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is True
+
+    def test_handshakes_invalid_try_interval(self):
+        """handshakes.try_interval='abc' -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "handshakes": {"try_interval": "abc"},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "handshakes.try_interval" in err
+
+    def test_handshakes_invalid_retries(self):
+        """handshakes.retries=0 -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "handshakes": {"retries": 0},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "handshakes.retries" in err
+
+    def test_handshakes_invalid_trigger_buffer(self):
+        """handshakes.trigger_buffer=0 -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "handshakes": {"trigger_buffer": 0},
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "handshakes.trigger_buffer" in err
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
