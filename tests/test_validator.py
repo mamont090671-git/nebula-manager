@@ -371,6 +371,64 @@ class TestCheckCertsParsing:
             )
             assert is_valid is False, f"Should reject: {fp}"
 
+    def test_routines_valid(self):
+        """routines=4 (валидно по умолчанию)."""
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "routines": 4,
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is True
+
+    def test_routines_valid_custom(self):
+        """routines=6 (валидно)."""
+        is_valid, _ = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "routines": 6,
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is True
+
+    def test_routines_invalid_zero(self):
+        """routines=0 -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "routines": 0,
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "routines должен быть целым числом 1-8" in err
+
+    def test_routines_invalid_too_high(self):
+        """routines=9 -> ошибка (максимум 8)."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "routines": 9,
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "routines должен быть целым числом 1-8" in err
+
+    def test_routines_invalid_string(self):
+        """routines='abc' -> ошибка."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "routines": "abc",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1}},
+            }
+        )
+        assert is_valid is False
+        assert "routines должен быть целым числом 1-8" in err
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -437,6 +437,31 @@ class TestPkiRemoteDir:
         assert parsed["pki"]["cert"] == "/etc/nebula-default/comp-1.crt"
         assert parsed["pki"]["key"] == "/etc/nebula-default/comp-1.key"
 
+    def test_render_config_routines_default(self, generator, template):
+        """routines по умолчанию = 4."""
+        result = generator.render_config(template, "test-node", {}, "host", {}, [], [])
+        assert "routines: 4" in result
+
+    def test_render_config_routines_custom(self, generator, template):
+        """routines=6 -> в конфиге routines: 6."""
+        result = generator.render_config(template, "test-node", {}, "host", {}, [], [], routines=6)
+        assert "routines: 6" in result
+
+    def test_render_config_routines_invalid_zero(self, generator, template):
+        """routines=0 -> ValueError."""
+        with pytest.raises(ValueError, match="routines должен быть целым числом 1-8"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], routines=0)
+
+    def test_render_config_routines_invalid_too_high(self, generator, template):
+        """routines=9 -> ValueError (максимум 8)."""
+        with pytest.raises(ValueError, match="routines должен быть целым числом 1-8"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], routines=9)
+
+    def test_render_config_routines_invalid_string(self, generator, template):
+        """routines='abc' -> ValueError."""
+        with pytest.raises(ValueError, match="routines должен быть целым числом 1-8"):
+            generator.render_config(template, "test-node", {}, "host", {}, [], [], routines="abc")
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
