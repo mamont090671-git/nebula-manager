@@ -786,8 +786,13 @@
             <input type="checkbox" id="nm-use-relays" style="width:auto;margin:0" /> Use relays
           </label>
         </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="nm-advanced" style="width:auto;margin:0" onchange="toggleAdvancedFields()" /> Продвинутые настройки
+          </label>
+        </div>
         <div class="field"><label>SSH target (user@IP)</label><input id="nm-ssh-target" placeholder="root@192.168.1.10" /></div>
-        <div class="field"><label>Advertise Addrs <small style="color:var(--text-muted)">(ip:port, по одному на строку — port forwarding / multiple paths)</small></label><textarea id="nm-advertise-addrs" rows="3" placeholder="203.0.113.42:5555&#10;198.51.100.1:0"></textarea></div>
+        <div class="field" id="nm-adv-addrs-field" style="display:none"><label>Advertise Addrs <small style="color:var(--text-muted)">(ip:port, по одному на строку — port forwarding / multiple paths)</small></label><textarea id="nm-advertise-addrs" rows="3" placeholder="203.0.113.42:5555&#10;198.51.100.1:0"></textarea></div>
         <div class="field"><label>Description</label><textarea id="nm-desc" rows="2" placeholder="DeNode description"></textarea></div>
         <div id="node-error" style="font-size:12px;color:var(--red);margin-bottom:8px;min-height:16px;white-space:pre-wrap;word-break:break-word"></div>
         <div class="btns">
@@ -963,6 +968,6 @@
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=39"></script>
+    <script src="app.js?v=40"></script>
   </body>
 </html>

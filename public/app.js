@@ -1485,6 +1485,12 @@ function updateLhCheckboxVisibility() {
   if (field) field.style.display = (SERVER_ROLE === 'network') ? 'none' : '';
 }
 
+function toggleAdvancedFields() {
+  const adv_field = document.getElementById('nm-adv-addrs-field');
+  const checked = document.getElementById('nm-advanced').checked;
+  if (adv_field) adv_field.style.display = checked ? '' : 'none';
+}
+
 function openAddNode() {
   editingNode = null;
   clearNodeError();
@@ -1506,6 +1512,8 @@ function openAddNode() {
   document.getElementById('nm-is-lh').checked = false;
   document.getElementById('nm-is-relay').checked = false;
   document.getElementById('nm-use-relays').checked = false;
+  document.getElementById('nm-advanced').checked = false;
+  toggleAdvancedFields();
   onLhToggle();
   document.getElementById('nm-ip-public').value = '';
   document.getElementById('nm-ip-local').value = '';
@@ -1598,6 +1606,10 @@ function openEditNode(id) {
   if (n.is_lh) { document.getElementById('nm-type').value = 'server'; }
   document.getElementById('nm-is-relay').checked = !!n.is_relay;
   document.getElementById('nm-use-relays').checked = !!n.use_relays;
+  // Продвинутые настройки: чекбокс включён если есть advertise_addrs
+  const has_adv_addrs = !!(n.advertise_addrs && n.advertise_addrs.length);
+  document.getElementById('nm-advanced').checked = has_adv_addrs;
+  toggleAdvancedFields();
   document.getElementById('nm-ip-public').value = n.ip_public || '';
   document.getElementById('nm-ip-local').value = n.ip_local || '';
   document.getElementById('nm-ssh-target').value = n.ssh_target || '';
