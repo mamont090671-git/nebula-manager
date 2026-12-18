@@ -2212,6 +2212,8 @@ async function openNetSettings() {
 
     document.getElementById('ns-ca-pem').value = currentNetSettings['ca_pem'] || '';
     document.getElementById('ns-in-pub').value = currentNetSettings['in_pub'] || '';
+    // routines: глобальная настройка сети (дефолт 4)
+    document.getElementById('ns-routines').value = currentNetSettings['routines'] || 4;
 
     // CA passphrase — не храним в браузере, поле пустое
     // Пользователь вводит при необходимости генерации/сохранения
@@ -2234,6 +2236,14 @@ async function saveNetSettings() {
 
   currentNetSettings['ca_pem'] = document.getElementById('ns-ca-pem').value.trim();
   currentNetSettings['in_pub'] = document.getElementById('ns-in-pub').value.trim();
+
+  // routines: валидация (1-8) + чтение
+  const routines = parseInt(document.getElementById('ns-routines').value);
+  if (isNaN(routines) || routines < 1 || routines > 8) {
+    showStatus('Routines должен быть числом 1-8', false);
+    return;
+  }
+  currentNetSettings['routines'] = routines;
 
   // CA passphrase — сохранить в .env
   const pp = document.getElementById('ns-ca-passphrase').value.trim();

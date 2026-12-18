@@ -20,7 +20,12 @@
         --green-hover: #56d364;
         --red: #f85149;
         --red-hover: #ff6e6a;
-        --yellow: #d29922;
+        --yel
+        <div class="field">
+          <label>Routines (потоки обработки, 1-8, только Linux)</label>
+          <input type="number" id="ns-routines" min="1" max="8" value="4" />
+          <small>Максимум рекомендуется: CPU cores / 2. По умолчанию: 4</small>
+        </div>low: #d29922;
         --purple: #bc8cff;
         --text: #e6edf3;
         --text-dim: #8b949e;
@@ -941,6 +946,6 @@
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
-    <script src="app.js?v=36"></script>
+    <script src="app.js?v=37"></script>
   </body>
 </html>
