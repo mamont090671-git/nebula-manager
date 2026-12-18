@@ -89,6 +89,8 @@ def import_map(data: dict, request: Request):
     # хранилища/payload: boot-файл мог быть записан без dev, load_config() возвращает
     # None на конфиге без lighthouse — здесь dev всегда приводится к net-name.
     config["dev"] = shared.current_net_name()
+    # routines: глобальная настройка сети (из payload или дефолт 4)
+    config["routines"] = data.get("routines", 4)
     new_lighthouse = {}
     new_hosts = {}
 
@@ -288,4 +290,4 @@ def export_map():
     if not links:
         links = []
 
-    return {"nodes": nodes, "links": links, "cloud": cloud}
+    return {"nodes": nodes, "links": links, "cloud": cloud, "routines": config.get("routines", 4)}

@@ -81,6 +81,11 @@ class ConfigValidator:
                     return False, f"Невалидный relay_server IP: {ip}"
                 seen.add(ip)
 
+            # routines: глобальная настройка сети (многопоточность обработки пакетов, только Linux)
+            routines = config_dict.get("routines", 4)
+            if not isinstance(routines, int) or routines < 1 or routines > 8:
+                return False, f"routines должен быть целым числом 1-8, получено: {routines}"
+
             # node_name, ssh_target, ip_suffix, _map_id validation
             # (NODE_NAME_RE — модульный импорт из config.security, единый источник)
             # ЖЁСТКИЙ ЗАПРЕТ на дубли ip_suffix внутри сети —

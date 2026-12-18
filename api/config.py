@@ -238,6 +238,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
     net_name = shared.current_net_name()
     network_dev = config.get("dev") or net_name
+    # routines: глобальная настройка сети (многопоточность обработки пакетов, только Linux)
+    routines = config.get("routines", 4)
     # фолбэк — СВОЯ подсеть текущей сети, а не чужая константа.
     # _overlay_cidrs_of() извлекает base_ipv4/base_ipv6 или nebula_ip узлов (v4→/24, v6→/64);
     # sorted() ставит IPv4 первым — правила gateway-setup.sh IPv4, а IPv6 валиден
@@ -270,6 +272,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
                 network_name=net_name,
+                routines=routines,
             )
             node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -300,6 +303,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
                 network_name=net_name,
+                routines=routines,
             )
             node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)

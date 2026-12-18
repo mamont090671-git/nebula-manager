@@ -66,6 +66,11 @@ tunnels:
   inactivity_timeout: 10m
 
 # Logging
+# Routines is the number of thread pairs to run that consume from the tun and UDP queues.
+# Default: 1 (single-threaded). Set to 4 for multi-core systems (Linux only).
+# Maximum recommended: CPU cores / 2. Not reloadable.
+routines: {{ROUTINES}}
+
 logging:
   level: info
   format: text

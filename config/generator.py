@@ -251,6 +251,7 @@ class ConfigGenerator:
         network_subnet: str = "192.168.10.0/24",
         all_nodes: dict | None = None,
         network_name: str = "default",
+        routines: int = 4,
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
@@ -328,6 +329,10 @@ class ConfigGenerator:
         )
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
+        # routines: валидация + замена плейсхолдера
+        if not isinstance(routines, int) or routines < 1 or routines > 8:
+            raise ValueError(f"routines должен быть целым числом 1-8, получено: {routines}")
+        result = result.replace("{{ROUTINES}}", str(routines))
         # unsafe_routes: маршруты ДРУГИХ узлов-шлюзов; пусто -> ключ закомментирован
         unsafe_routes_val = self.build_unsafe_routes(all_nodes or {}, node_name)
         result = result.replace("  # UNSAFE_ROUTES", unsafe_routes_val or "  #unsafe_routes:")
