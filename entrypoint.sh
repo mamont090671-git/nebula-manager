@@ -59,8 +59,8 @@ NEBULA_MANAGER_LOG_LEVEL=INFO
 # Защитные флаги
 ALLOW_ENV_EDIT=true
 ALLOW_SHUTDOWN=true
-ALLOW_DEPLOY=true
-ALLOW_NETWORKS=true
+ALLOW_DEPLOY=false
+ALLOW_NETWORKS=false
 EOF
     chmod 600 "$ENV_FILE"
     echo "[entrypoint] .env создан: $ENV_FILE"
