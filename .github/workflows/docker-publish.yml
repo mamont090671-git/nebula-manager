@@ -5,7 +5,7 @@ on:
     tags: ['v*']
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # полная история для генерации changelog
 
       - name: Docker meta
         id: meta
@@ -48,3 +50,49 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: false
+
+      - name: Generate changelog
+        id: changelog
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          # Найти предыдущий тег
+          PREV_TAG=$(git tag --sort=-version:refname | grep -A1 "^${GITHUB_REF_NAME}$" | tail -1)
+          if [ "$PREV_TAG" == "$GITHUB_REF_NAME" ]; then
+            PREV_TAG=""
+          fi
+
+          # Сгенерировать changelog из коммитов
+          if [ -n "$PREV_TAG" ]; then
+            COMMITS=$(git log --oneline --no-merges "${PREV_TAG}..HEAD" | sed 's/^[a-f0-9]* /- /')
+          else
+            COMMITS=$(git log --oneline --no-merges -20 | sed 's/^[a-f0-9]* /- /')
+          fi
+
+          # Сгруппировать по типу (feat/fix/docs/etc)
+          FEATURES=$(echo "$COMMITS" | grep '^- feat' | sed 's/^- feat\(([^)]*)\): /- /' || true)
+          FIXES=$(echo "$COMMITS" | grep '^- fix' | sed 's/^- fix\(([^)]*)\): /- /' || true)
+          DOCS=$(echo "$COMMITS" | grep '^- docs' | sed 's/^- docs\(([^)]*)\): /- /' || true)
+          OTHER=$(echo "$COMMITS" | grep -v '^- feat\|^- fix\|^- docs\|^- test\|^- ci\|^- chore\|^- refactor' | sed 's/^- //' || true)
+
+          # Собрать notes
+          NOTES="## What's Changed\n\n"
+          [ -n "$FEATURES" ] && NOTES="${NOTES}### Features\n${FEATURES}\n\n"
+          [ -n "$FIXES" ] && NOTES="${NOTES}### Bug Fixes\n${FIXES}\n\n"
+          [ -n "$DOCS" ] && NOTES="${NOTES}### Documentation\n${DOCS}\n\n"
+          [ -n "$OTHER" ] && NOTES="${NOTES}### Other Changes\n${OTHER}\n\n"
+          NOTES="${NOTES}**Full Changelog**: https://github.com/${{ github.repository }}/compare/${PREV_TAG}...${GITHUB_REF_NAME}"
+
+          echo "notes<<EOF" >> $GITHUB_OUTPUT
+          echo -e "$NOTES" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        uses: actions/create-release@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ github.ref_name }}
+          release_name: ${{ github.ref_name }}
+          body: ${{ steps.changelog.outputs.notes }}
+          draft: false
+          prerelease: false
