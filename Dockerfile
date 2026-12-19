@@ -80,5 +80,14 @@ EXPOSE ${NEBULA_MANAGER_PORT}
 ENV NEBULA_MANAGER_HOST=0.0.0.0
 ENV NEBULA_MANAGER_PORT=${NEBULA_MANAGER_PORT}
 
+# Metadata labels
+LABEL org.opencontainers.image.title="nebula-manager" \
+      org.opencontainers.image.description="Visual manager for Nebula VPN: deployment, gateway setup, CA rotation" \
+      org.opencontainers.image.url="https://github.com/mamont090671-git/nebula-manager" \
+      org.opencontainers.image.documentation="https://github.com/mamont090671-git/nebula-manager/blob/master/README.md" \
+      org.opencontainers.image.vendor="mamont090671-git" \
+      org.opencontainers.image.licenses="MIT" \
+      quickstart="sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output && sudo chown -R 999:999 /opt/nebula-manager-* && docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest"
+
 # Entrypoint: автоматически создаёт дефолтные файлы при первом запуске
 ENTRYPOINT ["/app/entrypoint.sh"]
