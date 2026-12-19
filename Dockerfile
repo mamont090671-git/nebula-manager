@@ -61,11 +61,13 @@ COPY --from=builder /build/templates/ templates/
 COPY --from=builder /build/public/ public/
 COPY enable-auth.sh .
 COPY --from=builder /build/fast_ping fast_ping
+COPY entrypoint.sh .
 
 # Директории для монтирования
 RUN mkdir -p /app/output /app/for-all /app/templates /app/networks /app/data && \
     chown -R nebula:nebula /app && \
-    chmod 0700 /app/output /app/networks /app/data
+    chmod 0700 /app/output /app/networks /app/data && \
+    chmod +x /app/entrypoint.sh
 
 # fast_ping: file caps для non-root ICMP (после chown — он может сбрасывать xattr)
 RUN setcap cap_net_raw+ep /app/fast_ping
@@ -78,7 +80,5 @@ EXPOSE ${NEBULA_MANAGER_PORT}
 ENV NEBULA_MANAGER_HOST=0.0.0.0
 ENV NEBULA_MANAGER_PORT=${NEBULA_MANAGER_PORT}
 
-# shell-форма CMD — ENV NEBULA_MANAGER_HOST/PORT читаются при старте
-# контейнера (раньше порт был захардкожен, ENV были мёртвыми). Значения по
-# умолчанию подставляются из ENV выше; docker run -e переопределяет.
-CMD ["sh", "-c", "uvicorn main:app --host \"${NEBULA_MANAGER_HOST:-0.0.0.0}\" --port \"${NEBULA_MANAGER_PORT:-3000}\""]
+# Entrypoint: автоматически создаёт дефолтные файлы при первом запуске
+ENTRYPOINT ["/app/entrypoint.sh"]
