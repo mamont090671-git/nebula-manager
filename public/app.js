@@ -116,13 +116,13 @@ let ALLOW_NETWORKS_FLAG = true;
 function renderNetTabs() {
   const row = document.getElementById('net-tabs-row');
   const btn = document.getElementById('btn-networks');
-  const currentNetEl = document.getElementById('current-network');
+  const networkNameEl = document.getElementById('network-name-overlay');
   if (!row) return;
   console.log('[renderNetTabs] SERVER_ROLE:', SERVER_ROLE, 'NETWORK_LIST:', NETWORK_LIST, 'NET_NAMES:', NET_NAMES);
   if (SERVER_ROLE !== 'super') {
     row.style.display = 'none';
     if (btn) btn.style.display = 'none';
-    if (currentNetEl) currentNetEl.textContent = '';
+    if (networkNameEl) networkNameEl.textContent = '';
     updateCaRotateButtonVisibility();
     return;
   }
@@ -137,10 +137,10 @@ function renderNetTabs() {
   row.innerHTML = nets.map(n =>
     '<button class="net-tab' + (n === ACTIVE_NETWORK ? ' active' : '') + '" onclick="setActiveNetwork(\'' + n + '\')">' + esc(NET_NAMES[n] || n) + '</button>'
   ).join('');
-  // Индикатор текущей сети в тулбаре
-  if (currentNetEl) {
+  // Название текущей сети НА КАРТЕ (крупный оверлей сверху по центру)
+  if (networkNameEl) {
     const currentName = NET_NAMES[ACTIVE_NETWORK] || ACTIVE_NETWORK;
-    currentNetEl.textContent = currentName;
+    networkNameEl.textContent = currentName;
   }
 }
 
