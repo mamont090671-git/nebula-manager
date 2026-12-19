@@ -297,3 +297,58 @@ volumes:
 
 Контейнер автоматически подхватит `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
 Отпечатки новых серверов пишутся в `/tmp/nebula_known_hosts` (не в read-only том).
+
+
+## Логирование
+
+Приложение использует стандартный модуль `logging` Python.
+
+### Уровни логирования
+
+- **INFO**: обычные операции (создание сетей, деплой, генерация конфигов, создание токенов)
+- **WARNING**: ошибки валидации, попытки доступа с недостаточными правами, отключённые функции
+- **ERROR**: исключения, сбои операций
+
+### Что логируется
+
+- Все API запросы (метод, путь, параметры)
+- Критические операции:
+  - Создание/удаление сетей (`api/networks.py`)
+  - Создание/отзыв токенов (`api/tokens.py`)
+  - Генерация CA и сертификатов (`api/certs.py`)
+  - Деплой на узлы (`api/deploy.py`)
+  - Генерация конфигурации (`api/config.py`)
+  - Shutdown и ротация токена (`api/misc.py`)
+- Ошибки валидации конфигурации (`config/validator.py`)
+- Ошибки сохранения конфигурации (`api/shared.py`)
+- Миграции при старте приложения (`main.py`)
+
+### Что НЕ логируется
+
+- Токены, пароли, приватные ключи
+- Полные тела запросов (только параметры: имя сети, hash8 токена)
+- Содержимое конфигурации (только факты валидации)
+
+### Примеры логов
+
+```
+2026-12-19 10:30:15 [INFO] api.networks: Creating network: user=super, network=default
+2026-12-19 10:30:15 [INFO] api.networks: Network created successfully: test-net
+2026-12-19 10:31:22 [WARNING] config.validator: Validation failed: no lighthouses in config
+2026-12-19 10:32:45 [INFO] api.tokens: Token creation request: user=super, network=test-net, ttl_days=30
+2026-12-19 10:32:45 [INFO] api.tokens: Token created successfully: network=test-net
+```
+
+### Настройка логирования
+
+Логирование настраивается в `main.py` через `logging.basicConfig()`:
+
+```python
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+```
+
+Для production рекомендуется настроить rotation через `logrotate` или Docker logging driver.

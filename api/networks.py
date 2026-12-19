@@ -8,6 +8,7 @@
 - админ сети: видит только свою сеть (фильтр по identity), создание — только своей.
 """
 
+import logging
 import shutil
 
 import yaml
@@ -17,6 +18,8 @@ from config.security import purge_network_tokens, validate_network_name
 from config.server_config import atomic_write_text, write_lock
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/networks", tags=["networks"])
 
@@ -85,13 +88,16 @@ async def create_network(request: Request):
 
     Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
     """
+    ident = _identity(request)
+    logger.info(f"Creating network: user={ident.get('role')}, network={ident.get('network')}")
+
     # создание сетей опционально (ALLOW_NETWORKS в .env).
     # Удаление сетей и выдача токенов НЕ гейтятся — по требованию.
     from config.server_config import allow_networks
 
     if not allow_networks():
+        logger.warning("Network creation attempted but disabled (ALLOW_NETWORKS=false)")
         raise HTTPException(status_code=403, detail="Network creation is disabled. Set ALLOW_NETWORKS=true in .env")
-    ident = _identity(request)
     body = await shared._json_body(request)
     name = str(body.get("name", ""))
     try:
@@ -148,7 +154,10 @@ async def create_network(request: Request):
 def delete_network(request: Request, name: str):
     """Удалить сеть (только супер-админ): networks/<name>.yaml + output/<name>/."""
     ident = _identity(request)
+    logger.info(f"Deleting network: user={ident.get('role')}, network={name}")
+
     if ident.get("role") != "super":
+        logger.warning(f"Network deletion attempted by non-super user: {ident.get('role')}")
         raise HTTPException(status_code=403, detail="super-admin required")
     if name == "default":
         raise HTTPException(status_code=409, detail="Сеть 'default' (config-nebula.yaml) не удаляется")
@@ -169,4 +178,5 @@ def delete_network(request: Request, name: str):
     out = shared.OUTPUT_DIR / name
     if out.exists():
         shutil.rmtree(out)
+    logger.info(f"Network deleted successfully: {name}, tokens_purged={tokens_purged}")
     return {"ok": True, "name": name, "tokens_purged": tokens_purged}

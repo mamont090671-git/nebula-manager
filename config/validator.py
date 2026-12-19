@@ -4,10 +4,13 @@ Wraps validators.py logic from nebula-config.
 """
 
 import ipaddress
+import logging
 import re
 
 from api import shared
 from config.security import NETWORK_NAME_RE, NODE_NAME_RE
+
+logger = logging.getLogger(__name__)
 
 # классы типов для обязательного IP (маппинг утверждён
 # пользователем): локальный класс обязан иметь ip_local; небула-класс (server/pc/
@@ -38,6 +41,7 @@ class ConfigValidator:
             # Проверка: хотя бы один lighthouse с nebula_ip обязателен
             lighthouses = config_dict.get("lighthouse", {})
             if not lighthouses:
+                logger.warning("Validation failed: no lighthouses in config")
                 return False, "Необходимо хотя бы один lighthouse"
             has_ip = False
             for lh in lighthouses.values():

@@ -1,5 +1,6 @@
 """Environment variable management endpoints."""
 
+import logging
 import time
 
 from fastapi import APIRouter, HTTPException, Request
@@ -7,6 +8,8 @@ from fastapi import APIRouter, HTTPException, Request
 from config.server_config import allow_env_edit, load_env_file  # noqa: E402
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/env", tags=["env"])
 

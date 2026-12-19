@@ -3,6 +3,7 @@
 import contextlib
 import contextvars
 import json
+import logging
 import os
 import shutil
 from pathlib import Path
@@ -24,6 +25,8 @@ from config.server_config import (  # noqa: E402
     load_env_file,
     write_lock,
 )
+
+logger = logging.getLogger(__name__)
 
 # ── Nebula defaults ──
 NEBULA_DEFAULT_PORT = 4242  # стандартный порт Nebula (listen: 0.0.0.0:4242)
@@ -156,6 +159,7 @@ def save_validated_config(data: dict) -> None:
     """
     is_valid, error = val.validate(data)
     if not is_valid:
+        logger.warning(f"Config validation failed: {error}")
         raise ValueError(error)
     # ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей между сетями:
     # маяк поднимает отдельный TUN на каждую сеть; одинаковые/пересекающиеся подсети

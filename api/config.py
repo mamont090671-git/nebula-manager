@@ -2,6 +2,7 @@
 
 import asyncio
 import ipaddress
+import logging
 import os
 import shlex
 import shutil
@@ -16,6 +17,8 @@ from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, r
 from config.server_config import CONFIG_FILENAME, atomic_write_text
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -111,10 +114,15 @@ def get_template():
 @router.post("/generate")
 async def generate_configs(request: Request):
     """Generate configs + certs + binaries for all nodes."""
+    identity = getattr(request.state, "identity", None)
+    logger.info(f"Config generation request: user={identity}")
+
     body = await shared._json_body(request)
     # Весь генератор (download CA-бинарника, subprocess nebula-cert, рендер) — в thread,
     # чтобы не блокировать event loop на время генерации.
-    return await asyncio.to_thread(_generate_configs_impl, body, shared.is_network_admin(request))
+    result = await asyncio.to_thread(_generate_configs_impl, body, shared.is_network_admin(request))
+    logger.info(f"Config generation completed: user={identity}, nodes={result.get('generated', 0)}")
+    return result
 
 
 def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:

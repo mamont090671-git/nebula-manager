@@ -1,5 +1,6 @@
 """Ping endpoints: fast_ping по всем IPv4-адресам карточек узлов."""
 
+import logging
 import re
 import subprocess
 
@@ -7,6 +8,8 @@ import yaml
 from fastapi import APIRouter, HTTPException
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/ping", tags=["ping"])
 

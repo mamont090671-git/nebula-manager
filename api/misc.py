@@ -2,17 +2,20 @@
 
 import io
 import json
+import logging
 import os
 import signal
 import tarfile
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from config.server_config import allow_shutdown, atomic_write_text  # noqa: E402
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["misc"])
 
@@ -97,18 +100,28 @@ def flags_status():
 
 
 @router.post("/shutdown")
-def shutdown():
+def shutdown(request: Request):
     """Graceful shutdown. Requires ALLOW_SHUTDOWN=true."""
+    identity = getattr(request.state, "identity", None)
+    logger.info(f"Shutdown request: user={identity}")
+
     if not allow_shutdown():
+        logger.warning(f"Shutdown attempted but disabled: user={identity}")
         raise HTTPException(status_code=403, detail="Shutdown is disabled. Set ALLOW_SHUTDOWN=true in .env")
+
+    logger.info(f"Shutdown initiated: user={identity}")
     os.kill(os.getpid(), signal.SIGTERM)
     return {"ok": True, "message": "Shutting down..."}
 
 
 @router.post("/auth/rotate")
-def auth_rotate():
+def auth_rotate(request: Request):
     """Rotate API token. Только супер-админ (эндпоинт в _SERVER_ONLY_PREFIXES, main.py)."""
     from config.security import rotate_token
 
+    identity = getattr(request.state, "identity", None)
+    logger.info(f"Token rotation request: user={identity}")
+
     new_token = rotate_token()
+    logger.info(f"Token rotated successfully: user={identity}")
     return {"ok": True, "message": "Token rotated", "new_token": new_token}

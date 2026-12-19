@@ -3,6 +3,7 @@
 import datetime
 import io
 import json
+import logging
 import os
 import subprocess
 import tarfile
@@ -15,6 +16,8 @@ from config.generator import run_ca_cmd
 
 from . import shared
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/certs", tags=["certs"])
 
 
@@ -22,6 +25,9 @@ router = APIRouter(prefix="/api/certs", tags=["certs"])
 async def generate_ca(request: Request):
     """Generate CA certificate (with optional passphrase)."""
     import asyncio
+
+    identity = getattr(request.state, "identity", None)
+    logger.info(f"CA generation request: user={identity}")
 
     # единый разбор тела — битый JSON → 400,
     # пустое тело → {}, не-объект → {}

@@ -4,11 +4,15 @@
 Открытый текст показывается ОДИН раз — в ответе на POST /api/tokens.
 """
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Request
 
 from config.security import issue_token, list_tokens, revoke_token, validate_network_name
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/tokens", tags=["tokens"])
 
@@ -21,6 +25,7 @@ def _require_super(request: Request) -> None:
     """Доступ к управлению токенами — только супер-админу."""
     identity = getattr(request.state, "identity", None)
     if not identity or identity.get("role") != "super":
+        logger.warning(f"Super-admin access attempted by: {identity}")
         raise HTTPException(status_code=403, detail="super-admin required")
 
 
@@ -35,9 +40,11 @@ def get_tokens(request: Request):
 async def create_token(request: Request):
     """Выдать токен админу сети. Открытый текст возвращается ОДИН раз."""
     _require_super(request)
+    identity = getattr(request.state, "identity", None)
     body = await shared._json_body(request)
     network = str(body.get("network", ""))
     ttl_days = body.get("ttl_days", 30)
+    logger.info(f"Token creation request: user={identity}, network={network}, ttl_days={ttl_days}")
     try:
         ttl_days = int(ttl_days)
     except (TypeError, ValueError):
@@ -54,6 +61,7 @@ async def create_token(request: Request):
             detail="Сеть 'default' — сеть супер-админа; админ-токены выдаются только для именованных сетей",
         )
     issued = issue_token(network, ttl_days)
+    logger.info(f"Token created successfully: network={network}")
     resp = {"network": network, "note": "shown once — save it now"}
     resp[_PLAIN_KEY] = issued
     return resp

@@ -2,6 +2,7 @@
 
 import contextlib
 import ipaddress
+import logging
 import re
 import socket
 import subprocess
@@ -13,6 +14,8 @@ from config.generator import PHYSICAL_TYPES, _norm_groups
 from config.server_config import atomic_write_text
 
 from . import shared
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/map", tags=["map"])
 
