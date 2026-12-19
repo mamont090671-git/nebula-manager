@@ -1,6 +1,7 @@
 #!/bin/sh
 # nebula-manager — entrypoint для контейнера
-# Автоматически создаёт дефолтные файлы при первом запуске
+# Автоматически создаёт дефолтные файлы при первом запуске.
+# Работает из коробки: с монтированием и без.
 
 set -e
 
@@ -9,7 +10,25 @@ ENV_FILE="$DATA_DIR/.env"
 CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
 
 # Создать директорию если её нет
-mkdir -p "$DATA_DIR"
+mkdir -p "$DATA_DIR" 2>/dev/null || true
+
+# Если нет прав на запись — попробовать исправить
+if [ ! -w "$DATA_DIR" ]; then
+    chown -R "$(id -u):$(id -g)" "$DATA_DIR" 2>/dev/null || true
+    chmod 700 "$DATA_DIR" 2>/dev/null || true
+fi
+
+# Если всё ещё нет прав — использовать временную директорию
+if [ ! -w "$DATA_DIR" ]; then
+    echo "[entrypoint] ВНИМАНИЕ: нет прав на запись в $DATA_DIR"
+    echo "[entrypoint] Использую /tmp/nebula-data вместо этого"
+    echo "[entrypoint] Чтобы данные были на хосте, выполни на машине:"
+    echo "[entrypoint]   sudo chown -R 1000:1000 /opt/nebula-manager-data"
+    DATA_DIR="/tmp/nebula-data"
+    ENV_FILE="$DATA_DIR/.env"
+    CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
+    mkdir -p "$DATA_DIR"
+fi
 
 # Сгенерировать .env если его нет
 if [ ! -f "$ENV_FILE" ]; then
