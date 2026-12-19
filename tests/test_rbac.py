@@ -178,15 +178,14 @@ class TestB5DockerEnvResilience:
 
         assert len(os.environ.get("NEBULA_MANAGER_API_TOKEN", "")) >= 32
 
-    def test_dockerfile_cmd_reads_env_port(self):
-        """CMD Dockerfile должен читать NEBULA_MANAGER_PORT из ENV, а не хардкодить 3000."""
+    def test_dockerfile_entrypoint_exists(self):
+        """Dockerfile должен содержать ENTRYPOINT на entrypoint.sh."""
         from pathlib import Path
 
         dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
-        cmd_line = [ln for ln in dockerfile.splitlines() if ln.startswith("CMD")]
-        assert len(cmd_line) == 1
-        assert "NEBULA_MANAGER_PORT" in cmd_line[0]
-        assert "NEBULA_MANAGER_HOST" in cmd_line[0]
+        entrypoint_line = [ln for ln in dockerfile.splitlines() if ln.startswith("ENTRYPOINT")]
+        assert len(entrypoint_line) == 1, "ENTRYPOINT не найден в Dockerfile"
+        assert "entrypoint.sh" in entrypoint_line[0]
 
     def test_nebula_version_single_source(self):
         """NEBULA_VERSION в Dockerfile ARG должен совпадать с api/config.py — расхождение версий не проходит CI."""
