@@ -42,12 +42,12 @@ def _write_env(tmp_path, **flags):
     (tmp_path / ".env").write_text("\n".join(lines) + "\n")
 
 
-def test_flags_default_true(client, env_dir):
-    """Дефолт: ключей в .env нет → оба флага True (поведение не меняется)."""
+def test_flags_default_false(client, env_dir):
+    """Дефолт: ключей в .env нет → оба флага False (fail-closed)."""
     _write_env(env_dir)  # пустой .env
     r = client.get("/api/flags-status")
     assert r.status_code == 200
-    assert r.json() == {"allow_deploy": True, "allow_networks": True}
+    assert r.json() == {"allow_deploy": False, "allow_networks": False}
 
 
 def test_flags_status_endpoint(client, env_dir):

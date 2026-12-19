@@ -248,16 +248,16 @@ def allow_shutdown() -> bool:
 def allow_deploy() -> bool:
     """массовый деплой (POST /api/deploy/push) опционален.
 
-    Дефолт True — текущее поведение сохраняется, пока админ явно не выставит
-    ALLOW_DEPLOY=false в .env. Индивидуальный деплой (deploy-single) НЕ гейтится.
+    Дефолт False (fail-closed) — массовый деплой разрешён только при явном
+    ALLOW_DEPLOY=true в .env. Индивидуальный деплой (deploy-single) НЕ гейтится.
     """
-    return _load_bool("ALLOW_DEPLOY", True)
+    return _load_bool("ALLOW_DEPLOY", False)
 
 
 def allow_networks() -> bool:
     """создание сетей (POST /api/networks) опционально.
 
-    Дефолт True; ALLOW_NETWORKS=false запрещает СОЗДАНИЕ сетей (удаление и
-    токены не гейтятся — по требованию).
+    Дефолт False (fail-closed); ALLOW_NETWORKS=true разрешает СОЗДАНИЕ сетей
+    (удаление и токены не гейтятся — по требованию).
     """
-    return _load_bool("ALLOW_NETWORKS", True)
+    return _load_bool("ALLOW_NETWORKS", False)

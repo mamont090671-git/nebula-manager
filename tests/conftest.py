@@ -48,11 +48,17 @@ def _hermetic_env(tmp_path, monkeypatch):
     Флаги ALLOW_DEPLOY/ALLOW_NETWORKS и токен читаются из _PROJECT_DIR/.env в
     момент вызова. Без этой фикстуры suite зависит от живого .env: если админ
     выставил флаги в false через админку, RBAC-тесты получают 403 вместо 200.
-    Патч на tmp_path → дефолты (флаги True), suite герметичен при любом .env.
+    Патч на tmp_path / "data" + .env с флагами true → suite герметичен при любом
+    .env и при любом дефолте кода (дефолты ALLOW_* = False, fail-closed).
+    Отдельный подкаталог "data" — чтобы тесты TestB5DockerEnvResilience, которые
+    патчат _get_project_dir на tmp_path напрямую, не конфликтовали с .env фикстуры.
     """
     import config.server_config as sc
 
-    monkeypatch.setattr(sc, "_PROJECT_DIR", tmp_path)
+    data_dir = tmp_path / "data"
+    data_dir.mkdir()
+    monkeypatch.setattr(sc, "_PROJECT_DIR", data_dir)
+    (data_dir / ".env").write_text("ALLOW_DEPLOY=true\nALLOW_NETWORKS=true\n")
 
 
 @pytest.fixture
