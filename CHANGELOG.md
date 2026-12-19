@@ -1,0 +1,67 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [v0.1.6] - 2026-12-19
+
+### Docker
+- feat: LABEL с инструкциями и ссылками на документацию в образе
+- fix: дефолты ALLOW_DEPLOY=false, ALLOW_NETWORKS=false в entrypoint.sh (fail-closed)
+- fix: entrypoint работает из коробки без ручного chown
+- feat: entrypoint — авто-создание .env и config-nebula.yaml при первом запуске
+- docs: полная инструкция по запуску контейнера (Docker, Podman, SELinux, Cockpit, troubleshooting, безопасность)
+- docs: .env.example актуализирован — LOG_LEVEL, TOKEN_EXPIRES_AT, override путей
+
+### UI
+- fix: название сети НА КАРТЕ (крупный оверлей)
+- feat: индикатор текущей сети в тулбаре
+- fix: цвет активной кнопки сетей
+- ui: все строки на английском (убраны русские placeholder/label)
+
+### Features
+- feat(advertise_addrs): P1-P7 — анонс дополнительных адресов (port forwarding, multiple paths)
+- feat(handshakes): P1-P8 — tuning рукопожатий (try_interval, retries, buffers)
+- feat(routines): P1-P6 — плейсхолдер, генератор, валидатор, хранение, API, UI
+- feat(flags): ALLOW_DEPLOY/ALLOW_NETWORKS дефолт False (fail-closed)
+- feat(logging): RotatingFileHandler для ограничения размера логов
+- feat(logging): уровень логирования через NEBULA_MANAGER_LOG_LEVEL в .env
+- feat(logging): P1-P5 — логирование API эндпоинтов
+- feat(run.sh): фоновый запуск с логированием в файл
+
+### Fixes
+- fix(routines): исправлен сломанный HTML в net-settings-modal
+- fix(generator): static_host_map — все маяки при пустом порте (fallback 4242)
+
+### Docs
+- docs: добавлены sections routines/handshakes/advertise_addrs в usage-EN.md и usage.md
+- docs(routines): P8 — README (EN/RU) многопоточность
+
+### Tests
+- test(routines): P7 — тесты генератора и валидатора
+- test(rbac): обновить тест под ENTRYPOINT вместо CMD
+
+## [v0.1.1] - 2026-12-17
+
+### Features
+- Multi-network + RBAC: изоляция сетей, per-network admin tokens
+- CA rotation without downtime: Dual-CA scenario (5 steps)
+- Gateway OS automation: ip_forward + firewall (ufw/firewalld/nft/iptables)
+- Archive-based deploy: "Unpack → run → forget" for SSH-less nodes
+- Visual topology editor: 100000×100000px canvas, draggable nodes
+- 41 REST API endpoints
+- fast_ping: live ping status via C binary (pthreads, setcap CAP_NET_RAW)
+
+### Infrastructure
+- Multi-arch Docker image (amd64/arm64) on GHCR
+- CI: pytest matrix 3.11–3.14, ruff, docker publish
+- Atomic writes: tmp + fsync + rename
+- Two-level locking: threading.RLock + fcntl.flock
+
+## [v0.1.0] - 2026-12-14
+
+### Initial release
+- Visual topology editor for Nebula VPN
+- Node management (add/edit/delete)
+- Config generation and deployment
+- CA and certificate management
+- Web UI + REST API
