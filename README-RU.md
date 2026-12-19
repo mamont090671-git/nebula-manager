@@ -54,10 +54,20 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 **Docker** (готовый multi-arch образ тянется из GHCR, компиляция не нужна):
 
 ```bash
-docker compose up -d
+# 1. Создать папки и выставить владельца (UID 999 = пользователь nebula в контейнере)
+sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
+sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
+sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
+
+# 2. Запустить контейнер
+docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest
 ```
 
+При первом запуске контейнер автоматически создаст `.env` с API-токеном и дефолтный `config-nebula.yaml` в `/opt/nebula-manager-data/`. Токен — в файле `.env` (строка `NEBULA_MANAGER_API_TOKEN=***
+
 Образ: `ghcr.io/mamont090671-git/nebula-manager:latest` (при выпуске тега `vX.Y.Z` тег `latest` обновляется параллельно; версия закреплена за тегом `vX.Y.Z`). Сборка из исходников — через override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
+
+**Подробная инструкция** (Podman, SELinux, Cockpit, частые проблемы, безопасность): [docs/architecture.md](docs/architecture.md) → раздел «Docker».
 
 ## Базовый сценарий
 

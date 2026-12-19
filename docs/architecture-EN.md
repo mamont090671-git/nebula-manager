@@ -267,20 +267,143 @@ Mount **directories only** — single-file bind mounts break atomic writes: `os.
 
 The state directory is set via the `NEBULA_MANAGER_DATA_DIR` env (compose already sets `/app/data`; default is the project root, native runs are unaffected). Migration from the old layout (state in the project root): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
 
-### Without docker-compose
+### Directory permissions (IMPORTANT)
+
+The container runs as unprivileged user `nebula` with **UID 999**. If host directories are owned by root (or another UID) — the container cannot write to them, and data will be lost on restart.
+
+**Before first run** create directories and set ownership:
 
 ```bash
-docker build --build-arg TARGETARCH=amd64 --build-arg NEBULA_MANAGER_PORT=3000 -t nebula-manager .
-docker run -p 3000:3000 \
-  -v $(pwd)/data:/app/data \
-  -v $(pwd)/output:/app/output \
-  -v $(pwd)/for-all:/app/for-all \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
-  -e NEBULA_MANAGER_HOST=\$NEBULA_MANAGER_HOST \
-  -e NEBULA_MANAGER_PORT=\$NEBULA_MANAGER_PORT \
-  nebula-manager
+# Create directories on host
+sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
+
+# Set ownership to UID 999 (nebula user in container)
+sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
+
+# Permissions 700 — only owner can read/write
+sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
 ```
+
+**Why 999:** the image creates a system user `nebula` (`useradd -r`), which gets the first available system UID — 999. Verify: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
+
+**If directories are owned by another UID** — the container cannot create `.env` and `config-nebula.yaml`. Logs will show: `[entrypoint] WARNING: no write permission`. Data will go to `/tmp` inside the container and be lost on restart.
+
+### Running with Docker (terminal)
+
+```bash
+docker run -d \
+  --name nebula-manager \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  --cap-add NET_RAW \
+  -v /opt/nebula-manager-data:/app/data \
+  -v /opt/nebula-manager-output:/app/output \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
+  ghcr.io/mamont090671-git/nebula-manager:latest
+```
+
+On first start the container automatically:
+- Creates `.env` with API token in `/opt/nebula-manager-data/.env`
+- Creates default `config-nebula.yaml` in `/opt/nebula-manager-data/`
+- Creates `/opt/nebula-manager-output/ca/` and `/opt/nebula-manager-output/<node>/` for certificates and configs
+
+**API token** — in `/opt/nebula-manager-data/.env` (line `NEBULA_MANAGER_API_TOKEN=***
+
+### Running with Podman
+
+Podman uses SELinux by default. If host directories are not labeled for containers — SELinux will block writes. Solutions:
+
+**Option 1** — disable SELinux label for the volume (recommended):
+```bash
+sudo podman run -d \
+  --name nebula-manager \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  --cap-add NET_RAW \
+  --security-opt label=disable \
+  -v /opt/nebula-manager-data:/app/data \
+  -v /opt/nebula-manager-output:/app/output \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
+  ghcr.io/mamont090671-git/nebula-manager:latest
+```
+
+**Option 2** — label directory for containers (if `semanage` is installed):
+```bash
+sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-data(/.*)?"
+sudo restorecon -R /opt/nebula-manager-data
+# Same for output
+sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-output(/.*)?"
+sudo restorecon -R /opt/nebula-manager-output
+```
+
+**Option 3** — shared label `:z`:
+```bash
+-v /opt/nebula-manager-data:/app/data:z
+-v /opt/nebula-manager-output:/app/output:z
+```
+
+### Running via Cockpit
+
+1. Open Cockpit → **Podman/Docker containers** → **Create container**
+2. Fill in:
+   - **Name:** `nebula-manager`
+   - **Image:** `ghcr.io/mamont090671-git/nebula-manager:latest`
+   - **Command:** leave empty
+   - **Restart policy:** `Always`
+3. **Ports** tab: Host `3000` → Container `3000`
+4. **Volumes** tab (or **Integrations** → **Add volume**):
+   - `/opt/nebula-manager-data` → `/app/data`
+   - `/opt/nebula-manager-output` → `/app/output`
+5. **Environment** tab: `NEBULA_MANAGER_DATA_DIR` = `/app/data`
+6. Click **Create and Run**
+
+**Important:** before creating the container, run the directory creation command with `chown 999:999` (see "Directory permissions" section). Cockpit does not create directories automatically and does not set the correct owner.
+
+### Post-start verification
+
+```bash
+# Logs — should contain [entrypoint] lines
+sudo podman logs nebula-manager
+# or
+docker logs nebula-manager
+
+# Files on host
+sudo ls -la /opt/nebula-manager-data/
+# Expected: .env, config-nebula.yaml, .write.lock, networks/
+
+sudo ls -la /opt/nebula-manager-output/
+# Expected: ca/, <node-name>/
+```
+
+### Common issues
+
+| Symptom | Cause | Solution |
+|---------|-------|----------|
+| `[entrypoint] WARNING: no write permission` | Directories not owned by UID 999 | `sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output` |
+| Files not appearing in host directories | Container writes to `/tmp` inside itself | Check `chown 999:999`, recreate container |
+| `Permission denied` accessing directories as regular user | Directories with 700 permissions from UID 999 | Use `sudo` for reading, or `sudo chmod 755` |
+| Podman: SELinux blocks writes | Directories not labeled for container | `--security-opt label=disable` or `:z` |
+| `docker compose up` not working | No `docker-compose.yml` on host | Download: `wget https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/docker-compose.yml` |
+
+### Security
+
+**Why data should be on the host, not inside the container:**
+
+1. **CA key** (`/opt/nebula-manager-output/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
+2. **API token** (`/opt/nebula-manager-data/.env`) — access to web UI and REST API.
+3. **Network configuration** (`/opt/nebula-manager-data/config-nebula.yaml`) — topology, IP addresses, ports of all nodes.
+
+When stored on the host:
+- Container can be deleted/recreated — data remains
+- Access to files controlled via Unix permissions on host
+- Backup: simply copy directories
+- If container is compromised — keys on host protected by root permissions
+
+**Recommendations:**
+- Keep `/opt/nebula-manager-output` with `700` permissions (only UID 999)
+- Do not mount `~/.ssh` into container unless necessary
+- Use `--cap-add NET_RAW` only if ping from container is needed
+- Regular backups: `POST /api/backup/create` (super-admin)
 
 ### SSH Keys for Deploy
 

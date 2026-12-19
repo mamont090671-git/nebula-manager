@@ -55,10 +55,20 @@ Server: `http://127.0.0.1:3000`. The API token is generated on first run and wri
 **Docker** (ready multi-arch image is pulled from GHCR, no build needed):
 
 ```bash
-docker compose up -d
+# 1. Create directories and set ownership (UID 999 = nebula user in container)
+sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
+sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
+sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
+
+# 2. Run the container
+docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest
 ```
 
+On first start the container automatically creates `.env` with the API token and a default `config-nebula.yaml` in `/opt/nebula-manager-data/`. The token is in the `.env` file (line `NEBULA_MANAGER_API_TOKEN=***
+
 Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag release the `latest` tag is updated in parallel; the version is pinned by the `vX.Y.Z` tag). Build from source via override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
+
+**Full instructions** (Podman, SELinux, Cockpit, troubleshooting, security): [docs/architecture-EN.md](docs/architecture-EN.md) → section "Docker".
 
 ## Basic Scenario
 

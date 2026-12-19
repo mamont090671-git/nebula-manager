@@ -9,13 +9,18 @@ DATA_DIR="${NEBULA_MANAGER_DATA_DIR:-/app/data}"
 ENV_FILE="$DATA_DIR/.env"
 CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
 
-# Создать директорию если её нет
+# Создать директории если их нет
 mkdir -p "$DATA_DIR" 2>/dev/null || true
+mkdir -p /app/output 2>/dev/null || true
 
 # Если нет прав на запись — попробовать исправить
 if [ ! -w "$DATA_DIR" ]; then
     chown -R "$(id -u):$(id -g)" "$DATA_DIR" 2>/dev/null || true
     chmod 700 "$DATA_DIR" 2>/dev/null || true
+fi
+if [ ! -w /app/output ]; then
+    chown -R "$(id -u):$(id -g)" /app/output 2>/dev/null || true
+    chmod 700 /app/output 2>/dev/null || true
 fi
 
 # Если всё ещё нет прав — использовать временную директорию

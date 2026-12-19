@@ -265,20 +265,143 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Миграция со старого расклада (состояние в корне): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
 
-### Без docker-compose
+### Права на папки (ВАЖНО)
+
+Контейнер работает от непривилегированного пользователя `nebula` с **UID 999**. Если папки на хосте принадлежат root (или другому UID) — контейнер не сможет писать в них, и данные будут потеряны при перезапуске.
+
+**Перед первым запуском** создайте папки и выставьте владельца:
 
 ```bash
-docker build --build-arg TARGETARCH=amd64 --build-arg NEBULA_MANAGER_PORT=3000 -t nebula-manager .
-docker run -p 3000:3000 \
-  -v $(pwd)/data:/app/data \
-  -v $(pwd)/output:/app/output \
-  -v $(pwd)/for-all:/app/for-all \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  -e NEBULA_MANAGER_API_TOKEN=\$NEBULA_MANAGER_API_TOKEN \
-  -e NEBULA_MANAGER_HOST=\$NEBULA_MANAGER_HOST \
-  -e NEBULA_MANAGER_PORT=\$NEBULA_MANAGER_PORT \
-  nebula-manager
+# Создать папки на хосте
+sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
+
+# Выставить владельца UID 999 (пользователь nebula в контейнере)
+sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
+
+# Права 700 — только владелец может читать/писать
+sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
 ```
+
+**Почему 999:** в образе создан системный пользователь `nebula` (`useradd -r`), которому назначается первый свободный системный UID — 999. Проверить: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
+
+**Если папки принадлежат другому UID** — контейнер не сможет создать `.env` и `config-nebula.yaml`. В логах будет: `[entrypoint] ВНИМАНИЕ: нет прав на запись`. Данные уйдут в `/tmp` внутри контейнера и пропадут при перезапуске.
+
+### Запуск через Docker (терминал)
+
+```bash
+docker run -d \
+  --name nebula-manager \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  --cap-add NET_RAW \
+  -v /opt/nebula-manager-data:/app/data \
+  -v /opt/nebula-manager-output:/app/output \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
+  ghcr.io/mamont090671-git/nebula-manager:latest
+```
+
+При первом запуске контейнер автоматически:
+- Создаст `.env` с API-токеном в `/opt/nebula-manager-data/.env`
+- Создаст дефолтный `config-nebula.yaml` в `/opt/nebula-manager-data/`
+- Создаст `/opt/nebula-manager-output/ca/` и `/opt/nebula-manager-output/<узел>/` для сертификатов и конфигов
+
+**Токен API** — в файле `/opt/nebula-manager-data/.env` (строка `NEBULA_MANAGER_API_TOKEN=***
+
+### Запуск через Podman
+
+Podman использует SELinux по умолчанию. Если папки на хосте не помечены для контейнера — SELinux заблокирует запись. Решения:
+
+**Вариант 1** — отключить SELinux-метку для тома (рекомендуется):
+```bash
+sudo podman run -d \
+  --name nebula-manager \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  --cap-add NET_RAW \
+  --security-opt label=disable \
+  -v /opt/nebula-manager-data:/app/data \
+  -v /opt/nebula-manager-output:/app/output \
+  -e NEBULA_MANAGER_DATA_DIR=/app/data \
+  ghcr.io/mamont090671-git/nebula-manager:latest
+```
+
+**Вариант 2** — пометить папку как контейнерную (если установлен `semanage`):
+```bash
+sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-data(/.*)?"
+sudo restorecon -R /opt/nebula-manager-data
+# То же для output
+sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-output(/.*)?"
+sudo restorecon -R /opt/nebula-manager-output
+```
+
+**Вариант 3** — shared label `:z`:
+```bash
+-v /opt/nebula-manager-data:/app/data:z
+-v /opt/nebula-manager-output:/app/output:z
+```
+
+### Запуск через Cockpit
+
+1. Откройте Cockpit → **Podman/Docker containers** → **Create container**
+2. Заполните:
+   - **Name:** `nebula-manager`
+   - **Image:** `ghcr.io/mamont090671-git/nebula-manager:latest`
+   - **Command:** оставьте пустым
+   - **Restart policy:** `Always`
+3. Вкладка **Ports:** Host `3000` → Container `3000`
+4. Вкладка **Volumes** (или **Integrations** → **Add volume**):
+   - `/opt/nebula-manager-data` → `/app/data`
+   - `/opt/nebula-manager-output` → `/app/output`
+5. Вкладка **Environment:** `NEBULA_MANAGER_DATA_DIR` = `/app/data`
+6. Нажмите **Create and Run**
+
+**Важно:** перед созданием контейнера выполните команду создания папок с `chown 999:999` (см. раздел «Права на папки»). Cockpit не создаёт папки автоматически и не выставляет правильного владельца.
+
+### Проверка после запуска
+
+```bash
+# Логи — должны быть строки [entrypoint]
+sudo podman logs nebula-manager
+# или
+docker logs nebula-manager
+
+# Файлы на хосте
+sudo ls -la /opt/nebula-manager-data/
+# Ожидаемый вывод: .env, config-nebula.yaml, .write.lock, networks/
+
+sudo ls -la /opt/nebula-manager-output/
+# Ожидаемый вывод: ca/, <имя-узла>/
+```
+
+### Частые проблемы
+
+| Симптом | Причина | Решение |
+|---------|---------|---------|
+| `[entrypoint] ВНИМАНИЕ: нет прав на запись` | Папки принадлежат не UID 999 | `sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output` |
+| Файлы не появляются в папках на хосте | Контейнер пишет в `/tmp` внутри себя | Проверить `chown 999:999`, пересоздать контейнер |
+| `Permission denied` при доступе к папкам из-под обычного пользователя | Папки с правами 700 от UID 999 | Использовать `sudo` для чтения, или `sudo chmod 755` |
+| Podman: SELinux блокирует запись | Папки не помечены для контейнера | `--security-opt label=disable` или `:z` |
+| `docker compose up` не работает | Нет `docker-compose.yml` на хосте | Скачать: `wget https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/docker-compose.yml` |
+
+### Безопасность
+
+**Почему данные должны быть на хосте, а не внутри контейнера:**
+
+1. **CA-ключ** (`/opt/nebula-manager-output/ca/ca.key`) — закрытый ключ сертификата authority. Если скомпрометирован — можно подписать сертификат на любой узел mesh-сети и получить доступ ко всему трафику.
+2. **API-токен** (`/opt/nebula-manager-data/.env`) — доступ к веб-интерфейсу и REST API.
+3. **Конфигурация сети** (`/opt/nebula-manager-data/config-nebula.yaml`) — топология, IP-адреса, порты всех узлов.
+
+При хранении на хосте:
+- Контейнер можно удалить/пересоздать — данные остаются
+- Доступ к файлам контролируется через Unix-права на хосте
+- Бэкап: просто скопировать папки
+- При компрометации контейнера — ключи на хосте под защитой прав root
+
+**Рекомендации:**
+- Держите `/opt/nebula-manager-output` с правами `700` (только UID 999)
+- Не монтируйте `~/.ssh` в контейнер без необходимости
+- Используйте `--cap-add NET_RAW` только если нужен ping из контейнера
+- Регулярно делайте бэкап: `POST /api/backup/create` (super-admin)
 
 ### SSH-ключи для деплоя
 
