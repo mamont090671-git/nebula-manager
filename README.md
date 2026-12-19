@@ -66,6 +66,8 @@ docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-
 
 On first start the container automatically creates `.env` with the API token and a default `config-nebula.yaml` in `/opt/nebula-manager-data/`. The token is in the `.env` file (line `NEBULA_MANAGER_API_TOKEN=***
 
+> **IMPORTANT:** the `--cap-add NET_RAW` flag is required for node ping. Without it `fast_ping` cannot create ICMP sockets and all nodes will show as OFFLINE. When running via Cockpit, add capability `NET_RAW` in the Capabilities/Advanced section.
+
 Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag release the `latest` tag is updated in parallel; the version is pinned by the `vX.Y.Z` tag). Build from source via override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
 
 **Full instructions** (Podman, SELinux, Cockpit, troubleshooting, security): [docs/architecture-EN.md](docs/architecture-EN.md) → section "Docker".

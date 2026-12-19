@@ -353,7 +353,8 @@ sudo restorecon -R /opt/nebula-manager-output
    - `/opt/nebula-manager-data` → `/app/data`
    - `/opt/nebula-manager-output` → `/app/output`
 5. Вкладка **Environment:** `NEBULA_MANAGER_DATA_DIR` = `/app/data`
-6. Нажмите **Create and Run**
+6. **Capabilities:** добавьте `NET_RAW` (обязательно для пинга узлов — без него все узлы будут OFFLINE)
+7. Нажмите **Create and Run**
 
 **Важно:** перед созданием контейнера выполните команду создания папок с `chown 999:999` (см. раздел «Права на папки»). Cockpit не создаёт папки автоматически и не выставляет правильного владельца.
 

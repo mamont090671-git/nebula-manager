@@ -355,7 +355,8 @@ sudo restorecon -R /opt/nebula-manager-output
    - `/opt/nebula-manager-data` → `/app/data`
    - `/opt/nebula-manager-output` → `/app/output`
 5. **Environment** tab: `NEBULA_MANAGER_DATA_DIR` = `/app/data`
-6. Click **Create and Run**
+6. **Capabilities:** add `NET_RAW` (required for node ping — without it all nodes will show OFFLINE)
+7. Click **Create and Run**
 
 **Important:** before creating the container, run the directory creation command with `chown 999:999` (see "Directory permissions" section). Cockpit does not create directories automatically and does not set the correct owner.
 
