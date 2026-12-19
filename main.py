@@ -5,6 +5,7 @@ Visual editor and deployment manager for Nebula VPN.
 """
 
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -22,6 +23,7 @@ from api import certs, config, deploy, env, map, misc, networks, ping, shared, t
 LOG_FILE = Path(__file__).parent / "nebula-manager.log"
 MAX_LOG_SIZE = 10 * 1024 * 1024  # 10 MB
 BACKUP_COUNT = 5
+LOG_LEVEL = os.getenv("NEBULA_MANAGER_LOG_LEVEL", "INFO").upper()
 
 # RotatingFileHandler для логов в файл
 file_handler = RotatingFileHandler(
@@ -48,7 +50,7 @@ console_handler.setFormatter(
 
 # Настройка root logger
 root_logger = logging.getLogger()
-root_logger.setLevel(logging.INFO)
+root_logger.setLevel(LOG_LEVEL)
 root_logger.addHandler(file_handler)
 root_logger.addHandler(console_handler)
 
