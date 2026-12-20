@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
@@ -61,3 +63,12 @@ def test_app_version_single_source():
             f"последний тег {latest} превышает версию pyproject {py_ver} — "
             "подними версию в pyproject.toml до создания тега"
         )
+
+
+def test_changelog_covers_latest_tag():
+    """CHANGELOG.md содержит запись последнего тега."""
+    latest = _latest_tag()
+    if not latest:
+        pytest.skip("git-теги недоступны — сверка CHANGELOG пропущена")
+    changelog = (PROJECT_DIR / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert f"## [v{latest.lstrip('v')}]" in changelog, f"CHANGELOG.md не содержит запись последнего тега {latest}"

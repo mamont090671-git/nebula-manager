@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [v0.1.7] - 2026-12-19
+
+### Fixes
+- fix(ui): polyfill crypto.randomUUID() для HTTP без localhost
+
+### Docs
+- docs: предупреждение про NET_RAW для пинга в README и Cockpit инструкции
+- docs: CHANGELOG.md — список изменений с v0.1.0 по v0.1.6
+
+### CI
+- ci(docker): автоматическая генерация changelog и создание GitHub Release при push тега
+
 ## [v0.1.6] - 2026-12-19
 
 ### Docker
