@@ -180,7 +180,9 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         if arch is None:
             raise HTTPException(
                 status_code=500,
-                detail=(f"Neizvestnaya arkhitektura: {os.uname().machine}. Podderzhivaemye: {SUPPORTED_PLATFORMS}"),
+                detail=(
+                    f"Неизвестная архитектура: {os.uname().machine}. Поддерживаемые платформы: {SUPPORTED_PLATFORMS}"
+                ),
             )
         url = f"https://github.com/slackhq/nebula/releases/download/v{NEBULA_VERSION}/nebula-linux-{arch}.tar.gz"
         try:
