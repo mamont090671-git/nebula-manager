@@ -24,7 +24,7 @@ NEBULA_ARCH_MAP: dict[str, str] = {
     "mips64el": "mips64le",
     "mips64le": "mips64le",
     "ppc64le": "ppc64le",
-    "ppc64": "ppc64",
+    # ppc64 (big-endian) намеренно не маппим: nebula не релизит linux-ppc64 (только ppc64le)
 }
 
 SUPPORTED_PLATFORMS = ", ".join(sorted(set(NEBULA_ARCH_MAP.values())))

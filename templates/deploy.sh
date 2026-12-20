@@ -75,6 +75,18 @@ case "$ARCH" in
     armv5l)     NA=linux-arm-5 ;;
     i686|i386)  NA=linux-386 ;;
     loongarch64) NA=linux-loong64 ;;
+    riscv64)     NA=linux-riscv64 ;;
+    arm64)       NA=linux-arm64 ;;
+    armhf)       NA=linux-arm-7 ;;
+    mips)        NA=linux-mips ;;
+    mipsb)       NA=linux-mips ;;
+    mipsel)      NA=linux-mipsle ;;
+    mipsle)      NA=linux-mipsle ;;
+    mips64)      NA=linux-mips64 ;;
+    mips64b)     NA=linux-mips64 ;;
+    mips64el)    NA=linux-mips64le ;;
+    mips64le)    NA=linux-mips64le ;;
+    ppc64le)     NA=linux-ppc64le ;;
     *) fail "unsupported arch $ARCH" ;;
 esac
 

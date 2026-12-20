@@ -35,9 +35,8 @@ class TestUnamToNebulaArch:
             ("mips64b", "mips64"),
             ("mips64el", "mips64le"),
             ("mips64le", "mips64le"),
-            # PowerPC
+            # PowerPC (big-endian ppc64 — у nebula нет бинарника, намеренно отсутствует)
             ("ppc64le", "ppc64le"),
-            ("ppc64", "ppc64"),
         ],
     )
     def test_known_architectures(self, uname_machine, expected):
@@ -56,6 +55,11 @@ class TestUnamToNebulaArch:
         """Маппинг чувствителен к регистру (x86_64 != X86_64)."""
         assert uname_to_nebula_arch("X86_64") is None
         assert uname_to_nebula_arch("AARCH64") is None
+
+    def test_ppc64_big_endian_unsupported(self):
+        """big-endian ppc64 намеренно не маппится: у nebula нет linux-ppc64 (только ppc64le)."""
+        assert uname_to_nebula_arch("ppc64") is None
+        assert uname_to_nebula_arch("ppc64le") == "ppc64le"
 
 
 class TestNebulaArchMap:
@@ -93,3 +97,46 @@ class TestNebulaArchMap:
         assert "mips64" in duplicates  # mips64 и mips64b → mips64
         assert "mips64le" in duplicates  # mips64el и mips64le → mips64le
         assert "386" in duplicates  # i386 и i686 → 386
+
+
+def _deploy_sh_arch_keys() -> set:
+    """Ключи uname-машин из блока case "$ARCH" in ... esac в deploy.sh."""
+    import re
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parent.parent / "templates" / "deploy.sh").read_text(encoding="utf-8")
+    m = re.search(r'case "\$ARCH" in\n(.*?)\nesac', text, re.DOTALL)
+    assert m, 'case "$ARCH" блок не найден в deploy.sh'
+    keys = set()
+    for line in m.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        pm = re.match(r"^([^\)]+)\)", line)
+        if not pm:
+            continue
+        pattern = pm.group(1).strip()
+        if pattern == "*":  # default-ветка
+            continue
+        for k in pattern.split("|"):
+            k = k.strip()
+            if k:
+                keys.add(k)
+    return keys
+
+
+def test_deploy_sh_case_matches_arch_map():
+    """case в deploy.sh (скачивание бинарника НА УЗЛЕ) == ключи arch_map (машина менеджера).
+
+    Дубль константы между файлами разных технологий (Python-карта ↔ bash case) —
+    расхождение ловит этот якорь. Обе стороны покрывают одни и те же uname-машины,
+    все с реальными бинарниками nebula (big-endian ppc64 отсутствует с обеих сторон —
+    у nebula нет такого бинарника).
+    """
+    map_keys = set(NEBULA_ARCH_MAP)
+    sh_keys = _deploy_sh_arch_keys()
+    assert sh_keys == map_keys, (
+        f"deploy.sh case и arch_map разошлись: "
+        f"в arch_map но не в deploy.sh: {sorted(map_keys - sh_keys)}; "
+        f"в deploy.sh но не в arch_map: {sorted(sh_keys - map_keys)}"
+    )
