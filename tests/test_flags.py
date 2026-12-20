@@ -142,6 +142,22 @@ def test_allow_defaults_sync_across_sources(tmp_path, monkeypatch):
         for key, val in found:
             assert val == expected[key], f"{fname}: {key}={val} — расхождение с {expected[key]}"
 
+    # Таблицы доков (architecture.md / architecture-EN.md): колонка дефолтов == expected.
+    # Якорил класс «доки забыли обновить» — рассинхрон пережил фикс 347e941, потому
+    # что якорь проверял только скрипты + код, но не доки.
+    for fname in ("docs/architecture.md", "docs/architecture-EN.md"):
+        with open(os.path.join(project, fname), encoding="utf-8") as f:
+            text = f.read()
+        found = re.findall(
+            r"\|\s*`ALLOW_(ENV_EDIT|SHUTDOWN|DEPLOY|NETWORKS)`\s*\|\s*`(true|false)`\s*\|",
+            text,
+        )
+        assert found, f"{fname}: строки ALLOW_* в таблице не найдены"
+        for key, val in found:
+            assert val == expected[f"ALLOW_{key}"], (
+                f"{fname}: ALLOW_{key} default={val} — расхождение с {expected['ALLOW_' + key]}"
+            )
+
     # Фолбэк кода — fail-closed (False), когда ключа в .env нет
     monkeypatch.setattr(sc, "_PROJECT_DIR", tmp_path)
     (tmp_path / ".env").write_text("")

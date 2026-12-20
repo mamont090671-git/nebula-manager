@@ -863,7 +863,7 @@ curl http://127.0.0.1:3000/api/shutdown-status
 <details id="get-apiflags-status">
 <summary>GET `/api/flags-status`</summary>
 
-State of the optional toolbar buttons: reads `ALLOW_DEPLOY` and `ALLOW_NETWORKS` from `.env` (both default to `true`). Accessible to any authenticated role (not server-only).
+State of the optional toolbar buttons: reads `ALLOW_DEPLOY` and `ALLOW_NETWORKS` from `.env` (both default to `false`). Accessible to any authenticated role (not server-only).
 
 ```bash
 curl http://127.0.0.1:3000/api/flags-status

@@ -105,10 +105,12 @@ nebula-manager/
 | `NEBULA_MANAGER_DATA_DIR` | project root | Directory for mutable state (config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). In Docker mount directories only: `./data:/app/data` + this env → `/app/data` |
 | `NEBULA_MANAGER_API_TOKEN` | (empty) | API token (auto-generated on first run) |
 | `NEBULA_CA_PASSPHRASE` | (empty) | CA certificate passphrase |
-| `ALLOW_ENV_EDIT` | `false` | Allow POST `/api/env/set` |
-| `ALLOW_SHUTDOWN` | `false` | Allow POST `/api/shutdown` |
-| `ALLOW_DEPLOY` | `true` | Allow bulk deploy POST `/api/deploy/push` (Deploy button) |
-| `ALLOW_NETWORKS` | `true` | Allow network creation POST `/api/networks` (Networks button) |
+| `ALLOW_ENV_EDIT` | `true` | Allow POST `/api/env/set` |
+| `ALLOW_SHUTDOWN` | `true` | Allow POST `/api/shutdown` |
+| `ALLOW_DEPLOY` | `false` | Allow bulk deploy POST `/api/deploy/push` (Deploy button) |
+| `ALLOW_NETWORKS` | `false` | Allow network creation POST `/api/networks` (Networks button) |
+
+The `ALLOW_*` values in the «Default» column come from the generated `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. If a key is absent from `.env`, the code fallback (`_load_bool`) is `false` for all four flags (fail-closed).
 
 Template: `.env.example`
 
@@ -128,7 +130,7 @@ Template: `.env.example`
 - **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
 - **Config backup:** auto-backup before writes, auto-restore on startup
 - **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
-- **Optional toolbar buttons:** `ALLOW_DEPLOY=false` — disable bulk deploy POST `/api/deploy/push` (Deploy button hidden; individual deploy from a node card is NOT gated); `ALLOW_NETWORKS=false` — disable network creation POST `/api/networks` (Networks button hidden; network deletion is NOT gated). Both default to `true`. State: GET `/api/flags-status`.
+- **Optional toolbar buttons:** `ALLOW_DEPLOY=false` — disable bulk deploy POST `/api/deploy/push` (Deploy button hidden; individual deploy from a node card is NOT gated); `ALLOW_NETWORKS=false` — disable network creation POST `/api/networks` (Networks button hidden; network deletion is NOT gated). Both default to `false`. State: GET `/api/flags-status`.
 
 ### Private CA Key Storage
 

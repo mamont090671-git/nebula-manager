@@ -104,11 +104,13 @@ nebula-manager/
 | `NEBULA_MANAGER_PORT` | `3000` | Порт сервера |
 | `NEBULA_MANAGER_API_TOKEN` | (пусто) | API-токен (автогенерация при первом запуске) |
 | `NEBULA_CA_PASSPHRASE` | (пусто) | Пароль CA-сертификата |
-| `ALLOW_ENV_EDIT` | `false` | Разрешить POST `/api/env/set` |
-| `ALLOW_SHUTDOWN` | `false` | Разрешить POST `/api/shutdown` |
-| `ALLOW_DEPLOY` | `true` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
-| `ALLOW_NETWORKS` | `true` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
+| `ALLOW_ENV_EDIT` | `true` | Разрешить POST `/api/env/set` |
+| `ALLOW_SHUTDOWN` | `true` | Разрешить POST `/api/shutdown` |
+| `ALLOW_DEPLOY` | `false` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
+| `ALLOW_NETWORKS` | `false` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
 | `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
+
+Значения `ALLOW_*` в колонке «По умолчанию» — из генерируемого `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. Если ключа нет в `.env`, фолбэк кода (`_load_bool`) — `false` для всех четырёх флагов (fail-closed).
 
 Шаблон: `.env.example`
 
@@ -128,7 +130,7 @@ nebula-manager/
 - **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
 - **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
 - **Защитные флаги:** `ALLOW_ENV_EDIT=false` — запретить POST `/api/env/set` (только SSH); `ALLOW_SHUTDOWN=false` — запретить POST `/api/shutdown` (только SSH)
-- **Опциональные кнопки тулбара:** `ALLOW_DEPLOY=false` — запретить массовый деплой POST `/api/deploy/push` (кнопка Deploy скрыта; индивидуальный деплой с карточки узла НЕ гейтится); `ALLOW_NETWORKS=false` — запретить создание сетей POST `/api/networks` (кнопка Networks скрыта; удаление сетей НЕ гейтится). Дефолт обоих — `true`. Состояние: GET `/api/flags-status`.
+- **Опциональные кнопки тулбара:** `ALLOW_DEPLOY=false` — запретить массовый деплой POST `/api/deploy/push` (кнопка Deploy скрыта; индивидуальный деплой с карточки узла НЕ гейтится); `ALLOW_NETWORKS=false` — запретить создание сетей POST `/api/networks` (кнопка Networks скрыта; удаление сетей НЕ гейтится). Дефолт обоих — `false`. Состояние: GET `/api/flags-status`.
 
 ### Хранение приватного ключа CA
 

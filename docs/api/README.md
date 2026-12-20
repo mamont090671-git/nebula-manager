@@ -859,7 +859,7 @@ curl http://127.0.0.1:3000/api/shutdown-status
 <details id="get-apiflags-status">
 <summary>GET `/api/flags-status`</summary>
 
-Состояние опциональных кнопок тулбара: читает `ALLOW_DEPLOY` и `ALLOW_NETWORKS` из `.env` (дефолт обоих — `true`). Доступен любой аутентифицированной роли (не серверный).
+Состояние опциональных кнопок тулбара: читает `ALLOW_DEPLOY` и `ALLOW_NETWORKS` из `.env` (дефолт обоих — `false`). Доступен любой аутентифицированной роли (не серверный).
 
 ```bash
 curl http://127.0.0.1:3000/api/flags-status
