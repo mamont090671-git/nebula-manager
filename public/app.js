@@ -1786,6 +1786,17 @@ function saveNodeModal() {
   // other/printer/storage) → обязателен Local IP; небула-класс (server/pc/phone +
   // legacy/неизвестный тип) → обязателен Nebula IP; internet → IP нет вовсе.
   if (type !== 'internet') {
+    // Дубли label запрещены: label — ключ конфига, дубль молча затирает узел
+    // (серверный якорь: import_map отдаёт 400; здесь — мгновенный фидбек в модалке)
+    if (label) {
+      for (const n of nodes) {
+        if (editingNode && n.id === editingNode.id) continue;
+        if (n.label === label) {
+          showNodeError(`Имя узла "${label}" уже занято — дубли запрещены`, 'nm-label');
+          return;
+        }
+      }
+    }
     if (LOCAL_IP_TYPES.has(type) && !ip_local) {
       showNodeError(`Узел типа '${type}' обязан иметь Local IP`, 'nm-ip-local');
       return;

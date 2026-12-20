@@ -86,6 +86,17 @@ def import_map(data: dict, request: Request):
     nodes = data.get("nodes", [])
     links = data.get("links", [])
 
+    # Дубли имён узлов → 400: label — ключ конфига (new_hosts/new_lighthouse),
+    # дубль молча затирает узел (тихая потеря данных). Проверка до построки словарей.
+    seen_labels = set()
+    for node in nodes:
+        name = node.get("label", node.get("name", ""))
+        if not name:
+            continue
+        if name in seen_labels:
+            raise HTTPException(status_code=400, detail=f"Дубль имени узла '{name}'")
+        seen_labels.add(name)
+
     config = shared.val.load_config() or {}
     # dev = <net-name> БЕЗ префикса "nebula-" — та же
     # инвариантность, что в save_config (api/config.py). Заменяем ЛЮБОЕ значение из

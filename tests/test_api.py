@@ -355,6 +355,32 @@ class TestDuplicateIpSuffixBlocked:
         assert "101" in resp.json()["detail"]
 
 
+class TestDuplicateNodeLabelBlocked:
+    """Дубль label узла → 400 (label — ключ конфига; дубль молча затирает узел)."""
+
+    def test_map_import_duplicate_label_400(self, client, monkeypatch):
+        # маяк делает конфиг валидным (валидатор требует его) — без фикса
+        # импорт вернул бы 200 с одним узлом (второй затирает первый)
+        payload = {
+            "nodes": [
+                {
+                    "id": "n-lh",
+                    "label": "lh-1",
+                    "type": "server",
+                    "is_lh": True,
+                    "ip_nebula": "192.168.10.101",
+                    "ip_suffix": 100,
+                },
+                {"id": "n0", "label": "dup-name", "type": "host", "ip_nebula": "192.168.10.1", "ip_suffix": 101},
+                {"id": "n1", "label": "dup-name", "type": "host", "ip_nebula": "192.168.10.2", "ip_suffix": 102},
+            ],
+            "links": [],
+        }
+        resp = client.post("/api/map/import", json=payload)
+        assert resp.status_code == 400, resp.text[:300]
+        assert "dup-name" in resp.json()["detail"]
+
+
 class TestGenerateConfigs:
     """Тесты генерации конфигов."""
 
