@@ -31,7 +31,7 @@ let dragCloud = false, cloudDragOffX = 0, cloudDragOffY = 0;
 // ── API Token ──
 const API_TOKEN_STORAGE = 'nebula_api_token';
 function getToken() {
-  return sessionStorage.getItem(API_TOKEN_STORAGE) || localStorage.getItem(API_TOKEN_STORAGE) || '';
+  return sessionStorage.getItem(API_TOKEN_STORAGE) || '';
 }
 function setToken(token) {
   if (token) { sessionStorage.setItem(API_TOKEN_STORAGE, token); }
@@ -104,14 +104,11 @@ let SERVER_ROLE = 'super';
 async function loadServerRole() {
   try {
     const res = await apiFetch('/api/networks');
-    console.log('[loadServerRole] res.ok:', res.ok, 'status:', res.status);
     if (res.ok) {
       const d = await res.json();
-      console.log('[loadServerRole] d:', d);
       SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
       NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
       NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
-      console.log('[loadServerRole] NET_NAMES:', NET_NAMES);
     }
   } catch (e) { /* 401 обрабатывает apiFetch */ }
   renderNetTabs();
@@ -128,7 +125,6 @@ function renderNetTabs() {
   const btn = document.getElementById('btn-networks');
   const networkNameEl = document.getElementById('network-name-overlay');
   if (!row) return;
-  console.log('[renderNetTabs] SERVER_ROLE:', SERVER_ROLE, 'NETWORK_LIST:', NETWORK_LIST, 'NET_NAMES:', NET_NAMES);
   if (SERVER_ROLE !== 'super') {
     row.style.display = 'none';
     if (btn) btn.style.display = 'none';
@@ -458,7 +454,6 @@ function closeLinkPopup() {
 }
 function clearToken() {
   sessionStorage.removeItem(API_TOKEN_STORAGE);
-  localStorage.removeItem(API_TOKEN_STORAGE);
 }
 
 function toASCII(text) {
@@ -708,13 +703,10 @@ async function loadShutdownAllowed() {
   try {
     const res = await apiFetch('/api/shutdown-status');
     const data = await res.json();
-    console.log('[nm] shutdown-status:', data);
     if (data.allow_shutdown) {
       btn.style.display = '';
-      console.log('[nm] Exit button shown');
     } else {
       btn.style.display = 'none';
-      console.log('[nm] Exit button hidden');
     }
   } catch (e) {
     console.error('[nm] loadShutdownAllowed error:', e);
@@ -736,7 +728,6 @@ async function loadFeatureFlags() {
   try {
     const res = await apiFetch('/api/flags-status');
     const data = await res.json();
-    console.log('[nm] flags-status:', data);
     if (deployBtn) deployBtn.style.display = data.allow_deploy ? '' : 'none';
     // Networks: показывать только при super-роли И allow_networks
     // (renderNetTabs скрывает кнопку для не-super; здесь — для флага)
