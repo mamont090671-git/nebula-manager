@@ -132,6 +132,24 @@ def test_identity_expired_super_token_rejected(tokens_env, monkeypatch):
     assert sec.resolve_identity({"x-api-token": "super-secret-token"}) is None
 
 
+def test_token_status_public_without_token(client, monkeypatch):
+    """GET /api/env/token-status — публичный эндпоинт (public_paths, main.py:189):
+    запрос БЕЗ токена → 200. TEST_MODE выключен + API_TOKEN настроен → без токена
+    identity=None, поэтому публичность закреплена по-настоящему: удаление
+    эндпоинта из public_paths → 401 (реплика). Состав полей: set(keys) —
+    тихое добавление красит тест (info-утечка неаутентифицированным)."""
+    monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
+    monkeypatch.setattr(sec, "API_TOKEN", "secret-token")
+    monkeypatch.setenv("NEBULA_MANAGER_API_TOKEN", "secret-token")
+    monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", str(int(time.time()) + 86400 * 10))
+    r = client.get("/api/env/token-status")
+    assert r.status_code == 200  # публичный — без токена
+    body = r.json()
+    assert set(body.keys()) == {"has_token", "expires_at", "days_remaining", "expired"}
+    assert body["has_token"] is True
+    assert body["expired"] is False
+
+
 def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
     """_set_env_var(NEBULA_MANAGER_API_TOKEN) должен обновлять sec.API_TOKEN глобально,
     иначе resolve_identity продолжит сравнивать со старым токеном до перезапуска."""

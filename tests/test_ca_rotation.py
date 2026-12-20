@@ -11,6 +11,7 @@ _Lazy-прокси shared.dep/shared.gen патчатся на инстансе 
 import json
 import os
 import sys
+from unittest.mock import MagicMock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
@@ -135,6 +136,35 @@ def test_rotation_state_machine_trust_certs_finish(rotation_env):
     # Идемпотентность: повторный finish → 409
     r = client.post("/api/certs/rotate-finish")
     assert r.status_code == 409
+
+
+def test_generate_ca_v2_idempotent_guard(rotation_env, monkeypatch):
+    """generate-ca-v2 — нулевой шаг ротации CA: первый вызов создаёт ca_v2.crt/key,
+    повтор — exists:true (идемпотентный гард). Якорь логики эндпоинта: state-machine
+    тесты создают ca_v2 фикстурами напрямую, эндпоинт не трогали — регрессия гарда
+    или ответа краснела бы только в бою (поток ротации встанет на первом шаге)."""
+    monkeypatch.setattr(shared, "find_nebula_cert", lambda: "/bin/true")
+
+    def fake_run_ca_cmd(nebula_cert, network_name, ca_dir, passphrase="", crt_name="ca.crt", key_name="ca.key"):
+        (ca_dir / crt_name).write_text(_pem("v2-ca"))
+        (ca_dir / key_name).write_text("v2-key")
+        return MagicMock(returncode=0, stderr="")
+
+    monkeypatch.setattr("api.certs.run_ca_cmd", fake_run_ca_cmd)
+    shared.set_current_network("default")
+
+    client = TestClient(app)
+    r1 = client.post("/api/certs/generate-ca-v2")
+    assert r1.status_code == 200, r1.text
+    body1 = r1.json()
+    assert body1["ok"] is True
+    assert "exists" not in body1  # первый вызов — файлы создаются, не exists
+    assert (rotation_env["ca_dir"] / "ca_v2.crt").exists()
+    assert (rotation_env["ca_dir"] / "ca_v2.key").exists()
+
+    r2 = client.post("/api/certs/generate-ca-v2")
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["exists"] is True  # повтор — идемпотентный гард
 
 
 def test_deploy_failure_not_marked(rotation_env):
