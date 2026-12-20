@@ -128,3 +128,15 @@ def test_rotation_state_machine_trust_certs_finish(rotation_env):
     # Идемпотентность: повторный finish → 409
     r = client.post("/api/certs/rotate-finish")
     assert r.status_code == 409
+
+
+def test_deploy_failure_not_marked(rotation_env):
+    """Сбой деплоя на узлах → 502 со списком, состояние НЕ пишется (оно врало бы о фазе)."""
+    ca_dir = rotation_env["ca_dir"]
+    rotation_env["fail_nodes"].append({"node": "lh-1", "error": "ssh: connect failed"})
+
+    client = TestClient(app)
+    r = client.post("/api/certs/rotate-deploy", json={"phase": "trust"})
+    assert r.status_code == 502
+    assert "lh-1" in r.json()["detail"]
+    assert not (ca_dir / "rotation-state.json").exists()

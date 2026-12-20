@@ -388,6 +388,16 @@ async def rotate_deploy(request: Request):
             network_name=shared.current_net_name(),
         )
 
+        # Маркируем завершение только при успешном деплое: при сбойных узлах
+        # состояние не пишем (оно врало бы о фазе) — 502 со списком узлов
+        failed = result.get("failed", [])
+        if failed:
+            nodes = ", ".join(str(item.get("node", "?")) for item in failed)
+            raise HTTPException(
+                status_code=502,
+                detail=f"Deploy failed on {len(failed)} node(s): {nodes}. Phase '{phase}' not marked completed.",
+            )
+
         # Отмечаем завершение фазы (merge — не перезапись: флаги предыдущих фаз
         # сохраняются). certs_completed пишется именно здесь — гард rotate-finish
         # требует certs_completed is True, без записи finish недостижим.
