@@ -59,9 +59,15 @@ def rotation_env(tmp_path, monkeypatch):
 
     # Узлы, на которых мок-деплой «падает» (тест наполняет при необходимости)
     fail_nodes = []
+    calls = {"deploy_configs": 0, "deploy_trust_bundle": 0}
 
     def fake_deploy(config, lighthouses, hosts, dry_run=False, output_root=None, network_name=None, **kw):
+        calls["deploy_configs"] += 1
         return {"deployed": [], "failed": fail_nodes, "skipped": [], "waves": []}
+
+    def fake_trust(lighthouses, hosts, bundle_path=None, network_name=None, service_name=None, max_workers=5, **kw):
+        calls["deploy_trust_bundle"] += 1
+        return {"deployed": [], "failed": fail_nodes, "skipped": []}
 
     def fake_sign(
         config,
@@ -77,9 +83,10 @@ def rotation_env(tmp_path, monkeypatch):
         return {"success": ["node-1"], "failed": []}
 
     monkeypatch.setattr(shared.dep, "deploy_configs", fake_deploy)
+    monkeypatch.setattr(shared.dep, "deploy_trust_bundle", fake_trust)
     monkeypatch.setattr(shared.gen, "generate_host_certs", fake_sign)
 
-    return {"output_dir": output_dir, "ca_dir": ca_dir, "fail_nodes": fail_nodes}
+    return {"output_dir": output_dir, "ca_dir": ca_dir, "fail_nodes": fail_nodes, "calls": calls}
 
 
 def test_rotation_state_machine_trust_certs_finish(rotation_env):
@@ -133,6 +140,7 @@ def test_rotation_state_machine_trust_certs_finish(rotation_env):
 def test_deploy_failure_not_marked(rotation_env):
     """Сбой деплоя на узлах → 502 со списком, состояние НЕ пишется (оно врало бы о фазе)."""
     ca_dir = rotation_env["ca_dir"]
+    (ca_dir / "ca.crt").write_text(_pem("v1-ca") + _pem("v2-ca"))  # bundle готов (иначе trust-гард 404)
     rotation_env["fail_nodes"].append({"node": "lh-1", "error": "ssh: connect failed"})
 
     client = TestClient(app)
@@ -140,3 +148,61 @@ def test_deploy_failure_not_marked(rotation_env):
     assert r.status_code == 502
     assert "lh-1" in r.json()["detail"]
     assert not (ca_dir / "rotation-state.json").exists()
+
+
+def test_trust_phase_uses_reload_not_full_deploy(rotation_env):
+    """trust-фаза зовёт deploy_trust_bundle (scp+reload), НЕ deploy_configs (полный деплой с рестартом)."""
+    ca_dir = rotation_env["ca_dir"]
+    (ca_dir / "ca.crt").write_text(_pem("v1-ca") + _pem("v2-ca"))  # bundle готов (prepare)
+    calls = rotation_env["calls"]
+
+    client = TestClient(app)
+    r = client.post("/api/certs/rotate-deploy", json={"phase": "trust"})
+    assert r.status_code == 200, r.text
+    assert calls["deploy_trust_bundle"] == 1
+    assert calls["deploy_configs"] == 0
+
+    # certs-фаза — наоборот: полный деплой (рестарт), не trust-ветка
+    r = client.post("/api/certs/rotate-deploy", json={"phase": "certs"})
+    assert r.status_code == 200, r.text
+    assert calls["deploy_configs"] == 1
+
+
+def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
+    """deploy_trust_bundle: scp bundle → удалённый ca.crt + systemctl reload <unit>; сбойные узлы в failed."""
+    import config.deployer as dep_mod
+
+    bundle = tmp_path / "ca.crt"
+    bundle.write_text("BUNDLE")
+
+    commands = []
+
+    class FakeProc:
+        def __init__(self, rc=0, stderr=""):
+            self.returncode = rc
+            self.stderr = stderr
+
+    def fake_run(cmd, **kw):
+        commands.append(cmd)
+        if "bad-host" in " ".join(cmd):  # узел bad-host падает на scp
+            return FakeProc(rc=1, stderr="scp: connect failed")
+        return FakeProc(rc=0)
+
+    monkeypatch.setattr(dep_mod.subprocess, "run", fake_run)
+
+    dep = dep_mod.Deployer()
+    lighthouses = {
+        "lh-1": {"ssh_target": "root@good-host", "nebula_ip": {"ipv4": "10.0.0.1"}},
+        "lh-2": {"ssh_target": "root@bad-host", "nebula_ip": {"ipv4": "10.0.0.2"}},
+    }
+    result = dep.deploy_trust_bundle(
+        lighthouses, {}, bundle_path=bundle, network_name="mynet", service_name="nebula-mynet.service"
+    )
+
+    assert {d["node"] for d in result["deployed"]} == {"lh-1"}
+    assert {f["node"] for f in result["failed"]} == {"lh-2"}
+
+    # scp bundle на правильный удалённый путь + reload правильного юнита
+    joined = [" ".join(c) for c in commands]
+    assert any(c.startswith("scp") and "/etc/nebula-mynet/ca.crt" in c for c in joined)
+    assert any(c.startswith("ssh") and "systemctl reload nebula-mynet.service" in c for c in joined)

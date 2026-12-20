@@ -377,16 +377,30 @@ async def rotate_deploy(request: Request):
         lighthouses = config.get("lighthouse", {})
         hosts = config.get("hosts", {})
 
-        # Для ротации: все узлы сразу (не волны)
-        # Используем deploy_configs с dry_run=False
-        result = shared.dep.deploy_configs(
-            config,
-            lighthouses,
-            hosts,
-            dry_run=False,
-            output_root=shared.active_output_dir(),
-            network_name=shared.current_net_name(),
-        )
+        if phase == "trust":
+            # trust-фаза по документации nebula (rotate-ca): push нового ca.crt
+            # bundle на все узлы + systemctl reload (БЕЗ рестарта — nebula
+            # перечитывает доверие на SIGHUP). Bundle готовит rotate-prepare.
+            bundle = ca_dir / "ca.crt"
+            if not bundle.is_file():
+                raise HTTPException(status_code=404, detail="CA bundle not found. Run rotate-prepare first.")
+            result = shared.dep.deploy_trust_bundle(
+                lighthouses,
+                hosts,
+                bundle_path=bundle,
+                network_name=shared.current_net_name(),
+                service_name=f"nebula-{shared.current_network()}.service",
+            )
+        else:
+            # certs-фаза: полный деплой с рестартом (новые host-сертификаты).
+            result = shared.dep.deploy_configs(
+                config,
+                lighthouses,
+                hosts,
+                dry_run=False,
+                output_root=shared.active_output_dir(),
+                network_name=shared.current_net_name(),
+            )
 
         # Маркируем завершение только при успешном деплое: при сбойных узлах
         # состояние не пишем (оно врало бы о фазе) — 502 со списком узлов

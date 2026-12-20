@@ -135,6 +135,92 @@ class Deployer:
 
         return results
 
+    def deploy_trust_bundle(
+        self,
+        lighthouses: dict,
+        hosts: dict,
+        bundle_path: Path,
+        network_name: str,
+        service_name: str,
+        max_workers: int = 5,
+    ) -> dict:
+        """Trust-фаза ротации CA: push нового ca.crt bundle на все узлы + reload (БЕЗ рестарта).
+
+        По официальной инструкции nebula (rotate-ca): после обновления trust bundle
+        достаточно `systemctl reload` (юнит имеет ExecReload=/bin/kill -HUP) — nebula
+        перечитывает доверие на SIGHUP; полный рестарт нужен только для фазы host certs.
+        Фильтр узлов тот же, что у deploy_configs (ssh_target + не NO_DEPLOY_TYPES +
+        _deployable). Все узлы параллельно (рестарта нет — даунтайма нет, волны не нужны).
+        Возвращает структуру как deploy_configs: {"deployed", "failed", "skipped"}.
+        """
+        import concurrent.futures
+
+        bundle_path = Path(bundle_path)
+        all_nodes = {**lighthouses, **hosts}
+        remote_base = node_remote_dir(network_name)
+        results: dict = {"deployed": [], "failed": [], "skipped": []}
+
+        tasks = []
+        for node_name, node_data in all_nodes.items():
+            ssh_target = node_data.get("ssh_target", "")
+            if not ssh_target:
+                results["skipped"].append({"node": node_name, "reason": "no ssh_target"})
+                continue
+            node_type = node_data.get("_node_type", "host")
+            if node_type in NO_DEPLOY_TYPES:
+                results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
+                continue
+            if node_data.get("_deployable") is False:
+                results["skipped"].append({"node": node_name, "reason": "no nebula IP (net device)"})
+                continue
+            # ssh_target = user@host. Старый формат user@host:/path — берём user@host-часть.
+            tasks.append((node_name, ssh_target.split(":", 1)[0]))
+
+        def _trust_one(task):
+            node_name, remote_host = task
+            remote_crt = f"{remote_base}/ca.crt"
+            r = subprocess.run(
+                ["scp", *SSH_BASE, str(bundle_path), f"{remote_host}:{remote_crt}"],
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            if r.returncode != 0:
+                return {"node": node_name, "ok": False, "error": f"scp {remote_crt}: {r.stderr.strip()[:300]}"}
+            r = subprocess.run(
+                [
+                    "ssh",
+                    *SSH_BASE,
+                    "-o",
+                    "ConnectTimeout=10",
+                    remote_host,
+                    f"systemctl reload {shlex.quote(service_name)}",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            if r.returncode != 0:
+                return {"node": node_name, "ok": False, "error": f"reload {service_name}: {r.stderr.strip()[:300]}"}
+            return {"node": node_name, "ok": True}
+
+        if tasks:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
+                futures = {pool.submit(_trust_one, t): t[0] for t in tasks}
+                for future in concurrent.futures.as_completed(futures):
+                    node_name = futures[future]
+                    try:
+                        res = future.result()
+                    except Exception as e:
+                        results["failed"].append({"node": node_name, "error": str(e)})
+                        continue
+                    if res["ok"]:
+                        results["deployed"].append({"node": node_name, "reloaded": True})
+                    else:
+                        results["failed"].append({"node": node_name, "error": res["error"]})
+
+        return results
+
     def stage_and_launch(self, host: str, remote_base: str, node_name: str, output_root: Path | None = None) -> dict:
         """Fire-and-forget деплой: приватный staging-каталог 0700 на узле, scp, запуск detached.
 
