@@ -424,14 +424,13 @@
         display: none;
         position: fixed;
         inset: 0;
-        background: rgba(0, 0, 0, 0.7);
+        background: rgba(0, 0, 0, 0.15);
         z-index: 300;
         align-items: center;
         justify-content: center;
-        backdrop-filter: blur(4px);
       }
       #busy-overlay.open { display: flex; }
-      #busy-overlay .nm-spark { width: 240px; height: 120px; }
+      #busy-overlay .nm-spark { width: 120px; height: 60px; }
       /* Узлы вспыхивают по очереди: одинаковый keyframes + сдвиг фазы (delay) */
       #busy-overlay .nm-node { animation: nm-node-flash 1.6s infinite; }
       #busy-overlay .nm-node:nth-of-type(2) { animation-delay: 0.2s; }
