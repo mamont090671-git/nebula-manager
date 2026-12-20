@@ -232,19 +232,6 @@ echo "  Токен сгенерирован: $TOKEN"
 sed -i "s/^NEBULA_MANAGER_API_TOKEN=.*/NEBULA_MANAGER_API_TOKEN=$TOKEN/" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
-# ── 7. Создание run.sh ──
-if [ ! -f "$SCRIPT_DIR/run.sh" ]; then
-    echo "Создание run.sh..."
-    cat > "$SCRIPT_DIR/run.sh" <<'EOFRUN'
-#!/usr/bin/env bash
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-source "$SCRIPT_DIR/.venv/bin/activate"
-uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
-EOFRUN
-    chmod +x "$SCRIPT_DIR/run.sh"
-    echo "  run.sh создан OK"
-fi
-
 # ── Готово ──
 echo ""
 echo "=================================================="
