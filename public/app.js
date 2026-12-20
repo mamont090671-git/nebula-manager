@@ -550,6 +550,16 @@ function showStatus(msg, saved) {
   statusEl.textContent = msg;
   statusEl.className = 'status' + (saved ? ' saved' : '');
 }
+// Оверлей занятости для долгих операций (генерация, деплой): линия-спарклайн
+// из логотипа Nebula, узлы вспыхивают по очереди (CSS-анимация, без JS-цикла)
+function showBusy() {
+  const el = document.getElementById('busy-overlay');
+  if (el) el.classList.add('open');
+}
+function hideBusy() {
+  const el = document.getElementById('busy-overlay');
+  if (el) el.classList.remove('open');
+}
 function getConnPoint(nodeId, side) {
   if (nodeId === '__cloud__') return getCloudPoint('center');
   const n = nodes.find(x => x.id === nodeId);
@@ -2038,8 +2048,14 @@ async function deployNebula() {
     }
 
     showStatus('Deploying...', false);
-    const pushRes = await apiFetch('/api/deploy/push', { method: 'POST' });
-    const pushData = await pushRes.json();
+    showBusy();
+    let pushData;
+    try {
+      const pushRes = await apiFetch('/api/deploy/push', { method: 'POST' });
+      pushData = await pushRes.json();
+    } finally {
+      hideBusy();
+    }
 
     const deployed = pushData.deployed || [];
     const failed = pushData.failed || [];
@@ -2063,6 +2079,7 @@ async function deployNebulaFromNode(nodeId) {
   }
   if (!await showConfirm('Deploy Nebula', `Deploy Nebula to node "${n.label}"?`)) return;
   showStatus(`Deploying to ${n.label}...`, false);
+  showBusy();
   try {
     const res = await apiFetch('/api/deploy/deploy-single', {
       method: 'POST',
@@ -2079,6 +2096,8 @@ async function deployNebulaFromNode(nodeId) {
     }
   } catch (e) {
     showStatus('Error: ' + e.message, false);
+  } finally {
+    hideBusy();
   }
 }
 async function downloadNodeArchive(nodeId) {
@@ -2153,12 +2172,18 @@ async function exportNebulaConfig() {
     } catch(e) {}
 
     // Generation
-    const genRes = await apiFetch('/api/config/generate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passphrase }),
-    });
-    const genData = await genRes.json();
+    showBusy();
+    let genData;
+    try {
+      const genRes = await apiFetch('/api/config/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passphrase }),
+      });
+      genData = await genRes.json();
+    } finally {
+      hideBusy();
+    }
 
     if (genData.errors && genData.errors.length > 0) {
       showStatus('Errors: ' + genData.errors.join('; '), false);
