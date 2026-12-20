@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 
 from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
+from config.security import NODE_NAME_RE
 from config.server_config import CONFIG_FILENAME, atomic_write_text
 
 from . import shared
@@ -440,6 +441,11 @@ def export_config():
 @router.get("/export-node/{node_name}")
 def export_node_archive(node_name: str, request: Request):
     """Download deployment archive for a node without SSH target."""
+    # Whitelist на входе: node_name приходит из URL-пути — мусор получает 400
+    # (правило проекта: идентификаторы whitelist'ятся на входе, а не рассчитывают
+    # на safety-совпадение жёсткого суффикса .tar.gz и regex-матчинга Starlette)
+    if not NODE_NAME_RE.match(node_name):
+        raise HTTPException(status_code=400, detail=f"Invalid node name: '{node_name}'")
     if shared.is_network_admin(request):
         # админ сети не скачивает архив маяка — файлы маяка закрыты
         cfg = shared.val.load_config() or {}

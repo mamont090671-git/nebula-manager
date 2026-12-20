@@ -215,6 +215,21 @@ def test_export_node_archive_per_network(client, iso):
     assert r.status_code == 404
 
 
+@pytest.mark.parametrize("bad_name", ["%2E%2E", "n1!", "n.1"])
+def test_export_node_garbage_name_400(client, iso, bad_name):
+    """Whitelist на входе: мусор node_name → 400, а не 404 и не path traversal.
+
+    export-node был единственным эндпоинтом, строящим файловый путь из сырого
+    URL-идентификатора без whitelist (node_name из пути → archive_path). Литеральный
+    '..' нормализуется httpx в /api/config (до эндпоинта не доходит), поэтому
+    traversal-кейс проверяется percent-кодированным %2E%2E — Starlette декодирует
+    его в '..' → гард NODE_NAME_RE → 400.
+    """
+    r = client.get(f"/api/config/export-node/{bad_name}", headers=SUPER)
+    assert r.status_code == 400
+    assert "Invalid node name" in r.json()["detail"]
+
+
 def test_generate_reads_net_name_once(client, iso, monkeypatch):
     """current_net_name() вызывается ОДИН раз на generate (вынесен из циклов), а не на каждый узел."""
     calls = {"n": 0}
