@@ -388,11 +388,17 @@ async def rotate_deploy(request: Request):
             network_name=shared.current_net_name(),
         )
 
-        # Отмечаем завершение trust-фазы
-        if phase == "trust":
-            ca_dir.mkdir(parents=True, exist_ok=True)
-            with open(rotation_state, "w") as f:
-                json.dump({"trust_completed": True}, f)
+        # Отмечаем завершение фазы (merge — не перезапись: флаги предыдущих фаз
+        # сохраняются). certs_completed пишется именно здесь — гард rotate-finish
+        # требует certs_completed is True, без записи finish недостижим.
+        state = {}
+        if rotation_state.exists():
+            with open(rotation_state) as f:
+                state = json.load(f)
+        state[f"{phase}_completed"] = True
+        ca_dir.mkdir(parents=True, exist_ok=True)
+        with open(rotation_state, "w") as f:
+            json.dump(state, f)
 
         return {
             "ok": True,
@@ -419,6 +425,7 @@ async def rotate_finish(request: Request):
     """
     import asyncio
     import json
+    import re
     import shutil
     from datetime import datetime, timedelta
 
@@ -430,14 +437,17 @@ async def rotate_finish(request: Request):
 
         if not ca_crt.exists():
             raise HTTPException(status_code=404, detail="CA not found")
-        if not ca_v2_key.exists():
-            raise HTTPException(status_code=400, detail="CA v2 key not found")
 
-        # Guard идемпотентности: bundle уже одноблочный?
+        # Guard идемпотентности: bundle уже одноблочный → ротация завершена.
+        # ПРОВЕРЯЕТСЯ ДО гарда ca_v2_key: после первого finish ca_v2.key уже
+        # перемещён в ca.key, и гард ключа дал бы 400 вместо 409 already_finished.
         with open(ca_crt) as f:
             pem_count = f.read().count("BEGIN NEBULA CERTIFICATE")
         if pem_count == 1:
             raise HTTPException(status_code=409, detail="Rotation already finished")
+
+        if not ca_v2_key.exists():
+            raise HTTPException(status_code=400, detail="CA v2 key not found")
 
         # Проверка: certs-фаза завершена?
         if not rotation_state.exists():
@@ -451,13 +461,18 @@ async def rotate_finish(request: Request):
         with open(ca_crt) as f:
             bundle = f.read()
 
-        # Находим второй PEM-блок (v2)
-        blocks = bundle.split("-----BEGIN NEBULA CERTIFICATE-----")
-        if len(blocks) < 2:
+        # v2 = ПОСЛЕДНИЙ полный PEM-блок (bundle = v1 + v2). split по BEGIN даёт
+        # blocks[1] = ТЕЛО ПЕРВОГО (v1) блока — старый сертификат; regex на пары
+        # BEGIN...END берёт именно последний блок.
+        pairs = re.findall(
+            r"-----BEGIN NEBULA CERTIFICATE-----.*?-----END NEBULA CERTIFICATE-----",
+            bundle,
+            re.DOTALL,
+        )
+        if len(pairs) < 2:
             raise HTTPException(status_code=500, detail="Bundle corrupted: expected 2 PEM blocks")
 
-        # v2 = второй блок (индекс 1)
-        v2_block = "-----BEGIN NEBULA CERTIFICATE-----" + blocks[1]
+        v2_block = pairs[-1] + "\n"
 
         # Шаг 2: записываем bundle только с v2
         from config.server_config import atomic_write_text
