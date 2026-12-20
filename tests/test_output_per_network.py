@@ -160,6 +160,29 @@ def test_generate_default_stays_flat(client, iso):
     assert not (iso["output_dir"] / "default").exists()
 
 
+def test_generate_garbage_ip_suffix_warning_not_500(client, iso):
+    """Рукописная опечатка в конфиге (ip_suffix: abc) → generate 200 с warning,
+    а не 500 (необработанный ValueError в IPAllocator.allocate /
+    _check_suffix_collision). config-nebula.yaml — файл, который проект
+    поддерживает для правки на диске (автовосстановление из .bak, правка через
+    SSH); валидатор ловит мусор на путях записи UI/API, но не на ручной правке
+    файла — этот якорь закрывает путь генерации."""
+    cfg = _net_config("default-net", "lh-default")
+    cfg["hosts"]["bad-host"] = {
+        "nebula_ip": {"ipv4": "192.168.20.50/24"},
+        "ip_suffix": "abc",
+    }
+    iso["config_path"].write_text(yaml.safe_dump(cfg))
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", return_value=MagicMock(returncode=0)),
+    ):
+        r = client.post("/api/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    warnings = r.json().get("warnings", [])
+    assert any("abc" in w for w in warnings), warnings
+
+
 def test_deploy_sh_service_name_per_network(client, iso):
     """Имя systemd-сервиса = nebula-<имя-сети>.service:
     у именованной сети — nebula-<имя>.service, у default — nebula-default.service."""

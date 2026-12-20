@@ -82,7 +82,13 @@ def _check_suffix_collision(lighthouses: dict, hosts: dict, suffix: int, exclude
         if name == exclude_node:
             continue
         other_suffix = data.get("ip_suffix")
-        if other_suffix is not None and int(other_suffix) == suffix:
+        if other_suffix is None:
+            continue
+        try:
+            other_int = int(other_suffix)
+        except (TypeError, ValueError):
+            continue  # неконвертируемый ip_suffix — пропускаем (мусор не участвует в коллизиях)
+        if other_int == suffix:
             return f"ip_suffix={suffix} уже занят узлом '{name}'"
     return None
 
@@ -114,7 +120,14 @@ class IPAllocator:
             result["warning"] = "Узел имеет IP, но без ip_suffix"
             return result
 
-        suffix = int(suffix)
+        try:
+            suffix = int(suffix)
+        except (TypeError, ValueError):
+            # Мусорный ip_suffix (рукописная опечатка: abc, "1a") — warning, не 500.
+            # config-nebula.yaml поддерживается для правки на диске (автовосстановление
+            # из .bak, правка через SSH); валидатор ловит мусор на путях записи UI/API,
+            # но не на ручной правке файла — этот гард закрывает путь генерации.
+            return {"ipv4": None, "ipv6": None, "warning": f"ip_suffix '{suffix}' — не число"}
         if suffix < 1 or suffix > 254:
             return {
                 "ipv4": None,
