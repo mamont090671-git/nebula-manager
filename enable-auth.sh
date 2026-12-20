@@ -17,9 +17,31 @@ fi
 
 # Функция запуска сервера
 start_server() {
-    nohup uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT" > /tmp/nebula-manager.log 2>&1 &
-    sleep 2
-    echo "Сервер перезапущен."
+    # Активировать .venv при его наличии (паттерн run.sh): на хосте, где uvicorn
+    # есть только в .venv, голый вызов uvicorn его не найдёт
+    if [ -f "$SCRIPT_DIR/.venv/bin/activate" ]; then
+        source "$SCRIPT_DIR/.venv/bin/activate"
+    fi
+    cd "$SCRIPT_DIR"
+    local log_file="$SCRIPT_DIR/nebula-manager.log"
+    local server_pid
+    nohup uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT" >> "$log_file" 2>&1 &
+    server_pid=$!
+    # Проверка живости: процесс умер — падать сразу; ждём ответа API до 10 секунд
+    local i
+    for i in {1..10}; do
+        sleep 1
+        if ! kill -0 "$server_pid" 2>/dev/null; then
+            echo "ОШИБКА: сервер не запустился (процесс умер). Лог: $log_file" >&2
+            return 1
+        fi
+        if curl -sf "http://127.0.0.1:${NEBULA_MANAGER_PORT}/api/env/token-status" >/dev/null 2>&1; then
+            echo "Сервер перезапущен (PID: $server_pid)."
+            return 0
+        fi
+    done
+    echo "ОШИБКА: сервер не ответил на /api/env/token-status за 10 секунд. Лог: $log_file" >&2
+    return 1
 }
 
 rotate_token() {
