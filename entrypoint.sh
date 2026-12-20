@@ -28,7 +28,7 @@ if [ ! -w "$DATA_DIR" ]; then
     echo "[entrypoint] ВНИМАНИЕ: нет прав на запись в $DATA_DIR"
     echo "[entrypoint] Использую /tmp/nebula-data вместо этого"
     echo "[entrypoint] Чтобы данные были на хосте, выполни на машине:"
-    echo "[entrypoint]   sudo chown -R 1000:1000 /opt/nebula-manager-data"
+    echo "[entrypoint]   sudo chown -R $(id -u):$(id -g) /opt/nebula-manager-data"
     DATA_DIR="/tmp/nebula-data"
     ENV_FILE="$DATA_DIR/.env"
     CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
