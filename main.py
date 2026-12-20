@@ -140,10 +140,28 @@ async def lifespan(app: FastAPI):
     yield
 
 
+# Версия приложения — единственный источник: pyproject.toml.
+# importlib.metadata читает версию из метаданных установленного пакета
+# (pip install -e ., образ Docker); _FALLBACK_VERSION — для запуска из
+# исходников без установки, обязана совпадать с pyproject.toml
+# (якорь-тест tests/test_release_hygiene.py).
+_FALLBACK_VERSION = "0.1.7"
+
+
+def _app_version() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        return version("nebula-manager")
+    except PackageNotFoundError:
+        pass
+    return _FALLBACK_VERSION
+
+
 app = FastAPI(
     title="nebula-manager",
     description="Visual editor and deployment manager for Nebula VPN",
-    version="0.1.0",
+    version=_app_version(),
     lifespan=lifespan,
 )
 
