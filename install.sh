@@ -167,11 +167,11 @@ NEBULA_MANAGER_API_TOKEN=
 # Парольная фраза для закрытого ключа CA (необязательно)
 NEBULA_CA_PASSPHRASE=
 
-# ── Защитные флаги (по умолчанию — заблокировано) ──
+# ── Защитные флаги ──
 # Разрешить изменение переменных окружения через POST /api/env/set
-ALLOW_ENV_EDIT=false
+ALLOW_ENV_EDIT=true
 # Разрешить остановку сервера через POST /api/shutdown
-ALLOW_SHUTDOWN=false
+ALLOW_SHUTDOWN=true
 EOFENV
     chmod 600 "$ENV_FILE"
     echo "  .env создан OK"
@@ -181,18 +181,18 @@ fi
 if ! grep -q "^ALLOW_ENV_EDIT=" "$ENV_FILE"; then
     echo "" >> "$ENV_FILE"
     echo "# ── Защитные флаги ──" >> "$ENV_FILE"
-    echo "ALLOW_ENV_EDIT=false" >> "$ENV_FILE"
-    echo "ALLOW_SHUTDOWN=false" >> "$ENV_FILE"
+    echo "ALLOW_ENV_EDIT=true" >> "$ENV_FILE"
+    echo "ALLOW_SHUTDOWN=true" >> "$ENV_FILE"
     echo "  Добавлены отсутствующие флаги в .env"
 fi
-# опциональные кнопки тулбара (дефолт — разрешено)
+# опциональные кнопки тулбара (дефолт — выключено, fail-closed)
 if ! grep -q "^ALLOW_DEPLOY=" "$ENV_FILE"; then
-    echo "ALLOW_DEPLOY=true" >> "$ENV_FILE"
-    echo "  Добавлен ALLOW_DEPLOY=true в .env"
+    echo "ALLOW_DEPLOY=false" >> "$ENV_FILE"
+    echo "  Добавлен ALLOW_DEPLOY=false в .env"
 fi
 if ! grep -q "^ALLOW_NETWORKS=" "$ENV_FILE"; then
-    echo "ALLOW_NETWORKS=true" >> "$ENV_FILE"
-    echo "  Добавлен ALLOW_NETWORKS=true в .env"
+    echo "ALLOW_NETWORKS=false" >> "$ENV_FILE"
+    echo "  Добавлен ALLOW_NETWORKS=false в .env"
 fi
 
 # ── 5. Интерактивный ввод ──

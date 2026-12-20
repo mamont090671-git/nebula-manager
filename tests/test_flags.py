@@ -6,7 +6,7 @@
 - ALLOW_NETWORKS=false → POST /api/networks (создание сети) = 403;
   DELETE /api/networks/{name} НЕ гейтится.
 - GET /api/flags-status отдаёт состояние обоих флагов (по образцу /shutdown-status).
-- Дефолт обоих флагов — True (текущее поведение при апгрейде сохраняется).
+- Дефолт обоих флагов — False (fail-closed): ключа в .env нет → выключено.
 """
 
 import os
@@ -115,3 +115,37 @@ def test_flags_keys_whitelisted_for_env_set(env_dir, monkeypatch):
     assert r.json()["allow_deploy"] is False
     # _set_env_var пишет и в os.environ — чистим, чтобы не протечь в другие тесты
     os.environ.pop("ALLOW_DEPLOY", None)
+
+
+def test_allow_defaults_sync_across_sources(tmp_path, monkeypatch):
+    """ALLOW_* дефолты совпадают во всех источниках.
+
+    Генерируемый .env (entrypoint.sh, .env.example, install.sh) несёт явные
+    значения: ENV_EDIT/SHUTDOWN=true (безопасные операции), DEPLOY/NETWORKS=
+    false (опасные операции — выключены). Фолбэк кода (_load_bool) — False
+    для всех флагов: ключа в .env нет → операция заблокирована (fail-closed).
+    """
+    import re
+
+    project = os.path.dirname(os.path.dirname(__file__))
+    expected = {
+        "ALLOW_ENV_EDIT": "true",
+        "ALLOW_SHUTDOWN": "true",
+        "ALLOW_DEPLOY": "false",
+        "ALLOW_NETWORKS": "false",
+    }
+    for fname in ("entrypoint.sh", ".env.example", "install.sh"):
+        with open(os.path.join(project, fname), encoding="utf-8") as f:
+            text = f.read()
+        found = re.findall(r"(ALLOW_(?:ENV_EDIT|SHUTDOWN|DEPLOY|NETWORKS))=(\w+)", text)
+        assert found, f"{fname}: строки ALLOW_* не найдены"
+        for key, val in found:
+            assert val == expected[key], f"{fname}: {key}={val} — расхождение с {expected[key]}"
+
+    # Фолбэк кода — fail-closed (False), когда ключа в .env нет
+    monkeypatch.setattr(sc, "_PROJECT_DIR", tmp_path)
+    (tmp_path / ".env").write_text("")
+    assert sc.allow_env_edit() is False
+    assert sc.allow_shutdown() is False
+    assert sc.allow_deploy() is False
+    assert sc.allow_networks() is False
