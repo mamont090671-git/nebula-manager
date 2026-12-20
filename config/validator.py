@@ -124,6 +124,19 @@ class ConfigValidator:
                     if not NODE_NAME_RE.match(name):
                         return False, f"{label} '{name}': допустимые символы [a-zA-Z0-9_-]"
                     if isinstance(data, dict):
+                        # Поле name узла — это CN сертификата (generator.py:
+                        # cert_name = node_data.get("name", node_name)). Если поле
+                        # присутствует, оно обязано совпадать с внутренним ключом:
+                        # иначе map-export (label = data.get("name", name)) даёт label
+                        # ≠ ключ → UI-идентификаторы (deploy-single/export-node шлют
+                        # label) ломаются, а import переименовывает ключ конфига.
+                        # Отсутствующее поле — ок (CN = ключ). Единая точка всех путей
+                        # записи (save_config / import_config / import_map).
+                        if "name" in data and str(data["name"]) != name:
+                            return False, (
+                                f"{label} '{name}': поле name='{data['name']}' должно совпадать "
+                                f"с внутренним ключом узла (или отсутствовать)"
+                            )
                         # узел обязан иметь IP своего класса
                         # (маппинг): локальный класс
                         # (LOCAL_IP_TYPES) → ip_local; небула-класс (server/pc/phone +

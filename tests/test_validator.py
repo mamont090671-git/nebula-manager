@@ -283,6 +283,45 @@ class TestValidateConfigSafe:
         assert is_valid is False
         assert "nebula_ip" in error
 
+    def test_node_name_field_must_match_key(self):
+        """Поле name узла обязано совпадать с внутренним ключом (если присутствует).
+
+        name — это CN сертификата (generator.py: cert_name = node_data.get("name",
+        node_name)). name ≠ ключ → label в map-export ≠ ключ → UI-идентификаторы
+        ломаются (deploy-single/export-node шлют label), а import переименовывает
+        ключ конфига. Единая точка: ConfigValidator.validate — покрывает все пути
+        записи (save_config / import_config / import_map).
+        """
+        lh = {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}}
+        # name ≠ ключ → невалиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": lh,
+                "hosts": {"h-1": {"name": "other", "nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 2}},
+            }
+        )
+        assert is_valid is False
+        assert "other" in error
+        # name == ключ → валиен
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": lh,
+                "hosts": {"h-1": {"name": "h-1", "nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 2}},
+            }
+        )
+        assert is_valid is True, error
+        # поле name отсутствует → валиен (страховка от ложного срабатывания)
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": lh,
+                "hosts": {"h-1": {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 2}},
+            }
+        )
+        assert is_valid is True, error
+
 
 class TestRealConfigValidation:
     """Тесты на реальном config-nebula.yaml."""
