@@ -128,12 +128,9 @@ async def generate_configs(request: Request):
 
 def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})

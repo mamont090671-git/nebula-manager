@@ -258,11 +258,15 @@ def import_map(data: dict, request: Request):
 @router.get("/export")
 def export_map():
     """Export config-nebula.yaml as map data (nodes/access_links)."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
+        # сети нет нигде (нет строки БД и нет YAML-артефакта) → 404;
+        # конфиг есть, но невалиден → пустая карта (прежняя семантика export)
+        has_anywhere = shared.active_config_path().exists() or bool(
+            shared._read_network_config(shared.current_network())
+        )
+        if not has_anywhere:
+            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
         config = {}
 
     nodes = []

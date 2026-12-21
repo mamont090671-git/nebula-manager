@@ -24,12 +24,9 @@ def deploy_dry_run(request: Request):
     deploy_configs(dry_run=True), единый источник фильтрации (фильтры живут
     в config/deployer.py::deploy_configs, а не здесь).
     """
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
@@ -71,12 +68,9 @@ def deploy_push(request: Request):
 
     if not allow_deploy():
         raise HTTPException(status_code=403, detail="Bulk deploy is disabled. Set ALLOW_DEPLOY=true in .env")
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
@@ -111,12 +105,9 @@ async def deploy_remove(request: Request):
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")
 
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     all_nodes = {**config.get("lighthouse", {}), **config.get("hosts", {})}
     node_data = all_nodes.get(node_name)
@@ -162,12 +153,9 @@ async def deploy_single(request: Request):
     if not node_name:
         raise HTTPException(status_code=400, detail="missing 'node'")
 
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     all_nodes = {**config.get("lighthouse", {}), **config.get("hosts", {})}
     node_data = all_nodes.get(node_name)

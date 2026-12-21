@@ -70,12 +70,9 @@ def create_backup():
 @router.get("/ansible-inventory")
 def ansible_inventory():
     """Get Ansible dynamic inventory as JSON."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     inventory = shared.inv.build_inventory(config)
     return inventory
@@ -84,12 +81,9 @@ def ansible_inventory():
 @router.get("/ansible-inventory/download")
 def ansible_inventory_download():
     """Download Ansible inventory as JSON file."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     inventory = shared.inv.build_inventory(config)
     # per-network изоляция — файл сети пишется в её output-каталог,

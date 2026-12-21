@@ -697,6 +697,41 @@ def test_delete_network_missing_artifact_still_deletes_db(client, iso):
     assert repository.get_network_dict("office") is None
 
 
+def test_endpoints_serve_db_when_yaml_artifact_lost(client, iso):
+    """Сеть в БД, YAML-артефакт потерян (ручное удаление файла) — читающие
+    эндпоинты (map export, ansible inventory, deploy dry-run) отдают данные
+    из БД, а не 404.
+
+    Без фикса гейт артефакта проверял наличие YAML-файла ПЕРЕД load_config()
+    (БД-приоритет): при потерянном артефакте сеть видна в списке, но
+    export/inventory/dry-run → 404 — сеть нерабочая в UI.
+    """
+    valid_cfg = {
+        "net-name": "test",
+        "dev": "test",
+        "lighthouse": {
+            "lh-1": {
+                "groups": "home",
+                "nebula_ip": {"ipv4": "10.0.0.1/24"},
+                "ip_suffix": 1,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+        "blocklist": [],
+    }
+    assert client.post("/api/config", headers=SUPER, json=valid_cfg).status_code == 200
+    # ручная потеря артефакта — строка в БД осталась
+    iso["config_path"].unlink()
+    # эндпоинты отдают из БД, а не 404
+    r = client.get("/api/map/export", headers=SUPER)
+    assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
+    assert any(n["label"] == "lh-1" for n in r.json()["nodes"])
+    assert client.get("/api/ansible-inventory", headers=SUPER).status_code == 200
+    assert client.post("/api/deploy/dry-run", headers=SUPER).status_code == 200
+
+
 def test_delete_network_invalid_name_400(client, iso):
     r = client.delete("/api/networks/Net.1", headers=SUPER)
     assert r.status_code == 400
