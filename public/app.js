@@ -341,11 +341,37 @@ async function refreshPingStatus() {
   }
 }
 function applyPingStatus(results) {
-  pingResults = results || {};
+  results = results || {};
+  const prev = pingResults;
+  pingResults = results;
   document.querySelectorAll('.node-card [data-ip]').forEach(el => {
     const ip = el.getAttribute('data-ip');
     el.classList.toggle('ip-alive', results[ip] === 'up');
   });
+  // Связи перерисовываем только если снимок пинга реально изменился —
+  // иначе полная перерисовка каждые 60 с давала бы мерцание и гасила hover ✕
+  const changed = Object.keys(results).length !== Object.keys(prev).length
+    || Object.keys(results).some(ip => results[ip] !== prev[ip]);
+  if (changed) renderAccessLinks();
+}
+
+// Узел считается недоступным: есть nebula-адреса, но ни один не 'up' в
+// последнем снимке. Пинг считается только по nebula-адресам (IPv4/IPv6) —
+// VPN-связность; локальный и публичный адреса не учитываются. Узел без
+// nebula-адресов не «мёртвый» — данных nebula-пинга нет.
+function isNodeDown(node) {
+  if (!node) return false;
+  const ips = [node.ip_nebula, node.ipv6_nebula]
+    .filter(Boolean)
+    .map(ip => String(ip).split('/')[0]);
+  if (!ips.length) return false;
+  return !ips.some(ip => pingResults[ip] === 'up');
+}
+
+// Связь красится серым, если недоступен ЛЮБОЙ из её концов — связь мертва,
+// когда недоступна хотя бы одна сторона.
+function linkIsDown(src, tgt) {
+  return isNodeDown(src) || isNodeDown(tgt);
 }
 
 window.addEventListener('load', async () => {
@@ -1028,9 +1054,10 @@ function renderAccessLinks() {
   const serviceConns = computeServiceConnections();
   if (!accessLinks.length && !serviceConns.length) return;
   const NS = 'http://www.w3.org/2000/svg';
-  // Маркеры-наконечники стрелок для каждого цвета (включая сервисные связи)
+  const downColor = cssVar('--text-dim'); // серый мёртвой связи (конц недоступен)
+  // Маркерные наконечники стрелок для каждого цвета (включая сервисные и серый)
   const defs = document.createElementNS(NS, 'defs');
-  const markerColors = Object.assign({}, ACCESS_COLORS, { service: SERVICE_COLOR });
+  const markerColors = Object.assign({}, ACCESS_COLORS, { service: SERVICE_COLOR, gray: downColor });
   for (const [action, color] of Object.entries(markerColors)) {
     const marker = document.createElementNS(NS, 'marker');
     marker.setAttribute('id', 'arrow-' + action);
@@ -1060,7 +1087,8 @@ function renderAccessLinks() {
     const src = getConnPoint(srcId, sourceSide);
     const tgt = getConnPoint(tgtId, targetSide);
     const action = link.action === 'deny' ? 'deny' : 'allow';
-    const color = ACCESS_COLORS[action];
+    const down = linkIsDown(nodeByLabel[link.from], nodeByLabel[link.to]);
+    const color = down ? downColor : ACCESS_COLORS[action];
 
     // Кривая Безье — та же математика контрольных точек, что в старой топологии
     const dx = tgt.x - src.x, dy = tgt.y - src.y;
@@ -1108,7 +1136,7 @@ function renderAccessLinks() {
     path.setAttribute('fill', 'none');
     if (action === 'deny') path.setAttribute('stroke-dasharray', '6,4');
     path.setAttribute('opacity', '0.85');
-    path.setAttribute('marker-end', 'url(#arrow-' + action + ')');
+    path.setAttribute('marker-end', down ? 'url(#arrow-gray)' : 'url(#arrow-' + action + ')');
     path.setAttribute('pointer-events', 'none');
     group.appendChild(path);
 
@@ -1188,6 +1216,8 @@ function renderAccessLinks() {
     const srcNode = nodeByLabel[conn.from];
     const tgtNode = nodeByLabel[conn.to];
     if (!srcNode || !tgtNode) return;
+    const down = linkIsDown(srcNode, tgtNode);
+    const color = down ? downColor : SERVICE_COLOR;
     const { sourceSide, targetSide } = getClosestSides(srcNode.id, tgtNode.id);
     const src = getConnPoint(srcNode.id, sourceSide);
     const tgt = getConnPoint(tgtNode.id, targetSide);
@@ -1210,11 +1240,11 @@ function renderAccessLinks() {
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('class', 'link-path');
     path.setAttribute('d', d);
-    path.setAttribute('stroke', SERVICE_COLOR);
+    path.setAttribute('stroke', color);
     path.setAttribute('stroke-width', '2.5');
     path.setAttribute('fill', 'none');
     path.setAttribute('opacity', '0.85');
-    path.setAttribute('marker-end', 'url(#arrow-service)');
+    path.setAttribute('marker-end', down ? 'url(#arrow-gray)' : 'url(#arrow-service)');
     path.setAttribute('pointer-events', 'none');
     group.appendChild(path);
 
@@ -1223,7 +1253,7 @@ function renderAccessLinks() {
     label.setAttribute('x', cmx);
     label.setAttribute('y', cmy - 12);
     label.setAttribute('text-anchor', 'middle');
-    label.setAttribute('fill', SERVICE_COLOR);
+    label.setAttribute('fill', color);
     label.setAttribute('font-size', '10');
     label.setAttribute('font-family', 'monospace');
     label.setAttribute('paint-order', 'stroke');
