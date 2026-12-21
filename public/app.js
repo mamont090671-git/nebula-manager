@@ -1787,7 +1787,6 @@ function addServiceRow(group, ports, proto) {
   const rmBtn = document.createElement('button');
   rmBtn.type = 'button';
   rmBtn.className = 'svc-remove';
-  rmBtn.style.cssText = 'width:auto';
   rmBtn.textContent = '✕';
   rmBtn.addEventListener('click', () => row.remove());
   row.appendChild(grpInput);

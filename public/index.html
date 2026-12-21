@@ -522,6 +522,37 @@
       }
       .modal .btns button.primary:hover { background: var(--accent-hover); }
 
+      /* Модалка узла: кнопка «+ Add service» и ✕ строк сервисов —
+         единый стиль с кнопками модалки (нейтральные, тёмная поверхность,
+         без нативных стилей браузера). */
+      .modal .btn-add-service {
+        margin-top: 4px;
+        padding: 5px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--surface);
+        color: var(--text);
+        transition: all 0.15s;
+      }
+      .modal .btn-add-service:hover { background: var(--surface-hover); border-color: var(--border-light); }
+      .modal .svc-remove {
+        width: 30px;
+        height: 33px;
+        flex: none;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        background: var(--surface);
+        color: var(--text-dim);
+        transition: all 0.15s;
+      }
+      .modal .svc-remove:hover { background: var(--surface-hover); border-color: var(--border-light); color: var(--red); }
+
       /* ── Access Panel (панель связей-доступа по фокус-узлу) ── */
       .access-panel {
         position: absolute;
@@ -788,7 +819,7 @@
         <div class="field">
           <label>Node Services <small style="color:var(--text-muted)">(ports this node opens for a group)</small></label>
           <div id="nm-services"></div>
-          <button type="button" id="nm-add-service" onclick="addServiceRow()" style="margin-top:4px">+ Add service</button>
+          <button type="button" id="nm-add-service" class="btn-add-service" onclick="addServiceRow()">+ Add service</button>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -986,6 +1017,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=53"></script>
+    <script src="app.js?v=54"></script>
   </body>
 </html>
