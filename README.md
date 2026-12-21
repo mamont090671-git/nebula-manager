@@ -19,6 +19,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 > **Topology Editor** — visual editor for Nebula networks with a 100000×100000px canvas, draggable nodes and connections.
 > **Deploy** — config/cert generation and automatic deployment to remote hosts.
+> **No runtime control plane** — unlike Tailscale/NetBird, Nebula runs on certificates and P2P tunnels; your lighthouse is just another node, and nebula-manager is a design/deploy tool, not a runtime dependency.
 
 ## How It Compares
 
@@ -41,6 +42,24 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - **Handshake tuning** — adjust handshake intervals, retries, and buffers per network (default: 100ms/10 retries)
 - **Advertise addresses** — announce additional IP:port addresses for port forwarding and multiple internet paths
 - **Zero cloud dependency** — everything runs on your hardware, no external control plane
+
+### Choosing between Tailscale / Headscale / NetBird
+
+These are a different product class: full mesh VPN products with a control plane and client apps. Nebula is a decentralized overlay — certificates and P2P tunnels; a lighthouse (your own node) is only needed for handshake discovery — and nebula-manager is a design/deploy tool, not a runtime dependency.
+
+| Category | Tailscale | Headscale | NetBird | **Nebula + nebula-manager** |
+|----------|-----------|-----------|---------|-----------------------------|
+| **Runtime control plane** | SaaS coordination server | Your own server (self-hosted) | Management Service (cloud or self-hosted) | **None: lighthouse = your own node, tunnels are P2P** |
+| **License / ownership** | Personal $0 (up to 6 users, non-commercial), Standard $8/user/mo | BSD-3-Clause, you run the server | Client BSD-3, server AGPLv3 (since v0.53.0); paid cloud tiers | **MIT, fully yours, no accounts** |
+| **Device onboarding** | Tailscale apps + SSO | Same Tailscale apps | NetBird apps + SSO | Certificate + config per device; manager automates it (SSH deploy, archive) |
+| **Config granularity** | ACL policy file | ACL policy file | Policies / rules | **Full node config: firewall, routes, relays, handshake tuning** |
+| **Deployment** | Client install + enrollment | Same | Same (+ setup keys for bulk) | **SSH deploy of configs + certs, gateway OS automation** |
+
+*Pricing and licenses as of December 2026 — verify on official sites before deciding.*
+
+**When to choose what:**
+- **Tailscale / Headscale / NetBird** — when you need to quickly connect end-user devices (laptops, phones), managed DNS (MagicDNS), SSO, and minimal admin overhead. Tailscale is genuinely stronger here: one-click apps, MagicDNS, managed DERP relay network.
+- **Nebula + nebula-manager** — when you don't want a runtime dependency on a vendor cloud or control plane, want full ownership of certificates and config, need fine-grained firewall/routing control, automated server deployment over SSH, multi-network with per-network admin tokens, and no per-seat billing.
 
 ## Quick Start
 
