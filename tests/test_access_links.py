@@ -1,4 +1,4 @@
-"""access_links: round-trip map/import→export + валидатор (Фаза 1, P2)."""
+"""access_links: round-trip map/import→export + валидатор."""
 
 import os
 import sys
