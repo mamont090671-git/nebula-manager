@@ -907,9 +907,83 @@ function restoreFromLocalStorage() {
 function renderAll() {
   renderNodes();
   renderCloud();
-  renderLinks();
+  renderAccessLinks();
   updateViewport();
   updateMinimap();
+}
+
+// ═══════════════════════════════════════════
+//  ACCESS LINKS (связи-доступа) — стрелки вместо топологических связей
+// ═══════════════════════════════════════════
+const ACCESS_COLORS = { allow: '#3fb950', deny: '#f85149' };
+
+function renderAccessLinks() {
+  svgLayer.innerHTML = '';
+  if (!accessLinks.length) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  // Маркеры-наконечники стрелок для каждого цвета
+  const defs = document.createElementNS(NS, 'defs');
+  for (const [action, color] of Object.entries(ACCESS_COLORS)) {
+    const marker = document.createElementNS(NS, 'marker');
+    marker.setAttribute('id', 'arrow-' + action);
+    marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '9');
+    marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', '7');
+    marker.setAttribute('markerHeight', '7');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    const head = document.createElementNS(NS, 'path');
+    head.setAttribute('d', 'M0,0 L10,5 L0,10 z');
+    head.setAttribute('fill', color);
+    marker.appendChild(head);
+    defs.appendChild(marker);
+  }
+  svgLayer.appendChild(defs);
+
+  const nodeByLabel = {};
+  nodes.forEach(n => { nodeByLabel[n.label] = n; });
+
+  accessLinks.forEach(link => {
+    const srcNode = nodeByLabel[link.from];
+    const tgtNode = nodeByLabel[link.to];
+    if (!srcNode || !tgtNode) return; // висячая связь (узел удалён) — не рисуем
+    const { sourceSide, targetSide } = getClosestSides(srcNode.id, tgtNode.id);
+    const src = getConnPoint(srcNode.id, sourceSide);
+    const tgt = getConnPoint(tgtNode.id, targetSide);
+    const action = link.action === 'deny' ? 'deny' : 'allow';
+    const color = ACCESS_COLORS[action];
+
+    const line = document.createElementNS(NS, 'line');
+    line.setAttribute('x1', src.x);
+    line.setAttribute('y1', src.y);
+    line.setAttribute('x2', tgt.x);
+    line.setAttribute('y2', tgt.y);
+    line.setAttribute('stroke', color);
+    line.setAttribute('stroke-width', action === 'deny' ? '2' : '2.5');
+    if (action === 'deny') line.setAttribute('stroke-dasharray', '6,4');
+    line.setAttribute('opacity', '0.85');
+    line.setAttribute('marker-end', 'url(#arrow-' + action + ')');
+    svgLayer.appendChild(line);
+
+    // Подпись портов на середине стрелки (any — без подписи)
+    const ports = String(link.ports || 'any');
+    if (ports !== 'any') {
+      const mx = (src.x + tgt.x) / 2;
+      const my = (src.y + tgt.y) / 2;
+      const label = document.createElementNS(NS, 'text');
+      label.setAttribute('x', mx);
+      label.setAttribute('y', my - 5);
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('fill', color);
+      label.setAttribute('font-size', '10');
+      label.setAttribute('font-family', 'monospace');
+      label.setAttribute('paint-order', 'stroke');
+      label.setAttribute('stroke', '#0d1117');
+      label.setAttribute('stroke-width', '3');
+      label.textContent = ports;
+      svgLayer.appendChild(label);
+    }
+  });
 }
 
 function updateViewport() {
@@ -1343,41 +1417,37 @@ document.addEventListener('mousemove', e => {
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
-    renderLinks(); updateMinimap();
+    renderAccessLinks(); updateMinimap();
   }
 });
 
 document.addEventListener('mouseup', e => {
   if (linkMode) {
-    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card') || e.target.closest('.cloud-node');
+    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card');
     if (target) {
       const targetId = target.dataset.node || target.dataset.id;
       if (targetId && targetId !== linkSourceNode) {
-        const sourceSide = linkSourceSide;
-        const targetEl = e.target.closest('.conn-dot');
-        let targetSide = targetEl ? targetEl.dataset.side : null;
-        if (!targetEl) {
-          // Проверяем облако
-          if (cloud.visible && target.closest('.cloud-node')) {
-            targetSide = 'top';
+        // Связь-доступа: from/to = label узла (= ключ конфига для генерации)
+        const srcNode = nodes.find(n => n.id === linkSourceNode);
+        const tgtNode = nodes.find(n => n.id === targetId);
+        if (srcNode && tgtNode && srcNode.label !== tgtNode.label) {
+          const exists = accessLinks.some(l => l.from === srcNode.label && l.to === tgtNode.label);
+          if (exists) {
+            showStatus('Access link already exists', false);
           } else {
-            const tgt = nodes.find(x => x.id === targetId);
-            if (tgt && tgt.x !== undefined) {
-              const srcPt = getConnPoint(linkSourceNode, linkSourceSide || 'right');
-              const dx = tgt.x + 150 - srcPt.x, dy = tgt.y + 45 - srcPt.y;
-              targetSide = Math.abs(dx) > Math.abs(dy)
-                ? (dx > 0 ? 'left' : 'right')
-                : (dy > 0 ? 'top' : 'bottom');
-            }
+            accessLinks.push({
+              id: crypto.randomUUID(),
+              from: srcNode.label,
+              to: tgtNode.label,
+              action: 'allow',
+              ports: 'any',
+              proto: 'any',
+            });
+            saveMap();
+            renderAll();
+            showStatus('Access link created', true);
           }
         }
-        if (!targetSide) targetSide = 'left';
-        links.push({
-          id: crypto.randomUUID(), source: linkSourceNode, target: targetId,
-          sourceSide, targetSide, type: currentLinkType, label: '', details: '',
-          created_at: new Date().toISOString(),
-        });
-        saveMap(); renderAll(); showStatus('Link created', true);
       }
     }
     clearLinkPreview(); return;
@@ -2481,7 +2551,7 @@ document.addEventListener('mousemove', e => {
   cloud.y = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - cloudDragOffY)));
   const el = canvas.querySelector('.cloud-node');
   if (el) { el.style.left = cloud.x + 'px'; el.style.top = cloud.y + 'px'; }
-  renderLinks(); updateMinimap();
+  renderAccessLinks(); updateMinimap();
 });
 
 document.addEventListener('mouseup', e => {
