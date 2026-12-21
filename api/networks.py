@@ -36,12 +36,10 @@ def _net_name_of(name: str) -> str:
     «default» как надпись — нет.
     """
     try:
-        path = shared.get_config_path(name)
-        if path.exists():
-            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            nn = str(data.get("net-name") or "").strip()
-            if nn:
-                return nn
+        data = shared._read_network_config(name)
+        nn = str(data.get("net-name") or "").strip()
+        if nn:
+            return nn
     except Exception:
         pass
     return name

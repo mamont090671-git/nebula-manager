@@ -57,13 +57,14 @@ def render_gateway_setup(
 
 @router.get("")
 def get_config():
-    """Get master config (config-nebula.yaml)."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-    with open(shared.active_config_path(), encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    if data is None:
+    """Get master config (SQLite — источник истины, YAML-артефакт — фолбэк)."""
+    data = shared._read_network_config(shared.current_network())
+    if not data:
+        # сети нет нигде: 404, если нет и YAML-артефакта (как прежде)
+        if not shared.active_config_path().exists():
+            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
         return {}
+    data = dict(data)  # копия — не мутируем словарь репозитория
     data.pop("ca_passphrase", None)
     return data
 
@@ -91,13 +92,12 @@ def save_config(data: dict, request: Request):
 
 @router.post("/validate")
 def validate_config(data: dict | None = None):
-    """Validate config (accepts inline data or reads from file)."""
+    """Validate config (accepts inline data or reads from storage)."""
     if data is None:
-        if not shared.active_config_path().exists():
-            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-        with open(shared.active_config_path(), encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-    if data is None:
+        data = shared._read_network_config(shared.current_network())
+        if not data and not shared.active_config_path().exists():
+            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
+    if not data:
         data = {}
     is_valid, error = shared.val.validate(data)
     return {"valid": is_valid, "error": error}

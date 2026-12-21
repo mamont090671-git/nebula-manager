@@ -4,7 +4,6 @@ import logging
 import re
 import subprocess
 
-import yaml
 from fastapi import APIRouter, HTTPException
 
 from . import shared
@@ -67,15 +66,14 @@ def parse_ping_output(stdout: str) -> dict[str, str]:
 
 
 def _load_config() -> dict | None:
-    """Читать конфиг по актуальному shared.active_config_path() (учитывает monkeypatch в тестах)."""
-    path = shared.active_config_path()
-    if not path.exists():
-        return None
-    try:
-        with open(path, encoding="utf-8") as f:
-            return yaml.safe_load(f) or {}
-    except (OSError, yaml.YAMLError):
-        return None
+    """Конфиг сети: SQLite (источник истины) → YAML-артефакт (фолбэк).
+
+    None, если сети нет нигде (нет в БД и нет YAML-артефакта). Читает через
+    shared._read_network_config — БД-приоритет + YAML-фолбэк (тесты без
+    lifespan/импортёра, первый запуск до импорта).
+    """
+    data = shared._read_network_config(shared.current_network())
+    return data or None
 
 
 @router.get("")

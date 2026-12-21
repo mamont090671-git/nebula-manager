@@ -75,15 +75,19 @@ def test_list_networks_net_names(client, iso):
     """net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
 
     Кнопки переключения сетей в UI показывают net-name; «default» как надпись — нет.
+    БД — источник истины: переименование через БД (repository), YAML-артефакт —
+    зеркало, а не вход (правка YAML на диске на чтение не влияет).
     """
+    from api import repository
+
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    # Меняем net-name созданной сети — вкладки должны показать новое имя
-    cfg = iso["networks_dir"] / "office.yaml"
-    data = yaml.safe_load(cfg.read_text())
-    data["net-name"] = "MyOffice"
-    cfg.write_text(yaml.safe_dump(data))
+    # Меняем net-name в БД (источник истины) — вкладки должны показать новое имя
+    cfg = repository.get_network_dict("office")
+    assert cfg is not None  # сеть создана выше — в БД есть
+    cfg["net-name"] = "MyOffice"
+    repository.upsert_network("office", cfg)
     body = client.get("/api/networks", headers=SUPER).json()
-    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига
+    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига (фолбэк на YAML)
     assert body["net_names"]["office"] == "MyOffice"
     # Админ сети видит свою сеть с её именем
     net_token = sec.issue_token("office")

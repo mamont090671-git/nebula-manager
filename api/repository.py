@@ -40,10 +40,24 @@ _KNOWN_KEYS = {
 }
 
 
+# Кэш инициализации схемы: один раз на путь БД за процесс (см. _conn).
+_schema_ready: set[str] = set()
+
+
 def _conn() -> sqlite3.Connection:
-    """Соединение с гарантированной схемой (идемпотентный init на каждом коннекте)."""
+    """Соединение с гарантированной схемой.
+
+    init_schema — один раз на путь БД за процесс (кэш _schema_ready):
+    читатели теперь на горячем пути (каждое сохранение → find_overlay_conflicts
+    → N читателей), повторный executescript на каждый коннект был бы лишним
+    DDL-контеншеном. Идемпотентность CREATE TABLE IF NOT EXISTS покрывает
+    гонку первого вызова (несколько потоков инициализируют одновременно).
+    """
     conn = db.connect()
-    db.init_schema(conn)
+    key = str(db.db_path())
+    if key not in _schema_ready:
+        db.init_schema(conn)
+        _schema_ready.add(key)
     return conn
 
 
