@@ -903,14 +903,135 @@ function renderAll() {
 //  ACCESS LINKS (связи-доступа) — стрелки вместо топологических связей
 // ═══════════════════════════════════════════
 const ACCESS_COLORS = { allow: '#3fb950', deny: '#f85149' };
+// Цвет производных сервисных связей (членство в сервис-группе) — отдельный
+// от allow/deny, чтобы связь «комп → сервер по группе» не путалась с явной.
+const SERVICE_COLOR = '#58a6ff';
+
+// ═══════════════════════════════════════════
+//  СЕРВИСНЫЕ СВЯЗИ (членство в сервис-группе)
+// ═══════════════════════════════════════════
+
+// Сервис-группы источника, совпадающие с сервис-группами цели. Связь
+// «источник → цель» существует, когда группа источника входит в group
+// сервисов цели. Возвращает список совпавших групп (пустой = связи нет).
+function serviceGroupOverlap(srcGroups, dstServices) {
+  const svcGroups = new Set();
+  (dstServices || []).forEach(s => {
+    if (s && s.group) svcGroups.add(String(s.group).trim());
+  });
+  return (srcGroups || []).map(g => String(g).trim()).filter(g => svcGroups.has(g));
+}
+
+// Производные сервисные связи: для каждой упорядоченной пары узлов A→B, где
+// группы A пересекаются с сервис-группами B. НЕ хранятся в accessLinks —
+// вычисляются из членства в группах при каждом рендере (появляются сами).
+function computeServiceConnections() {
+  const out = [];
+  for (const a of nodes) {
+    for (const b of nodes) {
+      if (a.id === b.id) continue;
+      const overlap = serviceGroupOverlap(a.groups, b.services);
+      if (overlap.length) out.push({ from: a.label, to: b.label, groups: overlap });
+    }
+  }
+  return out;
+}
+
+// Удаление сервисной связи A→B: вырезать из groups узла A все группы,
+// совпадающие с сервис-группами узла B. Узел теряет доступ ко ВСЕМ серверам
+// с этими сервис-группами: группа зашита в сертификат целиком, точечный отзыв
+// отдельной пары невозможен. Сохранение через saveMap → /api/map/import.
+function revokeServiceAccess(srcLabel, dstLabel) {
+  const src = nodes.find(n => n.label === srcLabel);
+  const dst = nodes.find(n => n.label === dstLabel);
+  if (!src || !dst) return;
+  const overlap = serviceGroupOverlap(src.groups, dst.services);
+  if (!overlap.length) return;
+  src.groups = (src.groups || []).filter(g => !overlap.includes(String(g).trim()));
+  saveMap(); renderAll(); showStatus('Service access revoked', true);
+}
+
+// Геометрия кривой Безье между двумя точками (та же математика контрольных
+// точек, что в рендере accessLinks): путь d + истинная середина кривой t=0.5
+// для кнопки ✕ (кнопка на середине хорды висела бы вне изогнутой линии).
+function linkBezierGeometry(src, tgt, sourceSide, targetSide) {
+  const dx = tgt.x - src.x, dy = tgt.y - src.y;
+  const absDx = Math.abs(dx), absDy = Math.abs(dy);
+  let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
+  if (absDx > absDy) {
+    const offset = Math.max(40, absDy * 0.3);
+    cp1x = src.x + dx * 0.4;
+    if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
+    else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
+    cp2x = tgt.x - dx * 0.4;
+    if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
+    else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
+  } else {
+    const offset = Math.max(40, absDx * 0.3);
+    if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
+    else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
+    cp1y = src.y + dy * 0.4;
+    cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
+    cp2y = tgt.y - dx * 0.4;
+  }
+  const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
+  const cmx = 0.125 * src.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * tgt.x;
+  const cmy = 0.125 * src.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * tgt.y;
+  return { d, cmx, cmy };
+}
+
+// Кнопка ✕ на связи (тёмный rect с рамкой, стиль .link-del-btn). onClick —
+// действие при клике: удаление записи accessLinks или отзыв сервис-группы.
+function createLinkDelButton(NS, cmx, cmy, tooltip, onClick) {
+  const delGroup = document.createElementNS(NS, 'g');
+  delGroup.setAttribute('class', 'link-del-btn');
+  delGroup.style.cursor = 'pointer';
+  delGroup.style.transform = `translate(${cmx - 10}px, ${cmy - 10}px)`;
+  delGroup.setAttribute('data-tooltip', tooltip);
+  const delBtn = document.createElementNS(NS, 'rect');
+  delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
+  delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
+  delBtn.setAttribute('rx', '4');
+  delBtn.setAttribute('fill', cssVar('--surface'));
+  delBtn.setAttribute('stroke', cssVar('--border'));
+  delBtn.setAttribute('stroke-width', '1');
+  delBtn.setAttribute('pointer-events', 'all');
+  const delText = document.createElementNS(NS, 'text');
+  delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
+  delText.setAttribute('text-anchor', 'middle');
+  delText.setAttribute('fill', cssVar('--text-dim'));
+  delText.setAttribute('font-size', '12');
+  delText.setAttribute('font-weight', '600');
+  delText.setAttribute('pointer-events', 'none');
+  delText.textContent = '✕';
+  delGroup.addEventListener('mouseenter', () => {
+    delBtn.setAttribute('fill', cssVar('--surface-hover'));
+    delBtn.setAttribute('stroke', cssVar('--border-light'));
+    delText.setAttribute('fill', cssVar('--red'));
+  });
+  delGroup.addEventListener('mouseleave', () => {
+    delBtn.setAttribute('fill', cssVar('--surface'));
+    delBtn.setAttribute('stroke', cssVar('--border'));
+    delText.setAttribute('fill', cssVar('--text-dim'));
+  });
+  delGroup.addEventListener('click', e => {
+    e.stopPropagation();
+    onClick();
+  });
+  delGroup.appendChild(delBtn);
+  delGroup.appendChild(delText);
+  return delGroup;
+}
 
 function renderAccessLinks() {
   svgLayer.innerHTML = '';
-  if (!accessLinks.length) return;
+  const serviceConns = computeServiceConnections();
+  if (!accessLinks.length && !serviceConns.length) return;
   const NS = 'http://www.w3.org/2000/svg';
-  // Маркеры-наконечники стрелок для каждого цвета
+  // Маркеры-наконечники стрелок для каждого цвета (включая сервисные связи)
   const defs = document.createElementNS(NS, 'defs');
-  for (const [action, color] of Object.entries(ACCESS_COLORS)) {
+  const markerColors = Object.assign({}, ACCESS_COLORS, { service: SERVICE_COLOR });
+  for (const [action, color] of Object.entries(markerColors)) {
     const marker = document.createElementNS(NS, 'marker');
     marker.setAttribute('id', 'arrow-' + action);
     marker.setAttribute('viewBox', '0 0 10 10');
@@ -1055,6 +1176,66 @@ function renderAccessLinks() {
     });
     delGroup.appendChild(delBtn);
     delGroup.appendChild(delText);
+    group.appendChild(delGroup);
+
+    svgLayer.appendChild(group);
+  });
+
+  // Производные сервисные связи (членство в сервис-группе): рисуются поверх
+  // явных accessLinks. ✕ отзывает сервис-группу у источника (revokeServiceAccess)
+  // — узел теряет доступ ко всем серверам с этой сервис-группой.
+  serviceConns.forEach(conn => {
+    const srcNode = nodeByLabel[conn.from];
+    const tgtNode = nodeByLabel[conn.to];
+    if (!srcNode || !tgtNode) return;
+    const { sourceSide, targetSide } = getClosestSides(srcNode.id, tgtNode.id);
+    const src = getConnPoint(srcNode.id, sourceSide);
+    const tgt = getConnPoint(tgtNode.id, targetSide);
+    const { d, cmx, cmy } = linkBezierGeometry(src, tgt, sourceSide, targetSide);
+
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('class', 'link-group');
+    group.dataset.linkId = 'svc:' + conn.from + '->' + conn.to;
+
+    const hitPath = document.createElementNS(NS, 'path');
+    hitPath.setAttribute('d', d);
+    hitPath.setAttribute('stroke', 'transparent');
+    hitPath.setAttribute('stroke-width', '16');
+    hitPath.setAttribute('fill', 'none');
+    hitPath.setAttribute('pointer-events', 'stroke');
+    hitPath.style.cursor = 'pointer';
+    hitPath.addEventListener('mousedown', e => e.stopPropagation());
+    group.appendChild(hitPath);
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'link-path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', SERVICE_COLOR);
+    path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('opacity', '0.85');
+    path.setAttribute('marker-end', 'url(#arrow-service)');
+    path.setAttribute('pointer-events', 'none');
+    group.appendChild(path);
+
+    // Подпись: сервис-группа(ы), дающие доступ
+    const label = document.createElementNS(NS, 'text');
+    label.setAttribute('x', cmx);
+    label.setAttribute('y', cmy - 12);
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('fill', SERVICE_COLOR);
+    label.setAttribute('font-size', '10');
+    label.setAttribute('font-family', 'monospace');
+    label.setAttribute('paint-order', 'stroke');
+    label.setAttribute('stroke', '#0d1117');
+    label.setAttribute('stroke-width', '3');
+    label.setAttribute('pointer-events', 'none');
+    label.textContent = conn.groups.join(', ');
+    group.appendChild(label);
+
+    const delGroup = createLinkDelButton(NS, cmx, cmy, 'Revoke service group', () => {
+      revokeServiceAccess(conn.from, conn.to);
+    });
     group.appendChild(delGroup);
 
     svgLayer.appendChild(group);
