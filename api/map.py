@@ -85,6 +85,7 @@ def import_map(data: dict, request: Request):
 
     nodes = data.get("nodes", [])
     links = data.get("links", [])
+    access_links = data.get("access_links", [])
 
     # Дубли имён узлов → 400: label — ключ конфига (new_hosts/new_lighthouse),
     # дубль молча затирает узел (тихая потеря данных). Проверка до построки словарей.
@@ -226,6 +227,8 @@ def import_map(data: dict, request: Request):
 
     if links is not None:
         config["_links"] = links
+    if access_links is not None:
+        config["access_links"] = access_links
 
     config.pop("ca_passphrase", None)
     try:
@@ -248,6 +251,7 @@ def export_map():
 
     nodes = []
     links = list(config.get("_links", []) or [])
+    access_links = list(config.get("access_links", []) or [])
     local_ips = _local_ipv4_set()
 
     def _is_local(data: dict) -> bool:
@@ -316,6 +320,7 @@ def export_map():
     return {
         "nodes": nodes,
         "links": links,
+        "access_links": access_links,
         "cloud": cloud,
         "routines": config.get("routines", 4),
         "handshakes": config.get("handshakes", {}),
