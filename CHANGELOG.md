@@ -13,6 +13,9 @@ All notable changes to this project will be documented in this file.
 - feat(ui): модалка узла — блок «Node Services» (группа + порты + протокол) и флаг «Admin access»; авто-связь админа при создании узла
 - refactor(ui): удаление топологических связей (physical/wifi/virtual/cellular) — заменены связями-доступа (убраны renderLinks, пикер типов, модалка связи, popup)
 
+### Fixes
+- fix(generator): убраны firewall-правила 80/443 у маяка — веб-порты не являются протоколом Nebula (связь узел↔маяк идёт по UDP listen.port на публичном интерфейсе); не-админ узлам доступа к маяку нет; зеркало groupReachable на фронте и доки multi-network RU/EN приведены в соответствие
+
 ## [v0.1.7] - 2026-12-19
 
 ### Fixes

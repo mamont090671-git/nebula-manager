@@ -55,8 +55,9 @@ class TestAutoReachable:
     def test_lighthouse_admin_any(self, gen):
         assert gen._auto_reachable(_node("admin"), _node("web"), True) == {"ports": "any", "proto": "any"}
 
-    def test_lighthouse_non_admin_80443(self, gen):
-        assert gen._auto_reachable(_node("home"), _node("web"), True) == {"ports": "80,443", "proto": "tcp"}
+    def test_lighthouse_non_admin_no_access(self, gen):
+        # 80/443 — не протокол Nebula: не-админу к маяку доступа нет
+        assert gen._auto_reachable(_node("home"), _node("web"), True) is None
 
 
 class TestEffectivePairs:
@@ -64,11 +65,11 @@ class TestEffectivePairs:
         assert gen._effective_pairs({"ports": "any", "proto": "any"}, None) == [("any", "any")]
 
     def test_reach_and_link_union(self, gen):
-        pairs = gen._effective_pairs({"ports": "80,443", "proto": "tcp"}, {"ports": "22", "proto": "tcp"})
-        assert ("80", "tcp") in pairs and ("443", "tcp") in pairs and ("22", "tcp") in pairs
+        pairs = gen._effective_pairs({"ports": "8080,8443", "proto": "tcp"}, {"ports": "22", "proto": "tcp"})
+        assert ("8080", "tcp") in pairs and ("8443", "tcp") in pairs and ("22", "tcp") in pairs
 
     def test_link_any_dominates(self, gen):
-        assert gen._effective_pairs({"ports": "80,443", "proto": "tcp"}, {"ports": "any", "proto": "any"}) == [
+        assert gen._effective_pairs({"ports": "8080,8443", "proto": "tcp"}, {"ports": "any", "proto": "any"}) == [
             ("any", "any")
         ]
 
@@ -98,10 +99,10 @@ class TestBuildInboundForNode:
         rules = gen.build_inbound_rules_for_node(_node("home"), False)
         assert not any(r.get("group") == "home" for r in rules)
 
-    def test_lighthouse_80443(self, gen):
+    def test_lighthouse_no_web_ports(self, gen):
+        # 80/443 — не протокол Nebula: маяк не получает веб-портные правила
         rules = gen.build_inbound_rules_for_node(_node("web"), True)
-        assert {"port": "80", "proto": "tcp", "host": "any"} in rules
-        assert {"port": "443", "proto": "tcp", "host": "any"} in rules
+        assert not any(r.get("port") in ("80", "443") for r in rules)
 
     def test_local_cidr_per_service_group(self, gen):
         # local_cidr генерится по сервис-группам узла

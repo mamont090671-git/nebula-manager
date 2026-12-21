@@ -199,7 +199,6 @@ class ConfigGenerator:
         """Inbound-правила по СЕРВИСНОЙ модели:
         - каждый сервис узла: group: <service.group> -> port <service.ports>;
         - админ-правило group: admin -> any, если admin_access не выключен флагом;
-        - маяк: дополнительно 80/443 tcp host:any (инфраструктурные веб-порты);
         - local_cidr-правила для объявленных подсетей — по сервис-группам узла
         ГРУППЫ УЗЛА БОЛЬШЕ НЕ генерируют group: g -> any — это фикс «все ко всем»
         (раньше общая группа давала полный реш между узлами).
@@ -212,10 +211,6 @@ class ConfigGenerator:
         # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью)
         if node_data.get("admin_access", True):
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
-        # 3. Маяк: веб-порты 80/443 открыты всем (инфраструктура)
-        if is_lighthouse:
-            rules.append({"port": "80", "proto": "tcp", "host": "any"})
-            rules.append({"port": "443", "proto": "tcp", "host": "any"})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
         # к подсетям за шлюзом нужны правила с local_cidr. По сервис-группам узла
@@ -232,7 +227,7 @@ class ConfigGenerator:
         """Сервисный авто-доступ узла A к узлу B (зеркало build_inbound_rules_for_node).
 
         Возвращает {'ports': ..., 'proto': ...} или None (доступа нет):
-        - маяк B: A admin -> any; остальные -> 80,443 tcp;
+        - маяк B: A admin -> any; остальные -> None (80/443 не протокол Nebula);
         - A admin и у B admin_access не выключен -> any;
         - группы A содержат сервис-группу B -> порты этих сервисов;
         - иначе -> None. Общие группы больше НЕ дают доступ (фикс «все ко всем»).
@@ -241,7 +236,7 @@ class ConfigGenerator:
         if is_b_lighthouse:
             if ADMIN_GROUP in a_groups:
                 return {"ports": "any", "proto": "any"}
-            return {"ports": "80,443", "proto": "tcp"}
+            return None
         # Админ-доступ к B (если не выключен флагом admin_access)
         if ADMIN_GROUP in a_groups and b_data.get("admin_access", True):
             return {"ports": "any", "proto": "any"}
@@ -293,7 +288,7 @@ class ConfigGenerator:
 
         База — сервисная модель (как build_inbound_rules_for_node): сервисные
         правила group: <service.group> -> port + админ-правило group: admin -> any
-        (если admin_access вкл и нет deny-связи от админ-узла) + маяк 80/443.
+        (если admin_access вкл и нет deny-связи от админ-узла).
         Поверх — allow-связи, материализованные в per-node правила
         host: <имя сертификата источника> с портами связи; deny-связи исключают
         источник из per-node правил (Nebula firewall allow-only — вычесть пару из
@@ -332,11 +327,7 @@ class ConfigGenerator:
         admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
         if node_data.get("admin_access", True) and not admin_deny:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
-        # 3. Маяк: веб-порты 80/443 открыты всем
-        if is_lighthouse:
-            rules.append({"port": "80", "proto": "tcp", "host": "any"})
-            rules.append({"port": "443", "proto": "tcp", "host": "any"})
-        # 4. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
+        # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
         # Источник с группой admin пропускается (покрыт групповым admin-правилом).
         emitted = set()  # (host, port, proto) — дедупликация правил
 
@@ -356,7 +347,7 @@ class ConfigGenerator:
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):
                 _emit(host, port, proto)
-        # 5. local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом)
+        # 4. local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом)
         # по сервис-группам узла
         for raw in node_data.get("advertised_routes") or []:
             try:

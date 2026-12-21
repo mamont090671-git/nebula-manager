@@ -44,17 +44,16 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 
 ## Group-based access control (ACL)
 
-The generator builds `firewall.inbound` for each node's config from its Groups (Groups field in the UI):
+The generator builds `firewall.inbound` for each node's config from its services (Node Services in the UI), the `admin_access` flag and access links (map):
 
 | Node role | Inbound rules |
 |-----------|------------------|
-| Regular node (groups: `home`) | any port from peers with group `home` + from group `admin` |
-| Admin node (groups contains `admin`) | any port from peers with its groups (`admin`, …) |
-| Lighthouse | any port only from group `admin`; from everyone else — only 80/443 tcp |
+| Regular node | Service ports (group: `<service group>` → `<port>`) from peers in its service groups + any from group `admin` (unless `admin_access` is off) |
+| Lighthouse | any port only from group `admin` (unless `admin_access` is off); from everyone else — no access |
 
-- **Admin** = a node whose Groups contain `admin`. It has access to all nodes in the network (any port); inbound to it is allowed only from peers with its permitted groups.
-- **Regular↔regular** access requires at least one shared group (any port). Nodes with disjoint groups are isolated (Nebula firewall: default deny).
-- **Lighthouse:** SSH (22) is admin-only; HTTP/HTTPS (80/443) is open to all network nodes; other ports are closed to everyone except admin.
+- **Admin** = a node whose Groups contain `admin`. It has access to all nodes in the network (any port), unless the node has `admin_access` off or there is a deny link on the map.
+- **Shared groups alone no longer grant access** — the "all to all" fix: access is granted only by service groups (service → port), the admin rule and explicit access links (map, explicit mode). Nodes without matching service groups are isolated (Nebula firewall: default deny).
+- **Lighthouse:** the Nebula protocol (discovery/handshake) runs over UDP listen.port on the public interface and is not covered by firewall rules; web ports 80/443 are not part of the Nebula protocol and are no longer opened. Non-admin nodes have no access to the lighthouse.
 - **Outbound is not filtered** (allow-any) — access control happens on the receiving side.
 - ⚠️ **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
-- Default: a node without groups gets its certificate signed with group `home` — all groupless nodes see each other. Set explicit unique groups for isolation.
+- Default: a node without groups gets its certificate signed with group `home` (for identification), but this grants no access — set services and service groups.

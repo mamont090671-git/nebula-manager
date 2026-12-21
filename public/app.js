@@ -1258,7 +1258,10 @@ function groupReachable(aLabel, bLabel) {
   // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   if (b.is_lh) {
-    return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : { ports: '80,443', proto: 'tcp' };
+    // Маяк: только админ (group: admin) → any. 80/443 убраны — веб-порты не
+    // протокол Nebula (discovery/handshake идут по UDP listen.port), не-админу
+    // к маяку доступа нет.
+    return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : null;
   }
   // Админ-доступ к B (если не выключен флагом admin_access и нет deny-связи)
   if (aGroups.includes('admin') && b.admin_access !== false && !deny) return { ports: 'any', proto: 'any' };
