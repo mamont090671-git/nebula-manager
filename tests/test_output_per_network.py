@@ -3,6 +3,8 @@
 Сеть "default" сохраняет плоскую раскладку output/<узел>/ (боевые данные
 и существующие тесты не трогаются). Именованные сети получают изолированный
 каталог output/<имя>/.
+
+Хранилище — SQLite (единственное): изоляция через NEBULA_MANAGER_DATA_DIR в tmp.
 """
 
 import os
@@ -12,35 +14,26 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 import config.security as sec
-from api import shared
+from api import repository, shared
 from main import app
 
 
 @pytest.fixture
 def iso(tmp_path, monkeypatch):
-    networks_dir = tmp_path / "networks"
-    tokens_path = tmp_path / "tokens.yaml"
-    config_path = tmp_path / "config-nebula.yaml"
+    """Изолированное окружение: БД сетей в tmp, output в tmp, auth включена."""
     output_dir = tmp_path / "output"
     output_dir.mkdir()
-    config_path.write_text(yaml.safe_dump({"net-name": "default-net", "hosts": {}, "lighthouse": {}}))
-
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks_dir)
-    monkeypatch.setattr(shared, "CONFIG_PATH", config_path)
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(shared, "OUTPUT_DIR", output_dir)
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
-    monkeypatch.setattr(sec, "API_TOKEN", "***" + "secret-token")
+    monkeypatch.setattr(sec, "API_TOKEN", "super-secret-token")
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
     return {
-        "networks_dir": networks_dir,
-        "tokens_path": tokens_path,
-        "config_path": config_path,
         "output_dir": output_dir,
+        "data_dir": tmp_path,
     }
 
 
@@ -49,7 +42,7 @@ def client():
     return TestClient(app)
 
 
-SUPER = {"x-api-token": "***" + "secret-token"}
+SUPER = {"x-api-token": "super-secret-token"}
 
 
 def _net_config(net_name="office-net", lh_name="lh-office"):
@@ -148,8 +141,7 @@ def test_generate_writes_per_network_output(client, iso):
 
 def test_generate_default_stays_flat(client, iso):
     # Регресс default-сеть пишет в плоский output/<узел>/
-    cfg_path = iso["config_path"]
-    cfg_path.write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
+    repository.upsert_network("default", _net_config("default-net", "lh-default"))
     with (
         patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
         patch("subprocess.run", return_value=MagicMock(returncode=0)),
@@ -202,18 +194,18 @@ def test_generate_ca_crt_filter_nebula_ip_not_stale_deployable(client, iso):
 
 
 def test_generate_garbage_ip_suffix_warning_not_500(client, iso):
-    """Рукописная опечатка в конфиге (ip_suffix: abc) → generate 200 с warning,
+    """Мусор в хранилище (ip_suffix: abc) → generate 200 с warning,
     а не 500 (необработанный ValueError в IPAllocator.allocate /
-    _check_suffix_collision). config-nebula.yaml — файл, который проект
-    поддерживает для правки на диске (автовосстановление из .bak, правка через
-    SSH); валидатор ловит мусор на путях записи UI/API, но не на ручной правке
-    файла — этот якорь закрывает путь генерации."""
+    _check_suffix_collision). БД — хранилище, которое проект поддерживает
+    для правки в обход валидатора (прямой запис через repository, правка через
+    SSH/sqlite); валидатор ловит мусор на путях записи UI/API, но не на прямой
+    записи в БД — этот якорь закрывает путь генерации."""
     cfg = _net_config("default-net", "lh-default")
     cfg["hosts"]["bad-host"] = {
         "nebula_ip": {"ipv4": "192.168.20.50/24"},
         "ip_suffix": "abc",
     }
-    iso["config_path"].write_text(yaml.safe_dump(cfg))
+    repository.upsert_network("default", cfg)
     with (
         patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
         patch("subprocess.run", return_value=MagicMock(returncode=0)),
@@ -337,7 +329,7 @@ def test_ansible_inventory_download_per_network(client, iso):
     # Плоский output/ansible_inventory.json для именованной сети НЕ создаётся
     assert not (iso["output_dir"] / "ansible_inventory.json").exists()
     # default-сеть сохраняет плоскую раскладку
-    iso["config_path"].write_text(yaml.safe_dump(_net_config("default-net", "lh-default")))
+    repository.upsert_network("default", _net_config("default-net", "lh-default"))
     r = client.get("/api/ansible-inventory/download", headers=SUPER)
     assert r.status_code == 200
     assert (iso["output_dir"] / "ansible_inventory.json").exists()
@@ -382,7 +374,7 @@ def test_parallel_packing_matches_sequential(client, iso, monkeypatch):
             "advertised_routes": ["192.168.1.0/24"],
         },
     }
-    iso["config_path"].write_text(yaml.safe_dump(cfg))
+    repository.upsert_network("default", cfg)
 
     def _fake_cert_tool(cmd, **kwargs):
         # Эмуляция nebula-cert: создаёт файлы из -out-crt / -out-key

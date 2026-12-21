@@ -1,10 +1,9 @@
-"""Якоря SQLite-хранилища: идемпотентность импортёра, round-trip конфига
-(включая легаси-ключи через extra), каскад при удалении сети и конкурентные
-записи без «database is locked» (busy_timeout сериализует писателей).
+"""Якоря SQLite-хранилища: round-trip конфига (включая легаси-ключи через
+extra), каскад при удалении сети и конкурентные записи без «database is
+locked» (busy_timeout сериализует писателей).
 
-Изоляция: фикстура storage_env патчит api.shared.CONFIG_PATH/NETWORKS_DIR в tmp
-и ставит NEBULA_MANAGER_DATA_DIR/NEBULA_MANAGER_TOKENS_PATH в tmp — боевой
-config-nebula.yaml и tokens.yaml не трогаются.
+Изоляция: фикстура storage_env ставит NEBULA_MANAGER_DATA_DIR в tmp — БД
+каждого теста живёт в своём tmp-каталоге, боевые данные не трогаются.
 """
 
 import os
@@ -14,46 +13,15 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 
 
 @pytest.fixture
 def storage_env(tmp_path, monkeypatch):
-    """Изолированное хранилище в tmp: конфиг сети, networks/, токены, БД."""
+    """Изолированное хранилище в tmp: БД сетей и токены — в tmp-каталоге."""
     from api import shared
 
-    cfg = tmp_path / "config-nebula.yaml"
-    cfg.write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "rt-net",
-                "dev": "rt-net",
-                "routines": 4,
-                "handshakes": {},
-                "relay_servers": [],
-                "blocklist": [],
-                "lighthouse": {
-                    "lh": {
-                        "groups": "home,admin",
-                        "nebula_ip": {"ipv4": "10.0.0.1/24", "ipv6": "fd00::1/64"},
-                        "ip_suffix": 1,
-                        "port": "4242",
-                        "am_lighthouse": True,
-                        "public_ip": "203.0.113.1",
-                    }
-                },
-                "hosts": {},
-                "access_links": [],
-            }
-        ),
-        encoding="utf-8",
-    )
-    networks = tmp_path / "networks"
-    networks.mkdir()
     tokens = tmp_path / "tokens.yaml"
     tokens.write_text("{}")
-    monkeypatch.setattr(shared, "CONFIG_PATH", cfg)
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks)
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens))
     shared.set_current_network("default")
@@ -92,20 +60,6 @@ def _full_config(net_name: str) -> dict:
         "in_pub": "./in_pub.pem",
         "_links": [],
     }
-
-
-def test_importer_idempotent(storage_env):
-    """Импортёр дважды → второй прогон no-op ([]), данные не дублируются."""
-    from api import db_import, repository
-
-    lines1 = db_import.migrate_yaml_to_sqlite()
-    assert lines1, "первый прогон должен импортировать"
-    nets1 = repository.list_networks()
-    assert "default" in nets1
-
-    lines2 = db_import.migrate_yaml_to_sqlite()
-    assert lines2 == [], "второй прогон — no-op (guard по schema_version)"
-    assert repository.list_networks() == nets1, "дубли не появились"
 
 
 def test_roundtrip_preserves_legacy_keys(storage_env):
@@ -153,7 +107,7 @@ def test_delete_network_cascades_nodes_and_links(storage_env):
 
 
 def test_concurrent_writes_no_database_locked(storage_env):
-    """8 потоков × 10 upsert_network → ни «database is locked» (busy_timeout),
+    """8 потоков по 10 upsert_network → ни «database is locked» (busy_timeout),
     БД согласована: все сети на месте, каждая читается."""
     from api import repository
 

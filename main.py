@@ -63,11 +63,11 @@ from config.security import (  # noqa: E402
     resolve_identity,
     validate_network_name,
 )
-from config.server_config import atomic_write_text, get_host, get_port  # noqa: E402
+from config.server_config import get_host, get_port  # noqa: E402
 
-# Project paths — единый источник: api.shared (чтёт NEBULA_CONFIG_PATH / NEBULA_MANAGER_NETWORKS_DIR).
-# main.py больше не хардкодит CONFIG_PATH/OUTPUT_DIR/FOR_ALL_DIR — lifespan
-# целил НЕ в тот путь при override. Пути читаются в момент вызова (атрибут модуля).
+# Project paths — единый источник: api.shared (OUTPUT_DIR/FOR_ALL_DIR от PROJECT_DIR).
+# main.py не хардкодит пути — читает shared.OUTPUT_DIR/shared.FOR_ALL_DIR в момент
+# вызова (атрибут модуля); иначе lifespan целил бы не в тот путь при override.
 
 
 @asynccontextmanager
@@ -79,26 +79,6 @@ async def lifespan(app: FastAPI):
 
     _refresh_token_vars()
 
-    # Restore from backup if needed: конфиг отсутствует, пуст (0 байт) или
-    # не парсится (partial-файл после краша), а .bak валиден → восстановить.
-    # Раньше проверялся только size==0 — битый YAML молча глотался
-    # (load_config() or {}) и сеть стартовала пустой.
-    def _parses_yaml(p) -> bool:
-        try:
-            import yaml
-
-            yaml.safe_load(Path(p).read_text(encoding="utf-8"))
-            return True
-        except Exception:
-            return False
-
-    cfg = shared.CONFIG_PATH
-    backup = cfg.with_name(cfg.name + ".bak")
-    cfg_broken = (not cfg.exists()) or cfg.stat().st_size == 0 or not _parses_yaml(cfg)
-    if cfg_broken and backup.exists() and _parses_yaml(backup):
-        atomic_write_text(cfg, backup.read_text(encoding="utf-8"))
-        logger.info("[restore] config восстановлен из .bak (конфиг был отсутствовать/пуст/бит)")
-
     # Secure output dir
     shared.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     from config.security import secure_output_dir
@@ -108,47 +88,13 @@ async def lifespan(app: FastAPI):
     # Уборка осиротевших .tmp-хвостов после краша: при SIGKILL/panic
     # atomic_write_text не успевает удалить свой tmp-файл. Хвосты безвредны
     # (чтение идёт только из финального файла), но копятся при повторных крашах.
-    for d in (shared.CONFIG_PATH.parent, shared.NETWORKS_DIR):
-        try:
-            for stale in d.glob("*.tmp.*"):
-                stale.unlink(missing_ok=True)
-        except OSError:
-            pass
+    from config.server_config import data_dir as _data_dir
 
-    # Миграция дублей listen-портов между сетями:
-    # идемпотентно при каждом старте; порт default-сети не трогается.
-    # Миграция dev-имён сетей: dev = nebula-<имя-сети> у всех сетей.
-    # Под write_lock: при --workers > 1 воркеры стартуют одновременно —
-    # flock сериализует миграции между процессами (иначе конкурентные
-    # read-modify-write networks/*.yaml гонят друг друга).
     try:
-        from api import shared as _shared
-        from config.server_config import write_lock as _write_lock
-
-        with _write_lock():
-            for line in _shared.migrate_duplicate_network_ports():
-                logger.info(f"[ports-migration] {line}")
-            for line in _shared.migrate_network_dev_names():
-                logger.info(f"[dev-migration] {line}")
-            for line in _shared.migrate_lighthouse_am_relay():
-                logger.info(f"[relay-migration] {line}")
-            for line in _shared.migrate_ssh_target_strip_path():
-                logger.info(f"[ssh-target-migration] {line}")
-    except Exception as exc:  # startup не роняем ради миграции
-        logger.error(f"[migration] ERROR: {exc}")
-
-    # Импорт SQLite (YAML → БД): идемпотентен, guard по schema_version внутри
-    # транзакции. Под write_lock: при --workers > 1 воркеры стартуют одновременно —
-    # flock сериализует импорт между процессами.
-    try:
-        from api.db_import import migrate_yaml_to_sqlite
-        from config.server_config import write_lock as _db_import_lock
-
-        with _db_import_lock():
-            for line in migrate_yaml_to_sqlite():
-                logger.info(f"[db-import] {line}")
-    except Exception as exc:  # startup не роняем ради импорта
-        logger.error(f"[db-import] ERROR: {exc}")
+        for stale in _data_dir().glob("*.tmp.*"):
+            stale.unlink(missing_ok=True)
+    except OSError:
+        pass
 
     yield
 

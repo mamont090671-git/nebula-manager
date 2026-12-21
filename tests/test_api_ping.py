@@ -15,7 +15,7 @@ from main import app
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "config-nebula.yaml")
+    # БД изолирована autouse-фикстурой _hermetic_env (tmp_path/data)
     return TestClient(app)
 
 
@@ -127,10 +127,7 @@ class TestPingEndpoint:
             return subprocess.CompletedProcess(cmd, 0, stdout="[ ONLINE  ] 1.2.3.4 | ok\n", stderr="")
 
         monkeypatch.setattr(ping_mod.subprocess, "run", fake_run)
-        monkeypatch.setattr(
-            "api.shared.CONFIG_PATH",
-            _write_cfg(tmp_path, {"lighthouse": {"lh": {"nebula_ip": {"ipv4": "1.2.3.4/24"}}}, "hosts": {}}),
-        )
+        _seed_cfg({"lighthouse": {"lh": {"nebula_ip": {"ipv4": "1.2.3.4/24"}}}, "hosts": {}})
         r = client.get("/api/ping")
         assert r.status_code == 200
         assert r.json() == {"results": {"1.2.3.4": "up"}}
@@ -144,10 +141,7 @@ class TestPingEndpoint:
             raise subprocess.TimeoutExpired(cmd, 5)
 
         monkeypatch.setattr(ping_mod.subprocess, "run", boom)
-        monkeypatch.setattr(
-            "api.shared.CONFIG_PATH",
-            _write_cfg(tmp_path, {"lighthouse": {"lh": {"nebula_ip": {"ipv4": "1.2.3.4/24"}}}, "hosts": {}}),
-        )
+        _seed_cfg({"lighthouse": {"lh": {"nebula_ip": {"ipv4": "1.2.3.4/24"}}}, "hosts": {}})
         r = client.get("/api/ping")
         assert r.status_code == 200
         body = r.json()
@@ -158,16 +152,14 @@ class TestPingEndpoint:
         fake_bin = tmp_path / "fast_ping"
         fake_bin.write_text("#!/bin/sh\nexit 0\n")
         monkeypatch.setattr(ping_mod, "FAST_PING", fake_bin)
-        monkeypatch.setattr("api.shared.CONFIG_PATH", _write_cfg(tmp_path, {"lighthouse": {}, "hosts": {}}))
+        _seed_cfg({"lighthouse": {}, "hosts": {}})
         r = client.get("/api/ping")
         assert r.status_code == 200
         assert r.json() == {"results": {}}
 
 
-def _write_cfg(tmp_path, config):
-    import yaml
+def _seed_cfg(config):
+    """Сидирует конфиг сети default в БД (единственное хранилище)."""
+    from api import repository
 
-    path = tmp_path / "config-nebula.yaml"
-    with open(path, "w") as f:
-        yaml.dump(config, f)
-    return path
+    repository.upsert_network("default", config)

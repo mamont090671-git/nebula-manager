@@ -58,13 +58,10 @@ def render_gateway_setup(
 
 @router.get("")
 def get_config():
-    """Get master config (SQLite — источник истины, YAML-артефакт — фолбэк)."""
+    """Get master config (БД — единственное хранилище)."""
     data = shared._read_network_config(shared.current_network())
     if not data:
-        # сети нет нигде: 404, если нет и YAML-артефакта (как прежде)
-        if not shared.active_config_path().exists():
-            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
-        return {}
+        raise HTTPException(status_code=404, detail="Network config not found")
     data = dict(data)  # копия — не мутируем словарь репозитория
     data.pop("ca_passphrase", None)
     return data
@@ -72,7 +69,7 @@ def get_config():
 
 @router.post("")
 def save_config(data: dict, request: Request):
-    """Save master config (config-nebula.yaml)."""
+    """Save master config (БД — единственное хранилище)."""
     data.pop("ca_passphrase", None)
     # принуждение (единая точка): для админа сети lighthouse берётся ИЗ ХРАНИЛИЩА
     data = shared.apply_lighthouse_enforcement(request, data)
@@ -96,8 +93,8 @@ def validate_config(data: dict | None = None):
     """Validate config (accepts inline data or reads from storage)."""
     if data is None:
         data = shared._read_network_config(shared.current_network())
-        if not data and not shared.active_config_path().exists():
-            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
+        if not data:
+            raise HTTPException(status_code=404, detail="Network config not found")
     if not data:
         data = {}
     is_valid, error = shared.val.validate(data)
@@ -131,7 +128,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
@@ -456,26 +453,21 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
 @router.get("/export")
 def export_config():
-    """Download network config (YAML).
+    """Download network config (YAML, рендер из БД).
 
-    Источник истины — SQLite (repository.get_network_dict); YAML-артефакт —
-    фолбэк для сети, которой нет в БД (первый запуск до импорта, тесты без
-    lifespan/импортёра).
+    БД — единственное хранилище; YAML рендерится на лету из БД.
     """
     from api.repository import get_network_dict
 
     data = get_network_dict(shared.current_network())
-    if data is not None:
-        rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
-        return Response(
-            content=rendered,
-            media_type="text/yaml",
-            headers={"Content-Disposition": f'attachment; filename="{CONFIG_FILENAME}"'},
-        )
-    # Фолбэк: сети нет в БД — отдаём YAML-артефакт
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
-    return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename=CONFIG_FILENAME)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Network config not found")
+    rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
+    return Response(
+        content=rendered,
+        media_type="text/yaml",
+        headers={"Content-Disposition": f'attachment; filename="{CONFIG_FILENAME}"'},
+    )
 
 
 @router.get("/export-node/{node_name}")

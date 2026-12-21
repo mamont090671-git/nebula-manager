@@ -20,26 +20,6 @@ logger = logging.getLogger(__name__)
 LOCAL_IP_TYPES = frozenset({"router", "switch", "firewall", "ap", "other", "printer", "storage"})
 
 
-def _config_path():
-    """Динамическое чтение: monkeypatch api.shared.active_config_path() должен работать."""
-    return shared.active_config_path()
-
-
-def _load_yaml_config() -> dict | None:
-    """Читает конфиг из YAML-артефакта (фолбэк load_config, когда сети нет в БД)."""
-    config_path = _config_path()
-    if not config_path.exists():
-        return None
-    try:
-        import yaml
-
-        with open(config_path, encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
-
-
 def _validate_fingerprint(fp: str) -> bool:
     """Проверяет формат отпечатка SHA-256: sha256:<64 hex chars>"""
     pattern = r"^sha256:[0-9a-fA-F]{64}$"
@@ -47,7 +27,7 @@ def _validate_fingerprint(fp: str) -> bool:
 
 
 class ConfigValidator:
-    """Валидатор config-nebula.yaml."""
+    """Валидатор конфигурации сети (БД — источник)."""
 
     @staticmethod
     def validate(config_dict: dict) -> tuple[bool, str]:
@@ -301,18 +281,13 @@ class ConfigValidator:
 
     @staticmethod
     def load_config() -> dict | None:
-        """Загрузить и валидировать конфиг сети.
+        """Загрузить и валидировать конфиг сети из БД (единственное хранилище).
 
-        Источник истины — SQLite (api.repository.get_network_dict). YAML-
-        артефакт — фолбэк для сети, которой ещё нет в БД (первый запуск до
-        импорта, тесты без lifespan/импортёра). Семантика None сохранена:
-        хотя бы один lighthouse с nebula_ip обязателен.
+        Семантика None сохранена: хотя бы один lighthouse с nebula_ip обязателен.
         """
         from api.repository import get_network_dict
 
         data = get_network_dict(shared.current_network())
-        if data is None:
-            data = _load_yaml_config()
         if data is None:
             return None
         # Проверка: хотя бы один lighthouse с nebula_ip обязателен

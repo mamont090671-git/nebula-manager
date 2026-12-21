@@ -41,7 +41,10 @@ def test_validate_network_name_ok(name):
     assert sec.validate_network_name(name) == name
 
 
-@pytest.mark.parametrize("name", ["", "   ", "сеть", "my net", "a.b", "x" * 16, "cyrilлица123"])
+@pytest.mark.parametrize(
+    "name",
+    ["", "   ", "сеть", "my net", "a.b", "x" * 16, "cyril" + "лица123"],
+)
 def test_validate_network_name_rejects(name):
     with pytest.raises(ValueError):
         sec.validate_network_name(name)
@@ -341,6 +344,7 @@ def test_api_tokens_default_network_rejected(client, tokens_env):
     for name in ("default", " default "):
         r = client.post("/api/tokens", headers=headers, json={"network": name})
         assert r.status_code == 400, name
-    # 'DEFAULT' — отдельное case-sensitive имя сети (как в get_config_path), выдача легитимна
+    # 'DEFAULT' — отдельное case-sensitive имя сети (имена сетей в БД регистрозависимы,
+    # дубли отсекает create_network регистронезависимым сравнением), выдача легитимна
     r = client.post("/api/tokens", headers=headers, json={"network": "DEFAULT"})
     assert r.status_code == 200

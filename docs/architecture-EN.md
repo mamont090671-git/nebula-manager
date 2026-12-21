@@ -10,7 +10,7 @@
 flowchart LR
     A[Web Topology Editor] -->|POST /api/map/import| B[(nebula.db — SQLite, source)]
     B --> C{Validator & Generator}
-    B -.->|regenerated on save| G[config-nebula.yaml · networks/*.yaml — export artifact]
+    B -->|GET /api/config/export — rendered on the fly| G[YAML export — no file on disk]
     C -->|nebula-cert| D[CA + Node Certs]
     C -->|Templates| E[Node Configs + systemd]
     D & E -->|SSH / Dry-run| F[Remote Nebula Hosts]
@@ -34,13 +34,12 @@ nebula-manager/
 │   ├── tokens.py              # Network admin tokens (super-admin)
 │   ├── networks.py            # Network registry (CRUD, SQLite)
 │   ├── db.py                  # SQLite: connection + PRAGMA + schema init
-│   ├── db_import.py           # Importer YAML → SQLite (lifespan hook, idempotent)
 │   ├── repository.py          # Repository: networks/nodes/links/tokens (CRUD, retry on lock)
 │   └── migrations/            # DB SQL schema (001_init.sql)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Config template rendering
-│   ├── validator.py           # config-nebula.yaml validation
+│   ├── validator.py           # Network config validation (DB)
 │   ├── inventory.py           # Ansible dynamic inventory
 │   ├── deployer.py            # SSH deploy logic
 │   ├── security.py            # API auth + file permissions
@@ -78,11 +77,9 @@ nebula-manager/
 ├── screenshots/               # README screenshots
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
-├── nebula.db                  # SQLite — single source of truth (not committed)
-├── config-nebula.yaml         # Export artifact of the default network (not committed)
-├── networks/                  # Export artifacts of extra networks: networks/<network-name>.yaml (not committed)
-├── data/                      # State in the Docker layout (not committed): nebula.db/config/.env/networks
-├── tokens.yaml                # Hashes of network admin tokens — read once by the importer (not committed)
+├── nebula.db                  # SQLite — the single storage for networks/nodes/links/tokens (not committed)
+├── data/                      # State in the Docker layout (not committed): nebula.db (+ -wal/-shm), .env, .write.lock
+├── tokens.yaml                # Legacy token-hash file — no longer read (tokens live in nebula.db; not committed)
 ├── enable-auth.sh             # API token management
 ├── install.sh                 # Auto-installer (Python, pip, venv, .env)
 ├── run.sh                     # Run with source .env + activate venv
@@ -95,8 +92,8 @@ nebula-manager/
 ├── .github/workflows/         # CI (pytest matrix 3.11–3.14) + docker publish
 ├── pyproject.toml             # deps + ruff + pytest
 ├── fast_ping.c                # fast_ping source (binary is gitignored)
-├── README.md
-├── README.md
+├── README.md                # English (primary)
+├── README-RU.md             # Russian
 └── LICENSE
 ```
 
@@ -108,7 +105,7 @@ nebula-manager/
 |----------|---------|-------------|
 | `NEBULA_MANAGER_HOST` | `127.0.0.1` | Server bind address |
 | `NEBULA_MANAGER_PORT` | `3000` | Server port |
-| `NEBULA_MANAGER_DATA_DIR` | project root | Directory for mutable state (nebula.db, config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). In Docker mount directories only: `./data:/app/data` + this env → `/app/data` |
+| `NEBULA_MANAGER_DATA_DIR` | project root | Directory for mutable state (nebula.db + -wal/-shm, .env, .write.lock). In Docker mount directories only: `./data:/app/data` + this env → `/app/data` |
 | `NEBULA_MANAGER_API_TOKEN` | (empty) | API token (auto-generated on first run) |
 | `NEBULA_CA_PASSPHRASE` | (empty) | CA certificate passphrase |
 | `ALLOW_ENV_EDIT` | `true` | Allow POST `/api/env/set` |
@@ -134,7 +131,7 @@ Template: `.env.example`
 - **API token:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
 - **File permissions:** `output/` → 0700, `*.key` → 0600, configs → 0644
 - **CA encryption:** `NEBULA_CA_PASSPHRASE` env or `passphrase` in request body → `nebula-cert ca -encrypt`
-- **Config backup:** auto-backup before writes, auto-restore on startup
+- **State storage:** SQLite `nebula.db` (WAL) — the single storage for networks/nodes/links/tokens; transactional writes; backup via `POST /api/backup/create`
 - **Security flags:** `ALLOW_ENV_EDIT=false` — disable POST `/api/env/set` (SSH only); `ALLOW_SHUTDOWN=false` — disable POST `/api/shutdown` (SSH only)
 - **Optional toolbar buttons:** `ALLOW_DEPLOY=false` — disable bulk deploy POST `/api/deploy/push` (Deploy button hidden; individual deploy from a node card is NOT gated); `ALLOW_NETWORKS=false` — disable network creation POST `/api/networks` (Networks button hidden; network deletion is NOT gated). Both default to `false`. State: GET `/api/flags-status`.
 
@@ -165,7 +162,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 
 ## Topology Editor
 
-- 100000×100000px canvas, pannable and zoomable
+- 100000x100000px canvas, pannable and zoomable
 - Nodes draggable to negative coordinates
 - Connections with **auto-closest edge/corner** selection (9 connection points)
 - Dynamic card sizing (reads DOM `offsetWidth/Height`)
@@ -197,13 +194,12 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 
 ## Nebula Config & Deploy
 
-- Generate the network master config (SQLite `nebula.db`) from the map; YAML is an export artifact
+- The network master config is stored in SQLite `nebula.db` (the single storage); the YAML export is rendered on the fly from the DB, no file is created on disk
 - Config validation (CIDR, port, ssh_target, blocklist)
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
 - SSH config deployment: fire-and-forget — the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, puts the archive+script into it and launches it detached (the dir is not deleted, it is overwritten on every deploy); the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
 - systemd service creation (`nebula-<network-name>.service`; the default network gets `nebula-default.service`)
-- Config auto-backup before writes
 - Deploy to all nodes (`POST /api/deploy`) or single node
 - Remove Nebula from node (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Ansible dynamic inventory
@@ -269,11 +265,11 @@ Mount **directories only** — single-file bind mounts break atomic writes: `os.
 
 | Volume | Purpose |
 |--------|---------|
-| `./data/` | All mutable state: `nebula.db` (source of truth), `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (mounted as a whole directory → rename is atomic) |
+| `./data/` | All mutable state: `nebula.db` (the single storage, + `-wal`/`-shm`), `.env`, `.write.lock` (mounted as a whole directory → rename is atomic) |
 | `output/` | Certificates + generated configs (0700) |
 | `for-all/` | Nebula binaries |
 
-The state directory is set via the `NEBULA_MANAGER_DATA_DIR` env (compose already sets `/app/data`; default is the project root, native runs are unaffected). Migration from the old layout (state in the project root): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
+The state directory is set via the `NEBULA_MANAGER_DATA_DIR` env (compose already sets `/app/data`; default is the project root, native runs are unaffected). If the state lived in the project root (old layout) — move it to `data/`: `mkdir -p data && mv nebula.db* .env data/`.
 
 ### Directory permissions (IMPORTANT)
 
@@ -294,7 +290,7 @@ sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
 
 **Why 999:** the image creates a system user `nebula` (`useradd -r`), which gets the first available system UID — 999. Verify: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
 
-**If directories are owned by another UID** — the container cannot create `.env` and `config-nebula.yaml`. Logs will show: `[entrypoint] WARNING: no write permission`. Data will go to `/tmp` inside the container and be lost on restart.
+**If directories are owned by another UID** — the container cannot create `.env` and `nebula.db`. Logs will show: `[entrypoint] WARNING: no write permission`. Data will go to `/tmp` inside the container and be lost on restart.
 
 ### Running with Docker (terminal)
 
@@ -312,8 +308,9 @@ docker run -d \
 
 On first start the container automatically:
 - Creates `.env` with API token in `/opt/nebula-manager-data/.env`
-- Creates default `config-nebula.yaml` in `/opt/nebula-manager-data/`
 - Creates `/opt/nebula-manager-output/ca/` and `/opt/nebula-manager-output/<node>/` for certificates and configs
+
+The network state (SQLite `nebula.db`) is created on the first save.
 
 **API token** — in `/opt/nebula-manager-data/.env` (line `NEBULA_MANAGER_API_TOKEN=***
 
@@ -378,7 +375,7 @@ docker logs nebula-manager
 
 # Files on host
 sudo ls -la /opt/nebula-manager-data/
-# Expected: .env, nebula.db, config-nebula.yaml, .write.lock, networks/
+# Expected: .env, nebula.db (+ -wal/-shm), .write.lock
 
 sudo ls -la /opt/nebula-manager-output/
 # Expected: ca/, <node-name>/
@@ -400,7 +397,7 @@ sudo ls -la /opt/nebula-manager-output/
 
 1. **CA key** (`/opt/nebula-manager-output/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
 2. **API token** (`/opt/nebula-manager-data/.env`) — access to web UI and REST API.
-3. **Network configuration** (`/opt/nebula-manager-data/config-nebula.yaml`) — topology, IP addresses, ports of all nodes.
+3. **Network state** (`/opt/nebula-manager-data/nebula.db`) — topology, IP addresses, ports of all nodes.
 
 When stored on the host:
 - Container can be deleted/recreated — data remains

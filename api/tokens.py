@@ -1,6 +1,6 @@
 """Token management for network admins (super-admin only).
 
-Токены админов сетей хранятся в tokens.yaml как sha256-хэши (0600).
+Токены админов сетей хранятся в SQLite (nebula.db, таблица tokens) как sha256-хэши.
 Открытый текст показывается ОДИН раз — в ответе на POST /api/tokens.
 """
 

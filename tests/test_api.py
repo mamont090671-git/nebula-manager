@@ -17,7 +17,7 @@ from main import app
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """Test client с конфигом в tmp_path — НЕ трогает PROJECT_DIR."""
+    """Test client с сетью default в БД (единственное хранилище) — НЕ трогает PROJECT_DIR."""
     config = {
         "net-name": "test-net",
         "dev": "nebula1",
@@ -44,14 +44,20 @@ def client(tmp_path, monkeypatch):
         },
         "blocklist": [],
     }
-    test_cfg = tmp_path / "config-nebula.yaml"
-    import yaml
+    from api import repository
 
-    with open(test_cfg, "w") as f:
-        yaml.dump(config, f)
-    # monkeypatch.setenv не сработает — модули уже импортированы
-    monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+    repository.upsert_network("default", config)
     return TestClient(app)
+
+
+def _empty_storage(monkeypatch, tmp_path):
+    """Пустое хранилище: DATA_DIR в свежий каталог → БД пуста (аналог
+    «конфига нет» для тестов, ожидающих 404). .env с ALLOW-флагами копирует
+    фикстуру _hermetic_env — иначе гейты (ALLOW_DEPLOY) давали бы 403 вместо 404."""
+    empty = tmp_path / "empty-data"
+    empty.mkdir(exist_ok=True)
+    (empty / ".env").write_text("ALLOW_DEPLOY=true\nALLOW_NETWORKS=true\n")
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(empty))
 
 
 @pytest.fixture
@@ -95,9 +101,8 @@ class TestConfigAPI:
     """Тесты API конфигурации."""
 
     def test_get_config_no_file(self, client, tmp_path, monkeypatch):
-        """GET /api/config без файла возвращает 404."""
-        empty_cfg = tmp_path / "nonexistent.yaml"
-        monkeypatch.setattr("api.shared.CONFIG_PATH", empty_cfg)
+        """GET /api/config без сети в БД возвращает 404."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.get("/api/config")
         assert resp.status_code == 404
 
@@ -234,20 +239,20 @@ class TestDeployAPI:
     """Тесты API деплоя."""
 
     def test_deploy_dry_run_no_config(self, client, tmp_path, monkeypatch):
-        """POST /api/deploy/dry-run без config-nebula.yaml."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
+        """POST /api/deploy/dry-run без сети в БД."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.post("/api/deploy/dry-run")
         assert resp.status_code == 404
 
     def test_deploy_push_no_config(self, client, tmp_path, monkeypatch):
-        """POST /api/deploy/push без config-nebula.yaml."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
+        """POST /api/deploy/push без сети в БД."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.post("/api/deploy/push")
         assert resp.status_code == 404
 
     def test_deploy_remove_no_config(self, client, tmp_path, monkeypatch):
-        """POST /api/deploy/remove без config-nebula.yaml."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
+        """POST /api/deploy/remove без сети в БД."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.post("/api/deploy/remove", json={"node": "test"})
         assert resp.status_code in (404, 422)
 
@@ -266,8 +271,8 @@ class TestInventoryAPI:
     """Тесты API inventory."""
 
     def test_ansible_inventory_no_config(self, client, tmp_path, monkeypatch):
-        """GET /api/ansible-inventory без config."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
+        """GET /api/ansible-inventory без сети в БД."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.get("/api/ansible-inventory")
         assert resp.status_code == 404
 
@@ -276,8 +281,7 @@ class TestConfigExportImport:
     """Тесты экспорта/импорта конфигов."""
 
     def test_export_config(self, client, test_config, monkeypatch):
-        """GET /api/config/export возвращает файл."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_config)
+        """GET /api/config/export возвращает файл (YAML рендерится из БД)."""
         resp = client.get("/api/config/export")
         assert resp.status_code == 200
         assert "text/yaml" in resp.headers.get("content-type", "")
@@ -286,7 +290,6 @@ class TestConfigExportImport:
         """POST /api/config/import принимает YAML."""
         with open(test_config, "rb") as f:
             file_content = f.read()
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_config)
         resp = client.post("/api/config/import", files={"file": ("config.yaml", file_content, "text/yaml")})
         if resp.status_code == 200:
             assert resp.json()["ok"] is True
@@ -385,8 +388,8 @@ class TestGenerateConfigs:
     """Тесты генерации конфигов."""
 
     def test_generate_configs_no_config(self, client, tmp_path, monkeypatch):
-        """POST /api/config/generate без config-nebula.yaml."""
-        monkeypatch.setattr("api.shared.CONFIG_PATH", tmp_path / "nonexistent.yaml")
+        """POST /api/config/generate без сети в БД."""
+        _empty_storage(monkeypatch, tmp_path)
         resp = client.post("/api/config/generate")
         assert resp.status_code == 404
 

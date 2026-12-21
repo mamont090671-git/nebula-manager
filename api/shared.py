@@ -1,6 +1,5 @@
 """Shared state, helpers, and dependencies for all API routers."""
 
-import contextlib
 import contextvars
 import json
 import logging
@@ -8,7 +7,6 @@ import os
 import shutil
 from pathlib import Path
 
-import yaml
 from fastapi import HTTPException
 
 from config.security import (
@@ -18,7 +16,6 @@ from config.security import (
     validate_network_name,  # noqa: F401,E402
 )
 from config.server_config import (  # noqa: E402
-    CONFIG_FILENAME,
     ENV_FILENAME,
     atomic_write_text,
     data_dir,
@@ -32,21 +29,15 @@ logger = logging.getLogger(__name__)
 NEBULA_DEFAULT_PORT = 4242  # стандартный порт Nebula (listen: 0.0.0.0:4242)
 
 # ── Project paths ──
-# Изменяемое состояние (config-nebula.yaml, networks/, .env, .write.lock,
-# .config-protected) резолвится через data_dir(): NEBULA_MANAGER_DATA_DIR
-# override (Docker: ./data:/app/data + directory mounts — rename работает
-# атомарно; одиночные file-mount дают EBUSY на os.replace). output/, for-all/,
-# templates/ — не состояние, остаются на PROJECT_DIR.
+# Изменяемое состояние (.env, .write.lock, nebula.db) резолвится через data_dir():
+# NEBULA_MANAGER_DATA_DIR override (Docker: ./data:/app/data + directory mounts —
+# rename работает атомарно; одиночные file-mount дают EBUSY на os.replace).
+# output/, for-all/, templates/ — не состояние, остаются на PROJECT_DIR.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
-NEBULA_CONFIG_PATH = os.environ.get("NEBULA_CONFIG_PATH")
-CONFIG_PATH = Path(NEBULA_CONFIG_PATH) if NEBULA_CONFIG_PATH else data_dir() / CONFIG_FILENAME
-NETWORKS_DIR_OVERRIDE = os.environ.get("NEBULA_MANAGER_NETWORKS_DIR")
-NETWORKS_DIR = Path(NETWORKS_DIR_OVERRIDE) if NETWORKS_DIR_OVERRIDE else data_dir() / "networks"
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
 TEMPLATES_DIR = PROJECT_DIR / "templates"
 OUTPUT_DIR = PROJECT_DIR / "output"
 FOR_ALL_DIR = PROJECT_DIR / "for-all"
-_BACKUP_SENTINEL = data_dir() / ".config-protected"
 ENV_PATH = data_dir() / ENV_FILENAME
 ALLOWED_ENV_KEYS = {
     "NEBULA_CA_PASSPHRASE",
@@ -125,41 +116,13 @@ for _k, _v in load_env_file(ENV_PATH).items():
 # ── Helper functions ──
 
 
-def _backup_config():
-    """Create backup of config before write (сети текущего запроса)."""
-    cfg = active_config_path()
-    if cfg.exists():
-        size = cfg.stat().st_size
-        if size > 0:
-            bak = cfg.with_name(cfg.name + ".bak")
-            # Если .bak read-only (защита от _protect_config) — делаем writable
-            if bak.exists():
-                with contextlib.suppress(OSError):
-                    bak.chmod(0o644)
-            # Атомарно: краш во время бэкапа не оставит обрезанный .bak
-            atomic_write_text(bak, cfg.read_text(encoding="utf-8"))
-
-
-def _protect_config():
-    """Mark config as protected — prevents accidental wipe (сети текущего запроса)."""
-    _BACKUP_SENTINEL.touch(exist_ok=True)
-    bak = active_config_path().with_name(active_config_path().name + ".bak")
-    try:
-        bak.chmod(0o444)
-        _BACKUP_SENTINEL.chmod(0o444)
-    except OSError:
-        pass
-
-
 def save_validated_config(data: dict) -> None:
-    """Единая точка сохранения мастер-конфига: валидация → БД (источник) → YAML-артефакт.
+    """Единая точка сохранения мастер-конфига: валидация → БД (единственное хранилище).
 
     ValueError при невалидных данных (роутеры превращают в 400).
     Используется из save_config, import_config, import_map.
-    БД — источник истины (транзакция upsert_network); YAML — экспортный
-    артефакт-зеркало (пересоздаётся при каждом сохранении для чтения/экспорта/
-    совместимости). write_lock (RLock+flock) сериализует пару «БД + артефакт»,
-    чтобы два процесса не перепутали источник и зеркало.
+    БД — единственное хранилище (транзакция upsert_network). write_lock
+    (RLock+flock) сериализует запись между процессами.
     """
     is_valid, error = val.validate(data)
     if not is_valid:
@@ -184,15 +147,8 @@ def save_validated_config(data: dict) -> None:
     from . import repository  # ленивый импорт: shared → repository (без цикла)
 
     with write_lock():
-        # БД — источник истины (транзакция: networks + nodes + access_links)
+        # БД — единственное хранилище (транзакция: networks + nodes + access_links)
         repository.upsert_network(current_network(), data)
-        # YAML — экспортный артефакт-зеркало (чтение/экспорт/совместимость)
-        _backup_config()
-        ensure_networks_dir()
-        atomic_write_text(
-            active_config_path(),
-            yaml.dump(data, default_flow_style=False, allow_unicode=True),
-        )
 
 
 def _read_env() -> str:
@@ -284,45 +240,14 @@ def find_nebula_cert():
     return None
 
 
-# ── Multi-network: пути конфигов сетей ──
-
-
-def get_config_path(network: str) -> Path:
-    """Путь к мастер-конфигу сети.
-
-    - "default" → CONFIG_PATH (config-nebula.yaml или NEBULA_CONFIG_PATH override).
-    - любое другое имя → networks/<имя>.yaml (имя валидируется: [a-z0-9_-]+).
-    Каталог networks/ создаётся с правами 0700 при первом обращении к нестандартной сети.
-    """
-    network = str(network or "").strip()
-    if network == "default":
-        return CONFIG_PATH
-    validate_network_name(network)  # ValueError → 400 в роутере
-    ensure_networks_dir()
-    return NETWORKS_DIR / f"{network}.yaml"
+# ── Multi-network ──
 
 
 def list_networks() -> list[str]:
-    """Имена всех сетей: SQLite (источник истины) + YAML-артефакты (фолбэк/зеркала).
-
-    БД первична; YAML-артефакты (config-nebula.yaml, networks/*.yaml) добавляются
-    для сетей, которых ещё нет в БД (первый запуск до импорта, тесты без
-    lifespan/импортёра). В проде БД полная (импортёр + сохранения) — YAML-хвост
-    пуст (зеркала синхронны с БД).
-    """
+    """Имена всех сетей из БД (единственное хранилище)."""
     from api.repository import list_networks as _db_list_networks
 
-    names = list(_db_list_networks())
-    seen = set(names)
-    if CONFIG_PATH.exists() and "default" not in seen:
-        names.append("default")
-        seen.add("default")
-    if NETWORKS_DIR.exists():
-        for p in sorted(NETWORKS_DIR.glob("*.yaml")):
-            if p.stem not in seen:
-                names.append(p.stem)
-                seen.add(p.stem)
-    return names
+    return list(_db_list_networks())
 
 
 # ── Multi-network: сеть текущего запроса (ContextVar, ставит middleware) ──
@@ -357,11 +282,6 @@ def current_net_name() -> str:
     return internal
 
 
-def active_config_path() -> Path:
-    """Путь к мастер-конфигу сети текущего запроса."""
-    return get_config_path(current_network())
-
-
 def active_output_dir() -> Path:
     """Каталог выходных артефактов сети текущего запроса.
 
@@ -373,13 +293,6 @@ def active_output_dir() -> Path:
     if not net or net == "default":
         return OUTPUT_DIR
     return OUTPUT_DIR / net
-
-
-def ensure_networks_dir() -> None:
-    """Каталог networks/ с правами 0700 (для записи конфигов новых сетей)."""
-    NETWORKS_DIR.mkdir(parents=True, exist_ok=True)
-    with contextlib.suppress(OSError):
-        os.chmod(NETWORKS_DIR, 0o700)
 
 
 # ── маяк read-only для админа сети ──
@@ -475,8 +388,8 @@ def _default_nebula_anchor() -> tuple:
 def _used_base_networks() -> tuple[set, set]:
     """(занятые v4-сети, занятые v6-сети) как множества int(network_address).
 
-    Сканирует default-конфиг и все networks/*.yaml — чтобы новая сеть не
-    коллировала с уже существующими подсетями.
+    Сканирует все сети в БД (list_networks) — чтобы новая сеть не коллировала
+    с уже существующими подсетями.
     """
     used4: set = set()
     used6: set = set()
@@ -549,27 +462,14 @@ def _overlay_cidrs_of(cfg) -> set:
 
 
 def _read_network_config(name: str) -> dict:
-    """Конфиг сети name: SQLite (источник истины) → YAML-артефакт (фолбэк).
+    """Конфиг сети name из БД (единственное хранилище).
 
-    {} если сети нет нигде (нет в БД и нет YAML-артефакта / он битый).
-    Фолбэк на YAML — для сети, которой ещё нет в БД (первый запуск до импорта,
-    тесты без lifespan/импортёра).
+    {} если сети нет в БД.
     """
     from api.repository import get_network_dict
 
     data = get_network_dict(name)
-    if data is not None:
-        return data
-    # Фолбэк: YAML-артефакт (сети нет в БД)
-    try:
-        path = get_config_path(name)
-        if not path.exists():
-            return {}
-        with open(path, encoding="utf-8") as f:
-            cfg = yaml.safe_load(f)
-        return cfg if isinstance(cfg, dict) else {}
-    except Exception:
-        return {}
+    return data if data is not None else {}
 
 
 def find_overlay_conflicts(net_name: str, data: dict | None = None) -> list:
@@ -602,7 +502,7 @@ def find_overlay_conflicts(net_name: str, data: dict | None = None) -> list:
 
 
 def _used_nebula_ports() -> set:
-    """Занятые listen-порты маяков ВСЕХ сетей (default + networks/*.yaml) как set[int].
+    """Занятые listen-порты маяков ВСЕХ сетей (из БД) как set[int].
 
     Сканирует только секцию lighthouse — порты узлов не учитываются (узел
     наследует порт маяка своей сети при генерации). порты разных сетей НЕ должны совпадать (два процесса nebula на одной
@@ -708,228 +608,6 @@ def placeholder_lighthouse(network_name: str) -> dict:
     if base_ipv6:
         node["base_ipv6"] = base_ipv6
     return node
-
-
-def migrate_network_dev_names() -> list[str]:
-    """Идемпотентная миграция: dev каждой сети = <net-name>.
-
-    tun.dev = ОТОБРАЖАЕМОЕ имя сети (net-name из её конфига), БЕЗ префикса "nebula-".
-    У сети default net-name = "nebula-net" → dev = "nebula-net". Приводит dev всех
-    сетей (default + networks/*.yaml) к виду <net-name>; уже верные значения не трогаются.
-    Возвращает строки лога (пусто — всё уже верно).
-    """
-    paths: list[tuple[str, Path]] = []
-    if CONFIG_PATH.exists():
-        paths.append(("default", CONFIG_PATH))
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-    lines: list[str] = []
-    for name, path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            continue
-        if not isinstance(cfg, dict):
-            continue
-        # dev = <net-name> (отображаемое имя сети); фолбэк — внутреннее имя.
-        expected = str(cfg.get("net-name") or name).strip()
-        if cfg.get("dev") == expected:
-            continue
-        old = cfg.get("dev")
-        cfg["dev"] = expected
-        try:
-            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
-            lines.append(f"{name}: dev {old!r} -> {expected}")
-        except OSError as exc:
-            lines.append(f"{name}: dev migration FAILED ({exc})")
-    return lines
-
-
-def migrate_duplicate_network_ports() -> list[str]:
-    """Идемпотентная миграция: уникальные listen-порты между сетями.
-
-    Требование пользователя: у сети супер-админа (default) порт НЕ трогается;
-    среди остальных сетей дубли портов (совпадают с другой сетью или с default)
-    переназначаются на первый свободный, начиная с якорного порта (4242 → 4243, …).
-    Обработка — в сортировке имён сетей; бэкап networks/<имя>.yaml.bak перед правкой.
-    Возвращает строки лога (пусто — дублей нет).
-    """
-    import shutil
-
-    paths: list[tuple[str, Path]] = []
-    if CONFIG_PATH.exists():
-        paths.append(("default", CONFIG_PATH))
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-
-    # Порт сети = первый валидный порт её lighthouse-секции (как якорь авто-адресации)
-    net_port: dict[str, int | None] = {}
-    raw_cfg: dict[str, dict] = {}
-    for name, path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            net_port[name] = None
-            continue
-        if not isinstance(cfg, dict):
-            net_port[name] = None
-            continue
-        raw_cfg[name] = cfg
-        p = None
-        for entry in (cfg.get("lighthouse") or {}).values():
-            if isinstance(entry, dict):
-                p = _parse_port(entry.get("port"))
-                if p is not None:
-                    break
-        net_port[name] = p
-
-    counts: dict[int, int] = {}
-    for p in net_port.values():
-        if p is not None:
-            counts[p] = counts.get(p, 0) + 1
-    default_port = net_port.get("default")
-    anchor = default_port if default_port is not None else NEBULA_DEFAULT_PORT
-    used: set = {p for p in counts if p is not None}
-    # Первая (по алфавиту) не-default сеть с дублирующим портом сохраняет его,
-    # остальные получают новые — детерминированно и без изменений у default.
-    first_keeper: dict[int, str] = {}
-    for name in sorted(net_port):
-        if name == "default":
-            continue
-        p = net_port[name]
-        if p is not None and p not in first_keeper:
-            first_keeper[p] = name
-
-    moved: dict[str, tuple[int, int]] = {}
-    for name in sorted(net_port):
-        if name == "default":
-            continue
-        p = net_port[name]
-        if p is None:
-            continue
-        if default_port is not None and p == default_port:
-            must_move = True  # порт принадлежит сети супер-админа
-        elif counts.get(p, 0) > 1:
-            must_move = first_keeper[p] != name
-        else:
-            must_move = False
-        if must_move:
-            new = _next_free_port(anchor, used)
-            used.add(new)
-            moved[name] = (p, new)
-
-    lines: list[str] = []
-    for name, (old, new) in moved.items():
-        path = NETWORKS_DIR / f"{name}.yaml"
-        try:
-            shutil.copy2(path, path.with_name(path.name + ".bak"))
-            cfg = raw_cfg[name]
-            n = 0
-            for entry in (cfg.get("lighthouse") or {}).values():
-                if isinstance(entry, dict) and _parse_port(entry.get("port")) == old:
-                    entry["port"] = str(new)
-                    n += 1
-            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
-            lines.append(f"{name}: listen port {old} -> {new} ({n} lighthouse entries)")
-        except OSError as exc:
-            lines.append(f"{name}: migration FAILED ({exc})")
-    return lines
-
-
-def migrate_lighthouse_am_relay() -> list[str]:
-    """Идемпотентная миграция: am_relay=true у ВСЕХ маяков всех сетей.
-
-    Принуждение на запись уже делает save_validated_config; миграция гарантирует
-    инвариант в хранилищах с первого запуска (для файлов, которые не пересохранялись).
-    Возвращает строки лога (пусто — всё уже верно).
-    """
-    paths: list[tuple[str, Path]] = []
-    if CONFIG_PATH.exists():
-        paths.append(("default", CONFIG_PATH))
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-    lines: list[str] = []
-    for name, path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            continue
-        if not isinstance(cfg, dict):
-            continue
-        lh = cfg.get("lighthouse")
-        if not isinstance(lh, dict):
-            continue
-        changed = False
-        for entry in lh.values():
-            if isinstance(entry, dict) and entry.get("am_relay") is not True:
-                entry["am_relay"] = True
-                changed = True
-        if not changed:
-            continue
-        try:
-            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
-            lines.append(f"{name}: lighthouse am_relay -> true")
-        except OSError as exc:
-            lines.append(f"{name}: relay migration FAILED ({exc})")
-    return lines
-
-
-def migrate_ssh_target_strip_path() -> list[str]:
-    """Идемпотентная миграция: ssh_target = только user@IP.
-
-    Путь деплоя выводится из имени сети (/etc/nebula-<имя_сети>/), путь в ssh_target
-    больше не нужен. Миграция срезает путь из старого формата user@host:/path → user@IP
-    во всех хранилищах (default + networks/*.yaml), секции lighthouse и hosts.
-    Возвращает строки лога (пусто — всё уже верно).
-    """
-    paths: list[tuple[str, Path]] = []
-    if CONFIG_PATH.exists():
-        paths.append(("default", CONFIG_PATH))
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend((p.stem, p) for p in sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-    lines: list[str] = []
-    for name, path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            continue
-        if not isinstance(cfg, dict):
-            continue
-        changed = False
-        for section in ("lighthouse", "hosts"):
-            nodes = cfg.get(section)
-            if not isinstance(nodes, dict):
-                continue
-            for entry in nodes.values():
-                if isinstance(entry, dict):
-                    st = entry.get("ssh_target", "")
-                    if isinstance(st, str) and ":/" in st:
-                        entry["ssh_target"] = st.split(":/", 1)[0]
-                        changed = True
-        if not changed:
-            continue
-        try:
-            atomic_write_text(path, yaml.safe_dump(cfg, default_flow_style=False, sort_keys=True, allow_unicode=True))
-            lines.append(f"{name}: ssh_target путь срезан -> user@IP")
-        except OSError as exc:
-            lines.append(f"{name}: ssh_target migration FAILED ({exc})")
-    return lines
 
 
 def stored_lighthouse_section() -> dict:

@@ -47,7 +47,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 
 Нажать `Save`.
 
-> **Примечание:** config-nebula.yaml создаётся автоматически при сохранении первого узла.
+> **Примечание:** состояние сети сохраняется в SQLite (`nebula.db`) — единственное хранилище; YAML-файлы не создаются.
 
 ### Шаг 2: Остальные узлы (автозаполнение)
 
@@ -59,7 +59,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 4. **Lighthouse** → ✓ (если тоже lighthouse)
 5. **Relay** → ✓ (если relay)
 
-**Авто из config-nebula.yaml:**
+**Автозаполнение из состояния сети (БД):**
 
 | Авто | Откуда |
 |------|--------|
@@ -70,7 +70,7 @@ export NEBULA_MANAGER_API_TOKEN="moya-sekretnaya-fraza"
 | IPv6 Nebula | Base IPv6 + Suffix |
 | Nebula Port | порт lighthouse |
 
-### 2. Экспорт в config-nebula.yaml
+### 2. Импорт карты (топология → конфиг сети в БД)
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \

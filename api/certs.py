@@ -37,7 +37,7 @@ async def generate_ca(request: Request):
     def _blocking_work():
         config = shared.val.load_config()
         if config is None:
-            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+            raise HTTPException(status_code=404, detail="Network config not found")
 
         network_name = config.get("net-name", "nebula-net")
         ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")
@@ -86,7 +86,7 @@ async def generate_ca_v2(request: Request):
     def _blocking_work():
         config = shared.val.load_config()
         if config is None:
-            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+            raise HTTPException(status_code=404, detail="Network config not found")
 
         network_name = config.get("net-name", "nebula-net")
         ca_passphrase = os.environ.get("NEBULA_CA_PASSPHRASE", "")

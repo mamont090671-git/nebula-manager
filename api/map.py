@@ -1,4 +1,4 @@
-"""Map import/export endpoints (network-map ↔ config-nebula.yaml)."""
+"""Map import/export endpoints (network-map ↔ конфиг сети в БД)."""
 
 import contextlib
 import ipaddress
@@ -7,11 +7,9 @@ import re
 import socket
 import subprocess
 
-import yaml
 from fastapi import APIRouter, HTTPException, Request
 
 from config.generator import PHYSICAL_TYPES, _norm_groups
-from config.server_config import atomic_write_text
 
 from . import shared
 
@@ -64,24 +62,8 @@ def _local_ipv4_set() -> set[str]:
 
 @router.post("/import")
 def import_map(data: dict, request: Request):
-    """Import map data (nodes/access_links from network-map) into config-nebula.yaml."""
+    """Import map data (nodes/access_links from network-map) into конфиг сети (БД — единственное хранилище)."""
     is_net_admin = shared.is_network_admin(request)
-    if not shared.active_config_path().exists():
-        shared._backup_config()
-        # dev = <net-name> БЕЗ префикса "nebula-" (tun.dev = имя сети).
-        # У default net-name = "nebula-net" (конвенция бутстрапа); у именованной сети
-        # net-name = имя сети (как в api/networks.py::_empty_network).
-        _name = shared.current_network()
-        _net_name = "nebula-net" if _name == "default" else _name
-        boot = {"net-name": _net_name, "dev": _net_name}
-        if is_net_admin:
-            # маяк-заглушка для сети админа появляется автоматически
-            boot["lighthouse"] = {shared.current_network(): shared.placeholder_lighthouse(shared.current_network())}
-        atomic_write_text(shared.active_config_path(), yaml.dump(boot))
-        shared._protect_config()
-
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     nodes = data.get("nodes", [])
     access_links = data.get("access_links", [])
@@ -97,12 +79,16 @@ def import_map(data: dict, request: Request):
             raise HTTPException(status_code=400, detail=f"Дубль имени узла '{name}'")
         seen_labels.add(name)
 
-    config = shared.val.load_config() or {}
-    # dev = <net-name> БЕЗ префикса "nebula-" — та же
-    # инвариантность, что в save_config (api/config.py). Заменяем ЛЮБОЕ значение из
-    # хранилища/payload: boot-файл мог быть записан без dev, load_config() возвращает
-    # None на конфиге без lighthouse — здесь dev всегда приводится к net-name.
-    config["dev"] = shared.current_net_name()
+    config = shared.val.load_config()
+    if config is None:
+        # Новая сеть (нет в БД): сидируем net-name (конвенция: default → "nebula-net";
+        # именованная сеть → её имя). Маяк для админа сети сидирует
+        # apply_lighthouse_enforcement ниже.
+        _name = shared.current_network()
+        config = {"net-name": "nebula-net" if _name == "default" else _name}
+    # dev = <net-name> (ОТОБРАЖАЕМОЕ имя сети), БЕЗ префикса "nebula-" — та же
+    # инвариантность, что в save_config (api/config.py).
+    config["dev"] = str(config.get("net-name") or "").strip() or shared.current_net_name()
     # routines: глобальная настройка сети (из payload или дефолт 4)
     config["routines"] = data.get("routines", 4)
     # handshakes: tuning рукопожатий (из payload или дефолт {})
@@ -257,16 +243,12 @@ def import_map(data: dict, request: Request):
 
 @router.get("/export")
 def export_map():
-    """Export config-nebula.yaml as map data (nodes/access_links)."""
+    """Export конфиг сети как map data (nodes/access_links)."""
     config = shared.val.load_config()
     if config is None:
-        # сети нет нигде (нет строки БД и нет YAML-артефакта) → 404;
-        # конфиг есть, но невалиден → пустая карта (прежняя семантика export)
-        has_anywhere = shared.active_config_path().exists() or bool(
-            shared._read_network_config(shared.current_network())
-        )
-        if not has_anywhere:
-            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        # сети нет в БД → 404; конфиг есть, но невалиден → пустая карта
+        if not shared._read_network_config(shared.current_network()):
+            raise HTTPException(status_code=404, detail="Network config not found")
         config = {}
 
     nodes = []

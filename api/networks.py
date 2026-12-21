@@ -1,7 +1,6 @@
 """Network registry: list/create/delete networks.
 
-Каждая сеть — отдельный файл networks/<имя-сети>.yaml (уникальное имя = имя файла).
-Сеть "default" — существующий config-nebula.yaml (не дублируется, не удаляется).
+Каждая сеть — строка в БД (единственное хранилище). Сеть "default" не удаляется.
 
 Права:
 - супер-админ: видит все сети, создает/удаляет любые;
@@ -11,11 +10,10 @@
 import logging
 import shutil
 
-import yaml
 from fastapi import APIRouter, HTTPException, Request
 
 from config.security import validate_network_name
-from config.server_config import atomic_write_text, write_lock
+from config.server_config import write_lock
 
 from . import repository, shared
 
@@ -46,7 +44,7 @@ def _net_name_of(name: str) -> str:
 
 
 def _empty_network(name: str) -> dict:
-    """Минимальный валидный каркас новой сети (тот же формат, что config-nebula.yaml).
+    """Минимальный валидный каркас новой сети (формат конфигурации сети).
 
     маяк появляется в каждой сети автоматически при создании (заглушка;
     точный IP/порт задаёт супер-админ). Для админа сети маяк READ-ONLY.
@@ -83,7 +81,7 @@ def get_networks(request: Request):
 async def create_network(request: Request):
     """Создать сеть. SUPER: любое уникальное имя; admin сети: только имя, привязанное к его токену.
 
-    Дубль существующего файла → 409. Имя "default" → 409 (зарезервировано).
+    Дубль существующей сети → 409. Имя "default" → 409 (зарезервировано).
     """
     ident = _identity(request)
     logger.info(f"Creating network: user={ident.get('role')}, network={ident.get('network')}")
@@ -102,29 +100,25 @@ async def create_network(request: Request):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     if name == "default":
-        raise HTTPException(status_code=409, detail="Имя 'default' зарезервировано под config-nebula.yaml")
+        raise HTTPException(status_code=409, detail="Имя 'default' зарезервировано")
     # Лимит 15 символов (IFNAMSIZ=16, tun.dev = <net-name> = имя TUN-интерфейса)
     # уже enforced в validate_network_name (NETWORK_NAME_RE {1,15}) → 400 выше.
     if ident.get("role") == "network" and ident.get("network") != name:
         raise HTTPException(status_code=403, detail="Админ сети может создать только свою сеть")
 
-    path = shared.NETWORKS_DIR / f"{name}.yaml"
     # Check-then-write под process-wide локом: иначе два одновременных создания
-    # одной сети оба пройдут проверку дубля (glob до записи) и запишут файл.
+    # одной сети оба пройдут проверку дубля и запишут строку.
     # write_lock — RLock (ср. save_validated_config): вложенный захват не дедлокится.
     with write_lock():
         # ЖЁСТКИЙ ЗАПРЕТ: двух сетей с одинаковым именем не быть.
-        # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя (на Linux это
-        # два файла, а tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
-        if shared.NETWORKS_DIR.exists():
-            for p in sorted(shared.NETWORKS_DIR.glob("*.yaml")):
-                if p.stem.lower() == name.lower():
-                    raise HTTPException(
-                        status_code=409,
-                        detail=(
-                            f"Сеть '{name}' уже существует (файл {p.name}); имена сетей уникальны без учёта регистра"
-                        ),
-                    )
+        # Сравнение БЕЗ учёта регистра: "OFFICE" и "office" — одно имя
+        # (tun.dev = <net-name> → конфликт имён TUN-интерфейсов).
+        for existing in shared.list_networks():
+            if existing.lower() == name.lower():
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Сеть '{name}' уже существует; имена сетей уникальны без учёта регистра",
+                )
         # имя сети не должно коллизировать с каталогом output/<имя> —
         # иначе DELETE сети удалил бы артефакты узла default-сети с тем же именем.
         if (shared.OUTPUT_DIR / name).exists():
@@ -142,16 +136,14 @@ async def create_network(request: Request):
                 + "; ".join(conflicts)
                 + ". Выберите другую подсеть.",
             )
-        # БД — источник истины; YAML networks/<имя>.yaml — экспортный артефакт
+        # БД — единственное хранилище
         repository.upsert_network(name, empty)
-        shared.ensure_networks_dir()
-        atomic_write_text(path, yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
 
 
 @router.delete("/{name}")
 def delete_network(request: Request, name: str):
-    """Удалить сеть (только супер-админ): networks/<name>.yaml + output/<name>/."""
+    """Удалить сеть (только супер-админ): строка БД + output/<name>/."""
     ident = _identity(request)
     logger.info(f"Deleting network: user={ident.get('role')}, network={name}")
 
@@ -159,27 +151,18 @@ def delete_network(request: Request, name: str):
         logger.warning(f"Network deletion attempted by non-super user: {ident.get('role')}")
         raise HTTPException(status_code=403, detail="super-admin required")
     if name == "default":
-        raise HTTPException(status_code=409, detail="Сеть 'default' (config-nebula.yaml) не удаляется")
+        raise HTTPException(status_code=409, detail="Сеть 'default' не удаляется")
     try:
         validate_network_name(name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    path = shared.NETWORKS_DIR / f"{name}.yaml"
-    # Источник истины — БД; артефакт мог быть потерян (ручное удаление файла).
-    # 404 — только если сети нет НИ в БД, НИ в артефакте. Иначе сеть-зомби:
-    # строка в БД видна в list_networks (БД-приоритет), но при гейте на
-    # артефакте удаление давало 404 — строка БД и токены вечны. Гейт «БД или
-    # артефакт» закрывает и симметричный случай (строку удалили, артефакт висит).
-    in_db = repository.get_network_dict(name) is not None
-    if not in_db and not path.exists():
+    # БД — единственное хранилище: 404 если сети нет
+    if repository.get_network_dict(name) is None:
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
-    # БД — источник истины: удалить сеть (каскад nodes/access_links) + её токены —
-    # иначе токен бывшего админа продолжает аутентифицировать и позволяет
-    # воскресить сеть (create_network разрешает админу сети только его имя).
+    # Удалить сеть (каскад nodes/access_links) + её токены — иначе токен
+    # бывшего админа продолжает аутентифицировать и позволяет воскресить сеть
+    # (create_network разрешает админу сети только его имя).
     tokens_purged = repository.delete_network(name)
-    # сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
-    path.with_name(path.name + ".bak").unlink(missing_ok=True)
-    path.unlink(missing_ok=True)  # артефакт мог отсутствовать (потерян вручную)
     out = shared.OUTPUT_DIR / name
     if out.exists():
         shutil.rmtree(out)
