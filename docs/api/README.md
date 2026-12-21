@@ -672,7 +672,7 @@ curl http://127.0.0.1:3000/api/map/export
 ```json
 {
   "nodes": [
-    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, ...}
+    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true, ...}
   ],
   "access_links": [{"id": "a1b2c3d4", "from": "RU", "to": "ASUS", "action": "allow", "ports": "any", "proto": "any"}],
   "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}
@@ -692,13 +692,15 @@ Import topology map data into `config-nebula.yaml`.
 
 Поле узла `advertised_routes` — список CIDR подсетей за узлом-шлюзом (unsafe_routes). Нормализуется через `ip_network(strict=False)`; валидатор требует `nebula_ip` у узла с advertised_routes.
 
+Поля узла `services` — список сервисов, которые узел ОТКРЫВАЕТ: `{group, ports, proto}`. `group` — имя сервис-группы (группа сертификата Nebula, `[a-zA-Z0-9_-]`); `ports` — `any` или числа через запятую; `proto` — `any/tcp/udp/icmp`. Узел с сервисом `{group: "llm", ports: "11434", proto: "tcp"}` получает в firewall правило `group: llm → 11434/tcp` — доступ только этой группе и только на этот порт. Поле `admin_access` (bool, по умолчанию `true`) — флаг админ-доступа: `false` отключает на узле правило `group: admin → any`. Общие `groups` узла больше НЕ дают доступ `group: g → any` (фикс «все ко всем») — доступ только через сервисы (`services`) или явные связи (`access_links`).
+
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
-  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "access_links": []}'
+  -d '{"nodes": [{"label": "llm-srv", "type": "server", "ip_nebula": "10.0.0.10/24", "port_nebula": "4242", "groups": ["user"], "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true}], "access_links": []}'
 ```
 
-**Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
+**Response:** `{"ok": true, "lighthouses": 0, "hosts": 1}`
 **Response `400`:** `{"detail": "Имя узла содержит кириллицу: '...'..."}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `400`:** `{"detail": "... _map_id '...': допустимы только [a-zA-Z0-9_-]"}` — `_map_id` уходит в onclick-атрибуты UI сырой интерполяцией, id с кавычками/спецсимволами отклоняется валидатором (единая точка всех путей записи).

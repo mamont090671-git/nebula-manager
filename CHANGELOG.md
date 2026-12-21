@@ -5,10 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Features
+- feat(access): сервисная модель доступа — сервисы узла `services: [{group, ports, proto}]` (сервис-группа → порт → протокол) + флаг `admin_access`; firewall по сервисам (`group: G → порт`) вместо «все ко всем» через общие группы; авто-связь админа на карте (явная стрелка админ → узел); зеркало панели `groupReachable`/`effectiveAccess`
 - feat(access): связи-доступа — модель данных access_links (map import/export, валидатор), генерация firewall в явном режиме по связям, карта с драг-созданием связей, панель фокуса, счётчики на карточках
 - feat(auth): модалка ротации API-токена — показ нового токена с кнопкой Copy, автосохранение
 
 ### UI
+- feat(ui): модалка узла — блок «Node Services» (группа + порты + протокол) и флаг «Admin access»; авто-связь админа при создании узла
 - refactor(ui): удаление топологических связей (physical/wifi/virtual/cellular) — заменены связями-доступа (убраны renderLinks, пикер типов, модалка связи, popup)
 
 ## [v0.1.7] - 2026-12-19

@@ -672,7 +672,7 @@ curl http://127.0.0.1:3000/api/map/export
 ```json
 {
   "nodes": [
-    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, ...}
+    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true, ...}
   ],
   "access_links": [{"id": "a1b2c3d4", "from": "RU", "to": "ASUS", "action": "allow", "ports": "any", "proto": "any"}],
   "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}
@@ -692,13 +692,15 @@ Import topology map data into `config-nebula.yaml`.
 
 Node field `advertised_routes` — list of CIDR subnets behind the gateway node (unsafe_routes). Normalized via `ip_network(strict=False)`; the validator requires `nebula_ip` on a node with advertised_routes.
 
+Node fields `services` — list of services the node OPENS: `{group, ports, proto}`. `group` — service group name (Nebula certificate group, `[a-zA-Z0-9_-]`); `ports` — `any` or comma-separated numbers; `proto` — `any/tcp/udp/icmp`. A node with service `{group: "llm", ports: "11434", proto: "tcp"}` gets firewall rule `group: llm → 11434/tcp` — access for that group only, on that port only. Field `admin_access` (bool, default `true`) — admin access flag: `false` disables the `group: admin → any` rule on the node. The node's shared `groups` no longer grant `group: g → any` access (the "everyone to everyone" fix) — access is only via services (`services`) or explicit links (`access_links`).
+
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
-  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "access_links": []}'
+  -d '{"nodes": [{"label": "llm-srv", "type": "server", "ip_nebula": "10.0.0.10/24", "port_nebula": "4242", "groups": ["user"], "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true}], "access_links": []}'
 ```
 
-**Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
+**Response:** `{"ok": true, "lighthouses": 0, "hosts": 1}`
 **Response `400`:** `{"detail": "Node name contains Cyrillic: '...'..."}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `400`:** `{"detail": "... _map_id '...': only [a-zA-Z0-9_-] allowed"}` — `_map_id` is interpolated raw into onclick attributes in the UI; ids with quotes/special chars are rejected by the validator (single choke point for all write paths).

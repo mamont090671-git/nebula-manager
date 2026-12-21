@@ -1739,7 +1739,7 @@ function openEditNode(id) {
   document.getElementById('nm-type').value = n.type;
   document.getElementById('nm-ip-nebula').value = n.ip_nebula || '';
   document.getElementById('nm-ipv6-nebula').value = n.ipv6_nebula || '';
-  // Base поля для авто-IП
+  // Base поля для авто-IP
   document.getElementById('nm-base-ipv4').value = n.base_ipv4 || '';
   document.getElementById('nm-base-ipv6').value = n.base_ipv6 || '';
   document.getElementById('nm-ip-suffix').value = n.ip_suffix || '';
@@ -2040,8 +2040,8 @@ function saveNodeModal() {
   closeNodeModal();
   saveMap();
   renderAll();
-  // Ждём save и перечитываем lighthouse для авто-IП следующего узла
-  // auto-IП подтянется при следующем открытии
+  // Ждём save и перечитываем lighthouse для авто-IP следующего узла
+  // auto-IP подтянется при следующем открытии
 }
 
 async function deleteNode(id) {
