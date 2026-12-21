@@ -2222,6 +2222,7 @@ async function deleteNode(id) {
   if (!await showConfirm('Delete node', `Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
   links = links.filter(l => l.source !== id && l.target !== id);
+  accessLinks = accessLinks.filter(l => l.from !== n.label && l.to !== n.label);
   selectedNodeId = null; saveMap(); renderAll();
   showStatus('Node deleted', true);
 }
