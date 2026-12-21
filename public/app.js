@@ -23,7 +23,6 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутк
 //  STATE
 // ═══════════════════════════════════════════
 let nodes = [];
-let links = [];
 let accessLinks = []; // связи-доступа (верхний уровень конфига config["access_links"])
 let cloud = { x: 0, y: 0, name: 'Internet', visible: false };
 let dragCloud = false, cloudDragOffX = 0, cloudDragOffY = 0;
@@ -347,36 +346,6 @@ function applyPingStatus(results) {
     const ip = el.getAttribute('data-ip');
     el.classList.toggle('ip-alive', results[ip] === 'up');
   });
-  updateLinkDashStyles();
-}
-
-// Узел онлайн, если хотя бы один его IPv4 в статусе 'up'.
-// '__cloud__' → всегда онлайн. Узел без пингуемых IP → офлайн.
-function isNodeOnline(nodeId) {
-  if (nodeId === '__cloud__') return true;
-  const n = nodes.find(x => x.id === nodeId);
-  if (!n) return false;  // висячая ссылка на удалённый узел → статус неизвестен
-  const ips = [n.ip_nebula, n.ip_public, n.ip_local]
-    .map(s => String(s || '').split('/')[0])
-    .filter(Boolean);
-  if (!ips.length) return false;  // нет пингуемых IP → офлайн (пунктир)
-  return ips.some(ip => pingResults[ip] === 'up');
-}
-
-// Линия пунктирна, если хотя бы один конец офлайн.
-function isLinkDashed(link) {
-  return !isNodeOnline(link.source) || !isNodeOnline(link.target);
-}
-
-// Точечное обновление стиля линий на каждом цикле пинга (без полного
-// перерендера SVG): группы .link-group несут data-link-id, путь — .link-path.
-function updateLinkDashStyles() {
-  svgLayer.querySelectorAll('.link-group').forEach(g => {
-    const link = links.find(l => l.id === g.dataset.linkId);
-    if (!link) return;
-    const path = g.querySelector('.link-path');
-    if (path) path.setAttribute('stroke-dasharray', isLinkDashed(link) ? '8,6' : 'none');
-  });
 }
 
 window.addEventListener('load', async () => {
@@ -438,7 +407,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     // Не закрывать token-modal по Escape — токен обязателен
     if (document.getElementById('token-modal').classList.contains('open')) return;
-    closeLinkPopup();
     if (document.getElementById('confirm-modal').classList.contains('open')) {
       hideConfirm();
     }
@@ -453,9 +421,6 @@ document.addEventListener('keydown', e => {
     }
   }
 });
-function closeLinkPopup() {
-  if (linkPopup) linkPopup.classList.remove('open');
-}
 function clearToken() {
   sessionStorage.removeItem(API_TOKEN_STORAGE);
 }
@@ -495,16 +460,13 @@ let dragNode = null, dragOffX = 0, dragOffY = 0;
 let panStart = null, isPanning = false;
 let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
-let currentLinkType = 'physical';
 let selectedNodeId = null;
-let editingNode = null, editingLink = null;
+let editingNode = null;
 
 const canvas = document.getElementById('canvas');
 const svgLayer = document.getElementById('svg-layer');
 const wrap = document.getElementById('canvas-wrap');
 const statusEl = document.getElementById('status-text');
-let linkPopup = document.getElementById('link-popup');
-let linkTypePicker = document.getElementById('link-type-picker');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
@@ -517,7 +479,6 @@ const NODE_COLORS = {
   pc: '#8e44ad', printer: '#16a085', storage: '#2c3e50', phone: '#f39c12',
   ap: '#3498db', other: '#95a5a6',
 };
-const LINK_COLORS = { physical: '#27ae60', wifi: '#2980b9', virtual: '#8e44ad', cellular: '#d29922' };
 
 // ═══════════════════════════════════════════
 //  THEME
@@ -819,7 +780,6 @@ async function loadMap() {
       ...n,
       label: toASCII(n.label || n.name || 'node'),
     }));
-    links = data.links || [];
     accessLinks = data.access_links || [];
     cloud = data.cloud || { x: 0, y: 0, name: 'Internet', visible: false };
     loadViewport();
@@ -865,7 +825,7 @@ window.addEventListener('beforeunload', () => {
     xhr.setRequestHeader('Content-Type', 'application/json');
     const token = getToken();
     if (token) xhr.setRequestHeader('X-API-Token', token);
-    xhr.send(JSON.stringify({ nodes, links, access_links: accessLinks }));
+    xhr.send(JSON.stringify({ nodes, access_links: accessLinks }));
   } catch (e) {
     // best effort — nothing we can do on unload
   }
@@ -886,7 +846,6 @@ async function saveMap() {
   // Always save to localStorage as backup
   try {
     localStorage.setItem('nm-unsaved-nodes', JSON.stringify(nodes));
-    localStorage.setItem('nm-unsaved-links', JSON.stringify(links));
     localStorage.setItem('nm-unsaved-access', JSON.stringify(accessLinks));
   } catch {}
 
@@ -895,7 +854,7 @@ async function saveMap() {
     const res = await apiFetch('/api/map/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodes, links, access_links: accessLinks, cloud }),
+      body: JSON.stringify({ nodes, access_links: accessLinks, cloud }),
     });
     if (res.ok) {
       _saveFailures = 0;
@@ -916,14 +875,11 @@ async function saveMap() {
 function restoreFromLocalStorage() {
   try {
     const nodesStr = localStorage.getItem('nm-unsaved-nodes');
-    const linksStr = localStorage.getItem('nm-unsaved-links');
-    if (nodesStr && linksStr) {
+    if (nodesStr) {
       const localNodes = JSON.parse(nodesStr);
-      const localLinks = JSON.parse(linksStr);
       accessLinks = JSON.parse(localStorage.getItem('nm-unsaved-access') || '[]');
       if (localNodes.length > 0) {
         nodes = localNodes;
-        links = localLinks;
         return true;
       }
     }
@@ -1323,227 +1279,6 @@ function renderNodes() {
   });
 }
 
-function renderLinks() {
-  svgLayer.innerHTML = '';
-  links.forEach(link => {
-    const { sourceSide, targetSide } = getClosestSides(link.source, link.target);
-    const src = getConnPoint(link.source, sourceSide);
-    const tgt = getConnPoint(link.target, targetSide);
-    const isDashed = isLinkDashed(link);
-    const color = LINK_COLORS[link.type] || '#27ae60';
-    const dx = tgt.x - src.x, dy = tgt.y - src.y;
-    const absDx = Math.abs(dx), absDy = Math.abs(dy);
-
-    let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
-    if (absDx > absDy) {
-      const offset = Math.max(40, absDy * 0.3);
-      cp1x = src.x + dx * 0.4;
-      // Source corner: add vertical offset
-      if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
-      else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
-      cp2x = tgt.x - dx * 0.4;
-      // Target corner: add vertical offset
-      if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
-      else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
-    } else {
-      const offset = Math.max(40, absDx * 0.3);
-      // Source corner: add horizontal offset
-      if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
-      else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
-      cp1y = src.y + dy * 0.4;
-      cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
-      // Target corner: add horizontal offset
-      if (targetSide === 'tl' || targetSide === 'tr') cp2x = tgt.x + (targetSide === 'tr' ? offset : -offset);
-      cp2y = tgt.y - dy * 0.4;
-    }
-    const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
-
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'link-group');
-    group.dataset.linkId = link.id;
-
-    const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    hitPath.setAttribute('d', d);
-    hitPath.setAttribute('stroke', 'transparent');
-    hitPath.setAttribute('stroke-width', '16');
-    hitPath.setAttribute('fill', 'none');
-    hitPath.setAttribute('pointer-events', 'stroke');
-    hitPath.style.cursor = 'pointer';
-    hitPath.addEventListener('mousedown', e => e.stopPropagation());
-
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('class', 'link-path');
-    path.setAttribute('d', d);
-    path.setAttribute('stroke', color);
-    path.setAttribute('stroke-width', '3');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke-dasharray', isDashed ? '8,6' : 'none');
-    path.setAttribute('opacity', '0.8');
-    path.setAttribute('pointer-events', 'none');
-
-    group.appendChild(hitPath);
-    group.appendChild(path);
-
-    if (link.source_label || link.target_label) {
-      const isLeft = sourceSide === 'left';
-      const isTop = sourceSide === 'top';
-
-      // Source label — positioned relative to source card
-      if (link.source_label) {
-        let sx, sy, anchor;
-        if (isLeft) { sx = src.x - 20; sy = src.y; anchor = 'end'; }
-        else if (sourceSide === 'right') { sx = src.x + 20; sy = src.y; anchor = 'start'; }
-        else if (isTop) { sx = src.x; sy = src.y - 20; anchor = 'middle'; }
-        else { sx = src.x; sy = src.y + 20; anchor = 'middle'; }
-        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        labelEl.setAttribute('x', sx);
-        labelEl.setAttribute('y', sy + 4);
-        labelEl.setAttribute('text-anchor', anchor);
-        labelEl.setAttribute('fill', color);
-        labelEl.setAttribute('font-size', '11');
-        labelEl.setAttribute('font-family', 'monospace');
-        labelEl.setAttribute('pointer-events', 'none');
-        labelEl.textContent = link.source_label;
-        group.appendChild(labelEl);
-      }
-
-      // Target label — positioned relative to target card
-      if (link.target_label) {
-        const tgtSides = ['top', 'bottom', 'left', 'right'];
-        let tx, ty, anchor;
-        if (isLeft) { tx = tgt.x + 20; ty = tgt.y; anchor = 'start'; }
-        else if (sourceSide === 'right') { tx = tgt.x - 20; ty = tgt.y; anchor = 'end'; }
-        else if (isTop) { tx = tgt.x; ty = tgt.y + 20; anchor = 'middle'; }
-        else { tx = tgt.x; ty = tgt.y - 20; anchor = 'middle'; }
-        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        labelEl.setAttribute('x', tx);
-        labelEl.setAttribute('y', ty + 4);
-        labelEl.setAttribute('text-anchor', anchor);
-        labelEl.setAttribute('fill', color);
-        labelEl.setAttribute('font-size', '11');
-        labelEl.setAttribute('font-family', 'monospace');
-        labelEl.setAttribute('pointer-events', 'none');
-        labelEl.textContent = link.target_label;
-        group.appendChild(labelEl);
-      }
-    }
-
-    hitPath.addEventListener('click', e => {
-      if (e.target.closest('.link-del-btn') || e.target.closest('.link-edit-btn')) return;
-      e.stopPropagation();
-      let px = e.clientX, py = e.clientY;
-      if (px + 220 > window.innerWidth) px = window.innerWidth - 220;
-      if (py + 100 > window.innerHeight) py = window.innerHeight - 100;
-      linkPopup.style.left = px + 'px';
-      linkPopup.style.top = py + 'px';
-      linkPopup.classList.add('open');
-      editingLink = link;
-    });
-    hitPath.addEventListener('dblclick', e => { e.stopPropagation(); editLink(); });
-
-    const midX = (src.x + tgt.x) / 2, midY = (cp1y + cp2y) / 2;
-    const delGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    delGroup.setAttribute('class', 'link-del-btn');
-    delGroup.style.cursor = 'pointer';
-    delGroup.style.transform = `translate(${midX + 14}px, ${midY - 10}px)`;
-    delGroup.setAttribute('data-tooltip', 'Delete link');
-
-    const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
-    delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
-    delBtn.setAttribute('rx', '4');
-    delBtn.setAttribute('fill', cssVar('--surface'));
-    delBtn.setAttribute('stroke', cssVar('--border'));
-    delBtn.setAttribute('stroke-width', '1');
-    delBtn.setAttribute('pointer-events', 'all');
-
-    const delText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
-    delText.setAttribute('text-anchor', 'middle');
-    delText.setAttribute('fill', cssVar('--text-dim'));
-    delText.setAttribute('font-size', '12');
-    delText.setAttribute('font-weight', '600');
-    delText.setAttribute('pointer-events', 'none');
-    delText.textContent = '✕';
-
-    delGroup.addEventListener('mouseenter', () => {
-      delBtn.setAttribute('fill', cssVar('--surface-hover'));
-      delBtn.setAttribute('stroke', cssVar('--border-light'));
-      delText.setAttribute('fill', cssVar('--red'));
-    });
-    delGroup.addEventListener('mouseleave', () => {
-      delBtn.setAttribute('fill', cssVar('--surface'));
-      delBtn.setAttribute('stroke', cssVar('--border'));
-      delText.setAttribute('fill', cssVar('--text-dim'));
-    });
-    delGroup.addEventListener('click', e => {
-      e.stopPropagation();
-      links = links.filter(l => l.id !== link.id);
-      saveMap(); renderAll(); showStatus('Link deleted', true);
-    });
-
-    delGroup.appendChild(delBtn);
-    delGroup.appendChild(delText);
-    group.appendChild(delGroup);
-
-    /* ── Edit button on hover ── */
-    const editGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    editGroup.setAttribute('class', 'link-edit-btn');
-    editGroup.style.cursor = 'pointer';
-    editGroup.style.transform = `translate(${midX - 24}px, ${midY - 10}px)`;
-    editGroup.setAttribute('data-tooltip', 'Edit link');
-
-    const editBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    editBtn.setAttribute('x', '0'); editBtn.setAttribute('y', '0');
-    editBtn.setAttribute('width', '20'); editBtn.setAttribute('height', '20');
-    editBtn.setAttribute('rx', '4');
-    editBtn.setAttribute('fill', cssVar('--surface'));
-    editBtn.setAttribute('stroke', cssVar('--border'));
-    editBtn.setAttribute('stroke-width', '1');
-    editBtn.setAttribute('pointer-events', 'all');
-
-    const editText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    editText.setAttribute('x', '10'); editText.setAttribute('y', '14');
-    editText.setAttribute('text-anchor', 'middle');
-    editText.setAttribute('fill', cssVar('--text-dim'));
-    editText.setAttribute('font-size', '11');
-    editText.setAttribute('font-weight', '600');
-    editText.setAttribute('pointer-events', 'none');
-    editText.textContent = '✎';
-
-    editGroup.addEventListener('mouseenter', () => {
-      editBtn.setAttribute('fill', cssVar('--surface-hover'));
-      editBtn.setAttribute('stroke', cssVar('--border-light'));
-      editText.setAttribute('fill', cssVar('--accent'));
-    });
-    editGroup.addEventListener('mouseleave', () => {
-      editBtn.setAttribute('fill', cssVar('--surface'));
-      editBtn.setAttribute('stroke', cssVar('--border'));
-      editText.setAttribute('fill', cssVar('--text-dim'));
-    });
-    editGroup.addEventListener('click', e => {
-      e.stopPropagation();
-      editingLink = link;
-      editLink();
-    });
-
-    editGroup.appendChild(editBtn);
-    editGroup.appendChild(editText);
-    group.appendChild(editGroup);
-    svgLayer.appendChild(group);
-  });
-
-  let defs = svgLayer.querySelector('defs');
-  if (!defs) { defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); svgLayer.insertBefore(defs, svgLayer.firstChild); }
-  defs.innerHTML = `
-    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <path d="M0,0 L8,3 L0,6 Z" fill="#27ae60" opacity="0.8"/>
-    </marker>
-    <marker id="arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <path d="M0,0 L8,3 L0,6 Z" fill="#2980b9" opacity="0.8"/>
-    </marker>`;
-}
-
 function renderLinkPreview(mx, my) {
   if (!linkMode || !linkSourceNode) return;
   const src = getConnPoint(linkSourceNode, linkSourceSide);
@@ -1576,7 +1311,6 @@ function clearLinkPreview() {
     });
   }
   linkMode = false; linkSourceNode = null; linkSourceSide = null;
-  hideLinkTypePicker();
 }
 
 // ═══════════════════════════════════════════
@@ -1602,14 +1336,6 @@ function updateMinimap() {
   const scale = Math.min(mw / rangeX, mh / rangeY);
   const offX = (mw - rangeX * scale) / 2, offY = (mh - rangeY * scale) / 2;
   function toMM(wx, wy) { return { x: (wx - minX + pad) * scale + offX, y: (wy - minY + pad) * scale + offY }; }
-  links.forEach(link => {
-    const { sourceSide: ss, targetSide: ts } = getClosestSides(link.source, link.target);
-    const s = toMM(getConnPoint(link.source, ss).x, getConnPoint(link.source, ss).y);
-    const t = toMM(getConnPoint(link.target, ts).x, getConnPoint(link.target, ts).y);
-    minimapCtx.strokeStyle = LINK_COLORS[link.type] || '#27ae60';
-    minimapCtx.lineWidth = 1;
-    minimapCtx.beginPath(); minimapCtx.moveTo(s.x, s.y); minimapCtx.lineTo(t.x, t.y); minimapCtx.stroke();
-  });
   nodes.forEach(n => {
     const p = toMM(n.x, n.y);
     minimapCtx.fillStyle = NODE_COLORS[n.type] || '#4a90d9';
@@ -1731,50 +1457,12 @@ wrap.addEventListener('wheel', e => {
 
 wrap.addEventListener('contextmenu', e => {
   e.preventDefault();
-  linkPopup.classList.remove('open');
   const nodeEl = e.target.closest('.node-card');
   if (nodeEl) {
     selectedNodeId = nodeEl.dataset.id;
     renderAll();
   }
 });
-document.addEventListener('click', e => {
-  if (e.target.closest('.link-popup') || e.target.closest('.link-type-picker')) return;
-  linkPopup.classList.remove('open');
-});
-
-// ═══════════════════════════════════════════
-//  LINK TYPE PICKER
-// ═══════════════════════════════════════════
-if (linkTypePicker) {
-  linkTypePicker.addEventListener('click', e => {
-    const btn = e.target.closest('.lt-btn');
-    if (btn) pickLinkType(btn.dataset.type);
-  });
-}
-
-function startLinkMode() {
-  if (nodes.length < 2) { showStatus('Need at least 2 nodes', false); return; }
-  currentLinkType = 'physical';
-  updateLinkTypePicker(); showLinkTypePicker();
-  showStatus('Drag from the red connector to the target node', false);
-}
-function showLinkTypePicker() {
-  if (!linkTypePicker) return;
-  linkTypePicker.style.left = '50%'; linkTypePicker.style.top = 'auto';
-  linkTypePicker.style.transform = 'translateX(-50%)'; linkTypePicker.style.bottom = '60px';
-  linkTypePicker.classList.add('open'); updateLinkTypePicker();
-}
-function hideLinkTypePicker() {
-  if (linkTypePicker) linkTypePicker.classList.remove('open');
-}
-function updateLinkTypePicker() {
-  if (!linkTypePicker) return;
-  linkTypePicker.querySelectorAll('.lt-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.type === currentLinkType);
-  });
-}
-function pickLinkType(type) { currentLinkType = type; updateLinkTypePicker(); }
 
 // ═══════════════════════════════════════════
 //  NODE CRUD
@@ -2255,7 +1943,6 @@ async function deleteNode(id) {
   }
   if (!await showConfirm('Delete node', `Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
-  links = links.filter(l => l.source !== id && l.target !== id);
   accessLinks = accessLinks.filter(l => l.from !== n.label && l.to !== n.label);
   selectedNodeId = null; saveMap(); renderAll();
   showStatus('Node deleted', true);
@@ -2285,48 +1972,6 @@ async function removeNebulaFromNode(nodeId) {
   } catch (e) {
     showStatus('Error: ' + e.message, false);
   }
-}
-
-// ═══════════════════════════════════════════
-//  LINK CRUD
-// ═══════════════════════════════════════════
-function editLink() {
-  linkPopup.classList.remove('open');
-  if (!editingLink) return;
-  const n1 = nodes.find(n => n.id === editingLink.source);
-  const n2 = nodes.find(n => n.id === editingLink.target);
-  document.getElementById('link-modal-title').textContent = `Link: ${n1?.label || '?'} ↔ ${n2?.label || '?'}`;
-  document.getElementById('lm-type').value = editingLink.type;
-  document.getElementById('lm-source-label').value = editingLink.source_label || '';
-  document.getElementById('lm-target-label').value = editingLink.target_label || '';
-  document.getElementById('lm-details').value = editingLink.details || '';
-  document.getElementById('link-modal').classList.add('open');
-}
-
-function closeLinkModal() {
-  document.getElementById('link-modal').classList.remove('open');
-  editingLink = null;
-}
-
-function saveLinkModal() {
-  if (!editingLink) return;
-  editingLink.type = document.getElementById('lm-type').value;
-  editingLink.source_label = document.getElementById('lm-source-label').value.trim();
-  editingLink.target_label = document.getElementById('lm-target-label').value.trim();
-  editingLink.details = document.getElementById('lm-details').value.trim();
-  closeLinkModal(); saveMap(); renderAll();
-  showStatus('Link updated', true);
-}
-
-async function deleteLink() {
-  linkPopup.classList.remove('open');
-  if (!editingLink) return;
-  const n1 = nodes.find(n => n.id === editingLink.source);
-  const n2 = nodes.find(n => n.id === editingLink.target);
-  if (!await showConfirm('Delete link', `Delete link ${n1?.label || '?'} to ${n2?.label || '?'}`)) return;
-  links = links.filter(l => l.id !== editingLink.id);
-  editingLink = null; saveMap(); renderAll();
-  showStatus('Link deleted', true);
 }
 
 // ═══════════════════════════════════════════
@@ -2546,7 +2191,7 @@ document.addEventListener('keydown', e => {
     deleteNode(selectedNodeId);
   }
   if (e.key === 'Escape') {
-    closeLinkModal(); closeNodeModal(); clearLinkPreview();
+    closeNodeModal(); clearLinkPreview();
     closeCloudRename();
   }
 });
@@ -2773,7 +2418,6 @@ async function deleteCloud(e) {
   if (!await showConfirm('Delete cloud', 'Delete Internet cloud and all its connections?')) return;
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
-  links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);

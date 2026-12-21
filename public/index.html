@@ -522,36 +522,6 @@
       }
       .modal .btns button.primary:hover { background: var(--accent-hover); }
 
-      /* ── Popups ── */
-      .link-popup {
-        position: absolute;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 6px;
-        z-index: 300;
-        display: none;
-        min-width: 180px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-      }
-      .link-popup.open { display: block; }
-      .link-popup button {
-        display: block;
-        width: 100%;
-        padding: 7px 10px;
-        border: none;
-        background: transparent;
-        color: var(--text);
-        cursor: pointer;
-        text-align: left;
-        font-size: 13px;
-        border-radius: 4px;
-        margin-bottom: 2px;
-        font-weight: 500;
-      }
-      .link-popup button:hover { background: var(--surface-hover); }
-      .link-popup button.del { color: var(--red); }
-
       /* ── Access Panel (панель связей-доступа по фокус-узлу) ── */
       .access-panel {
         position: absolute;
@@ -661,48 +631,6 @@
         font-weight: 500;
       }
 
-      /* ── Link Type Picker ── */
-      .link-type-picker {
-        position: absolute;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 12px;
-        z-index: 400;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-        display: none;
-      }
-      .link-type-picker.open { display: block; }
-      .link-type-picker .ltl {
-        font-size: 10px;
-        color: var(--text-muted);
-        margin-bottom: 6px;
-        text-align: center;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-      }
-      .link-type-picker .ltb { display: flex; gap: 4px; justify-content: center; }
-      .link-type-picker .lt-btn {
-        width: 32px;
-        height: 32px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--bg);
-        color: var(--text);
-        cursor: pointer;
-        font-size: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.15s;
-      }
-      .link-type-picker .lt-btn:hover { background: var(--surface-hover); border-color: var(--border-light); }
-      .link-type-picker .lt-btn.active {
-        border-color: var(--accent);
-        background: rgba(88, 166, 255, 0.1);
-      }
-
       /* ── Link group hover ── */
       .link-group { cursor: pointer; }
       .link-group:hover .link-path { stroke-width: 4; opacity: 1; }
@@ -784,7 +712,6 @@
     <div id="toolbar">
       <div id="toolbar-row">
         <button onclick="openAddNode()">+ Node</button>
-        <button onclick="startLinkMode()">Link</button>
         <div class="sep"></div>
         <button id="btn-networks" onclick="openNetworksModal()" style="display:none">Networks</button>
         <button id="btn-rotate-ca" onclick="openCaRotateModal()" style="display:none">Rotate CA</button>
@@ -891,30 +818,6 @@
       </div>
     </div>
 
-    <!-- Link Modal -->
-    <div class="modal-overlay" id="link-modal">
-      <div class="modal">
-        <h3 id="link-modal-title">Link</h3>
-        <div class="field"><label>Type</label>
-          <select id="lm-type">
-            <option value="physical">Physical</option>
-            <option value="wifi">WiFi</option>
-            <option value="virtual">Virtual</option>
-            <option value="cellular">Cellular</option>
-          </select>
-        </div>
-        <div class="row">
-          <div class="field"><label>Source label</label><input id="lm-source-label" placeholder="Left" /></div>
-          <div class="field"><label>Target label</label><input id="lm-target-label" placeholder="Right" /></div>
-        </div>
-        <div class="field"><label>Details</label><textarea id="lm-details" rows="2" placeholder="VLAN ID, etc."></textarea></div>
-        <div class="btns">
-          <button onclick="closeLinkModal()">Cancel</button>
-          <button class="primary" onclick="saveLinkModal()">Save</button>
-        </div>
-      </div>
-    </div>
-
     <!-- Network Settings Modal -->
     <div class="modal-overlay" id="net-settings-modal">
       <div class="modal">
@@ -949,23 +852,6 @@
           <button onclick="closeNetSettings()">Cancel</button>
           <button class="primary" onclick="saveNetSettings()">Save</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Link Popup -->
-    <div class="link-popup" id="link-popup">
-      <button onclick="editLink()">Edit</button>
-      <button class="del" onclick="deleteLink()">Delete</button>
-    </div>
-
-    <!-- Link Type Picker -->
-    <div id="link-type-picker" class="link-type-picker">
-      <div class="ltl">Link type:</div>
-      <div class="ltb">
-        <button data-type="physical" class="lt-btn" data-tooltip="Physical">P</button>
-        <button data-type="wifi" class="lt-btn" data-tooltip="WiFi">W</button>
-        <button data-type="virtual" class="lt-btn" data-tooltip="Virtual">V</button>
-        <button data-type="cellular" class="lt-btn" data-tooltip="Cellular">C</button>
       </div>
     </div>
 
@@ -1090,6 +976,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=49"></script>
+    <script src="app.js?v=50"></script>
   </body>
 </html>
