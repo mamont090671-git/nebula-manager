@@ -41,6 +41,9 @@ networks/
 AGENTS.md
 config-nebula.yaml.orig
 config-nebula.yaml.bak
+# Бэкапы боевого конфига с суффиксами (.bak.<timestamp>, .pre-<имя>) — не коммитить
+config-nebula.yaml.bak.*
+config-nebula.yaml.pre-*
 /task_plan.md
 /findings.md
 /progress.md
