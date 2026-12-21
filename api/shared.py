@@ -152,10 +152,14 @@ def _protect_config():
 
 
 def save_validated_config(data: dict) -> None:
-    """Единая точка сохранения мастер-конфига: валидация → backup → запись.
+    """Единая точка сохранения мастер-конфига: валидация → БД (источник) → YAML-артефакт.
 
     ValueError при невалидных данных (роутеры превращают в 400).
     Используется из save_config, import_config, import_map.
+    БД — источник истины (транзакция upsert_network); YAML — экспортный
+    артефакт-зеркало (пересоздаётся при каждом сохранении для чтения/экспорта/
+    совместимости). write_lock (RLock+flock) сериализует пару «БД + артефакт»,
+    чтобы два процесса не перепутали источник и зеркало.
     """
     is_valid, error = val.validate(data)
     if not is_valid:
@@ -177,7 +181,12 @@ def save_validated_config(data: dict) -> None:
     for _lh in (data.get("lighthouse") or {}).values():
         if isinstance(_lh, dict):
             _lh["am_relay"] = True
+    from . import repository  # ленивый импорт: shared → repository (без цикла)
+
     with write_lock():
+        # БД — источник истины (транзакция: networks + nodes + access_links)
+        repository.upsert_network(current_network(), data)
+        # YAML — экспортный артефакт-зеркало (чтение/экспорт/совместимость)
         _backup_config()
         ensure_networks_dir()
         atomic_write_text(
@@ -294,13 +303,25 @@ def get_config_path(network: str) -> Path:
 
 
 def list_networks() -> list[str]:
-    """Имена всех сетей: "default" (если есть конфиг) + networks/*.yaml."""
-    names: list[str] = []
-    if CONFIG_PATH.exists():
+    """Имена всех сетей: SQLite (источник истины) + YAML-артефакты (фолбэк/зеркала).
+
+    БД первична; YAML-артефакты (config-nebula.yaml, networks/*.yaml) добавляются
+    для сетей, которых ещё нет в БД (первый запуск до импорта, тесты без
+    lifespan/импортёра). В проде БД полная (импортёр + сохранения) — YAML-хвост
+    пуст (зеркала синхронны с БД).
+    """
+    from api.repository import list_networks as _db_list_networks
+
+    names = list(_db_list_networks())
+    seen = set(names)
+    if CONFIG_PATH.exists() and "default" not in seen:
         names.append("default")
+        seen.add("default")
     if NETWORKS_DIR.exists():
         for p in sorted(NETWORKS_DIR.glob("*.yaml")):
-            names.append(p.stem)
+            if p.stem not in seen:
+                names.append(p.stem)
+                seen.add(p.stem)
     return names
 
 
@@ -327,14 +348,10 @@ def current_net_name() -> str:
     """
     internal = current_network()
     try:
-        path = active_config_path()
-        if path.exists():
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-            if isinstance(cfg, dict):
-                nn = str(cfg.get("net-name") or "").strip()
-                if nn:
-                    return nn
+        cfg = _read_network_config(internal)
+        nn = str(cfg.get("net-name") or "").strip()
+        if nn:
+            return nn
     except Exception:
         pass
     return internal
@@ -377,8 +394,7 @@ def _default_lighthouse_public() -> tuple[str, str]:
     default нет маяка с public_ip.
     """
     try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
-            cfg = yaml.safe_load(f) or {}
+        cfg = _read_network_config("default")
         for entry in (cfg.get("lighthouse") or {}).values():
             if isinstance(entry, dict) and entry.get("public_ip"):
                 public_ip = str(entry["public_ip"]).strip()
@@ -436,11 +452,7 @@ def _default_nebula_anchor() -> tuple:
     net4 = net6 = None
     suffix = None
     port = None
-    try:
-        with open(CONFIG_PATH, encoding="utf-8") as f:
-            cfg = yaml.safe_load(f) or {}
-    except Exception:
-        return None, None, 1, NEBULA_DEFAULT_PORT
+    cfg = _read_network_config("default")  # {} если конфига нет (БД или YAML)
     for entry in (cfg.get("lighthouse") or {}).values():
         if not isinstance(entry, dict):
             continue
@@ -468,20 +480,8 @@ def _used_base_networks() -> tuple[set, set]:
     """
     used4: set = set()
     used6: set = set()
-    paths = []
-    if CONFIG_PATH.exists():
-        paths.append(CONFIG_PATH)
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend(sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-    for path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            continue
+    for name in list_networks():
+        cfg = _read_network_config(name)
         if not isinstance(cfg, dict):
             continue
         for entry in (cfg.get("lighthouse") or {}).values():
@@ -549,7 +549,18 @@ def _overlay_cidrs_of(cfg) -> set:
 
 
 def _read_network_config(name: str) -> dict:
-    """Сохранённый конфиг сети name из хранилища ({} если файла нет/он битый)."""
+    """Конфиг сети name: SQLite (источник истины) → YAML-артефакт (фолбэк).
+
+    {} если сети нет нигде (нет в БД и нет YAML-артефакта / он битый).
+    Фолбэк на YAML — для сети, которой ещё нет в БД (первый запуск до импорта,
+    тесты без lifespan/импортёра).
+    """
+    from api.repository import get_network_dict
+
+    data = get_network_dict(name)
+    if data is not None:
+        return data
+    # Фолбэк: YAML-артефакт (сети нет в БД)
     try:
         path = get_config_path(name)
         if not path.exists():
@@ -598,20 +609,8 @@ def _used_nebula_ports() -> set:
     машине не могут делить один UDP-порт — bind: address already in use).
     """
     used: set = set()
-    paths = []
-    if CONFIG_PATH.exists():
-        paths.append(CONFIG_PATH)
-    try:
-        if NETWORKS_DIR.exists():
-            paths.extend(sorted(NETWORKS_DIR.glob("*.yaml")))
-    except OSError:
-        pass
-    for path in paths:
-        try:
-            with open(path, encoding="utf-8") as f:
-                cfg = yaml.safe_load(f) or {}
-        except Exception:
-            continue
+    for name in list_networks():
+        cfg = _read_network_config(name)
         if not isinstance(cfg, dict):
             continue
         for entry in (cfg.get("lighthouse") or {}).values():
@@ -935,16 +934,9 @@ def migrate_ssh_target_strip_path() -> list[str]:
 
 def stored_lighthouse_section() -> dict:
     """Секция lighthouse из хранилища текущей сети (payload игнорируется для маяка)."""
-    path = active_config_path()
-    if not path.exists():
-        return {}
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-        lh = data.get("lighthouse")
-        return lh if isinstance(lh, dict) else {}
-    except Exception:
-        return {}
+    data = _read_network_config(current_network())
+    lh = data.get("lighthouse")
+    return lh if isinstance(lh, dict) else {}
 
 
 def is_network_admin(request) -> bool:

@@ -22,11 +22,34 @@ router = APIRouter(prefix="/api", tags=["misc"])
 
 @router.post("/backup/create")
 def create_backup():
-    """Create backup of output/ + config-nebula.yaml as tar.gz."""
+    """Create backup of output/ + config-nebula.yaml + SQLite DB as tar.gz."""
+    import sqlite3
+    import tempfile
+
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         if shared.active_config_path().exists():
             tar.add(shared.active_config_path(), arcname="config/config-nebula.yaml")
+        # SQLite БД — консистентный снимок через backup API (WAL-safe):
+        # src.backup(dst) копирует БД даже при активных читателях.
+        from api import db
+
+        db_file = db.db_path()
+        if db_file.exists():
+            fd, tmp_db = tempfile.mkstemp(suffix=".db")
+            os.close(fd)
+            try:
+                src_conn = sqlite3.connect(str(db_file))
+                dst_conn = sqlite3.connect(tmp_db)
+                try:
+                    src_conn.backup(dst_conn)
+                finally:
+                    dst_conn.close()
+                    src_conn.close()
+                tar.add(tmp_db, arcname="db/nebula.db")
+            finally:
+                if os.path.exists(tmp_db):
+                    os.unlink(tmp_db)
         if shared.OUTPUT_DIR.exists():
             for item in shared.OUTPUT_DIR.rglob("*"):
                 if item.is_file():
@@ -47,12 +70,9 @@ def create_backup():
 @router.get("/ansible-inventory")
 def ansible_inventory():
     """Get Ansible dynamic inventory as JSON."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     inventory = shared.inv.build_inventory(config)
     return inventory
@@ -61,12 +81,9 @@ def ansible_inventory():
 @router.get("/ansible-inventory/download")
 def ansible_inventory_download():
     """Download Ansible inventory as JSON file."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     inventory = shared.inv.build_inventory(config)
     # per-network изоляция — файл сети пишется в её output-каталог,

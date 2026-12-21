@@ -137,6 +137,19 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # startup не роняем ради миграции
         logger.error(f"[migration] ERROR: {exc}")
 
+    # Импорт SQLite (YAML → БД): идемпотентен, guard по schema_version внутри
+    # транзакции. Под write_lock: при --workers > 1 воркеры стартуют одновременно —
+    # flock сериализует импорт между процессами.
+    try:
+        from api.db_import import migrate_yaml_to_sqlite
+        from config.server_config import write_lock as _db_import_lock
+
+        with _db_import_lock():
+            for line in migrate_yaml_to_sqlite():
+                logger.info(f"[db-import] {line}")
+    except Exception as exc:  # startup не роняем ради импорта
+        logger.error(f"[db-import] ERROR: {exc}")
+
     yield
 
 

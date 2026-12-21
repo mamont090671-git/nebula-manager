@@ -75,15 +75,19 @@ def test_list_networks_net_names(client, iso):
     """net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
 
     Кнопки переключения сетей в UI показывают net-name; «default» как надпись — нет.
+    БД — источник истины: переименование через БД (repository), YAML-артефакт —
+    зеркало, а не вход (правка YAML на диске на чтение не влияет).
     """
+    from api import repository
+
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    # Меняем net-name созданной сети — вкладки должны показать новое имя
-    cfg = iso["networks_dir"] / "office.yaml"
-    data = yaml.safe_load(cfg.read_text())
-    data["net-name"] = "MyOffice"
-    cfg.write_text(yaml.safe_dump(data))
+    # Меняем net-name в БД (источник истины) — вкладки должны показать новое имя
+    cfg = repository.get_network_dict("office")
+    assert cfg is not None  # сеть создана выше — в БД есть
+    cfg["net-name"] = "MyOffice"
+    repository.upsert_network("office", cfg)
     body = client.get("/api/networks", headers=SUPER).json()
-    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига
+    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига (фолбэк на YAML)
     assert body["net_names"]["office"] == "MyOffice"
     # Админ сети видит свою сеть с её именем
     net_token = sec.issue_token("office")
@@ -647,7 +651,7 @@ def test_delete_network_admin_forbidden(client, iso):
 
 
 def test_delete_network_purges_its_tokens(client, iso):
-    """удаление сети вычищает её токены из tokens.yaml.
+    """удаление сети вычищает её токены из хранилища токенов (SQLite).
 
     Без фикса токен бывшего админа сети продолжает аутентифицировать
     (resolve_identity → role=network) и позволяет воскресить сеть.
@@ -661,9 +665,71 @@ def test_delete_network_purges_its_tokens(client, iso):
     assert r.json()["tokens_purged"] == 1
     # Токен мёртв: 401 на аутентифицированный эндпоинт
     assert client.get("/api/networks", headers={"x-api-token": net_token}).status_code == 401
-    # В tokens.yaml записи сети нет
-    data = yaml.safe_load(iso["tokens_path"].read_text()) or {}
-    assert not any(str(rec.get("network") or "") == "office" for rec in data.values())
+    # В хранилище токенов (SQLite) записи сети нет
+    from api import db
+
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT network FROM tokens").fetchall()
+    finally:
+        conn.close()
+    assert not any(r["network"] == "office" for r in rows)
+
+
+def test_delete_network_missing_artifact_still_deletes_db(client, iso):
+    """Артефакт сети потерян (ручное удаление файла) — сеть в БД остаётся
+    удаляемой, а не сетью-зомби.
+
+    Без фикса гейт удаления проверял наличие YAML-артефакта: при потерянном
+    артефакте delete давал 404, хотя строка БД видна в list_networks
+    (БД-приоритет) — строка БД и токены сети оставались бы вечными.
+    """
+    client.post("/api/networks", headers=SUPER, json={"name": "office"})
+    sec.issue_token("office")
+    # ручная потеря артефакта — строка в БД и токен остались
+    (iso["networks_dir"] / "office.yaml").unlink()
+    r = client.delete("/api/networks/office", headers=SUPER)
+    assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
+    assert r.json()["tokens_purged"] == 1
+    # строка сети в БД удалена
+    from api import repository
+
+    assert repository.get_network_dict("office") is None
+
+
+def test_endpoints_serve_db_when_yaml_artifact_lost(client, iso):
+    """Сеть в БД, YAML-артефакт потерян (ручное удаление файла) — читающие
+    эндпоинты (map export, ansible inventory, deploy dry-run) отдают данные
+    из БД, а не 404.
+
+    Без фикса гейт артефакта проверял наличие YAML-файла ПЕРЕД load_config()
+    (БД-приоритет): при потерянном артефакте сеть видна в списке, но
+    export/inventory/dry-run → 404 — сеть нерабочая в UI.
+    """
+    valid_cfg = {
+        "net-name": "test",
+        "dev": "test",
+        "lighthouse": {
+            "lh-1": {
+                "groups": "home",
+                "nebula_ip": {"ipv4": "10.0.0.1/24"},
+                "ip_suffix": 1,
+                "port": "4242",
+                "am_lighthouse": True,
+            }
+        },
+        "hosts": {},
+        "blocklist": [],
+    }
+    assert client.post("/api/config", headers=SUPER, json=valid_cfg).status_code == 200
+    # ручная потеря артефакта — строка в БД осталась
+    iso["config_path"].unlink()
+    # эндпоинты отдают из БД, а не 404
+    r = client.get("/api/map/export", headers=SUPER)
+    assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
+    assert any(n["label"] == "lh-1" for n in r.json()["nodes"])
+    assert client.get("/api/ansible-inventory", headers=SUPER).status_code == 200
+    assert client.post("/api/deploy/dry-run", headers=SUPER).status_code == 200
 
 
 def test_delete_network_invalid_name_400(client, iso):

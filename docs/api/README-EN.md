@@ -127,13 +127,13 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 | Who | Old path `/api/config` | `/api/net/office/config` |
 |-----|------------------------|---------------------------|
 | Super-admin | network `default` | network `office` (or any valid name) |
-| Network admin (token from tokens.yaml) | FORCED to their network | only their network; foreign → 403 |
+| Network admin (token from DB) | FORCED to their network | only their network; foreign → 403 |
 
 - Network name in path is validated: `[a-zA-Z0-9_-]+`, 1-15 chars (IFNAMSIZ=16 limit, tun.dev = <net-name>); otherwise 400.
 - Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
 - Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (CA rotation), `/api/tokens/*`.
 - `GET /api/networks` is available to both roles (filtered by identity).
-- Storage: network `default` = `config-nebula.yaml`; each new network = `networks/<name>.yaml` (created via `POST /api/networks`).
+- Storage: the source of truth is SQLite `nebula.db`; the YAML files (`config-nebula.yaml`, `networks/<name>.yaml`) are export artifacts (regenerated on save; hand-editing them is not an input). Networks are created via `POST /api/networks`.
 - **Lighthouse read-only for network admin:** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A network admin cannot modify the lighthouse `ssh_target` in any network. **Lighthouse am_relay forced:** lighthouse `am_relay` is ALWAYS `true` in every network — server-side enforcement at the single write point (`save_validated_config`); no write path (POST /api/config, POST /api/config/import, POST /api/map/import, any role) can disable the lighthouse relay. Host `am_relay` remains a choice (checkbox in the node modal).
 - **Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse is seeded automatically with `public_ip`/`ssh_target` pre-filled from the default network; the deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (derived from the network name; `ssh_target` holds only `user@IP`).
 - **Auto-addressing of new networks:** the placeholder lighthouse of a new network gets nebula addressing derived from the anchor (the super-admin network): the next FREE subnet of the same prefix (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; collisions with existing networks are skipped. The new network's lighthouse host = base + anchor `ip_suffix` (same host number, different subnet). The placeholder also carries `base_ipv4`/`base_ipv6`. Without an anchor — `0.0.0.0/32` fallback.
@@ -281,7 +281,7 @@ Note: `packed_no_ssh` now lists all nodes for which an archive was built (the ke
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-Download `config-nebula.yaml` as file.
+Download the network master config as YAML — rendered from SQLite `nebula.db` (the source of truth; the YAML file is an export artifact).
 
 **Response headers:**
 
@@ -607,7 +607,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
 
-Deploy configs to all nodes with `ssh_target`. Wave deploy: wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel. Nodes whose `_node_type` is a non-deploy type (`NO_DEPLOY_TYPES` = `PHYSICAL_TYPES` + `phone` in `config/generator.py`: printer, storage, router, switch, router-switch, access-point, phone) or have `_deployable: false` are skipped (reason: `physical device — no nebula agent` / `no nebula IP (net device)`) — the same filter as `dry-run` (single source: `deploy_configs`). A `phone` node still gets `config.yaml`, `<node>.crt/.key`, `ca.crt` and its archive (it is a Nebula client) — only SSH deploy and `deploy.sh` are filtered out.
+Deploy configs to all nodes with `ssh_target`. Wave deploy: wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel. Nodes whose `_node_type` is a non-deploy type (`NO_DEPLOY_TYPES` = `PHYSICAL_TYPES` + `phone` in `config/generator.py`: printer, storage, switch, router-switch, access-point, phone) or have no Nebula IP (`nebula_ip` empty — checked directly from the node data, not via the derived `_deployable` flag, which can go stale until the next map save) are skipped (reason: `physical device — no nebula agent` / `no nebula IP`) — the same filter as `dry-run` (single source: `deploy_configs`). A `phone` node still gets `config.yaml`, `<node>.crt/.key`, `ca.crt` and its archive (it is a Nebula client) — only SSH deploy and `deploy.sh` are filtered out.
 
 Fire-and-forget: the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, scp's the archive + script into it, launches the script detached (`setsid nohup ... &`) and forgets about it. The staging dir is NOT deleted after deploy (user decision): it is 0700 and overwritten on every deploy, so nothing accumulates. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
 
@@ -783,7 +783,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-Create backup of `output/` + `config-nebula.yaml` as **tar.gz file**.
+Create backup of `output/` + `config-nebula.yaml` + a consistent SQLite `nebula.db` snapshot (backup API, WAL-safe) as **tar.gz file**.
 
 **Response:**
 
@@ -927,7 +927,7 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens
 <details id="post-apitokens">
 <summary>POST `/api/tokens`</summary>
 
-Issue a token for a network admin (super-admin only). The plaintext token is returned ONCE — in this response; only its sha256 hash is stored in `tokens.yaml`.
+Issue a token for a network admin (super-admin only). The plaintext token is returned ONCE — in this response; only its sha256 hash is stored (the `tokens` table in `nebula.db`).
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
@@ -966,7 +966,7 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/
 <details id="get-apinetworks">
 <summary>GET `/api/networks`</summary>
 
-List of networks. Super-admin sees all (`default` + `networks/*.yaml`); a network admin sees only their own.
+List of networks. Super-admin sees all (all networks in `nebula.db`); a network admin sees only their own.
 
 ```bash
 curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
@@ -984,7 +984,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Create a network: `networks/<name>.yaml` (unique name `[a-zA-Z0-9_-]+`).
+Create a network: a `nebula.db` record + the `networks/<name>.yaml` YAML artifact (unique name `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
@@ -1002,7 +1002,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Delete a network (super-admin only): `networks/<name>.yaml` + `output/<name>/`. The `default` network cannot be deleted (`409`). Tokens bound to the network are purged from `tokens.yaml` — count in the response.
+Delete a network (super-admin only): the `nebula.db` record (nodes/links — FK cascade) + the `networks/<name>.yaml` artifact + `output/<name>/`. The `default` network cannot be deleted (`409`). Tokens bound to the network are purged (the `tokens` table in `nebula.db`) — count in the response.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office

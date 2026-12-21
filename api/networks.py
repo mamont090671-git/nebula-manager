@@ -14,10 +14,10 @@ import shutil
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 
-from config.security import purge_network_tokens, validate_network_name
+from config.security import validate_network_name
 from config.server_config import atomic_write_text, write_lock
 
-from . import shared
+from . import repository, shared
 
 logger = logging.getLogger(__name__)
 
@@ -36,12 +36,10 @@ def _net_name_of(name: str) -> str:
     «default» как надпись — нет.
     """
     try:
-        path = shared.get_config_path(name)
-        if path.exists():
-            data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            nn = str(data.get("net-name") or "").strip()
-            if nn:
-                return nn
+        data = shared._read_network_config(name)
+        nn = str(data.get("net-name") or "").strip()
+        if nn:
+            return nn
     except Exception:
         pass
     return name
@@ -144,6 +142,8 @@ async def create_network(request: Request):
                 + "; ".join(conflicts)
                 + ". Выберите другую подсеть.",
             )
+        # БД — источник истины; YAML networks/<имя>.yaml — экспортный артефакт
+        repository.upsert_network(name, empty)
         shared.ensure_networks_dir()
         atomic_write_text(path, yaml.safe_dump(empty, default_flow_style=False, sort_keys=True, allow_unicode=True))
     return {"ok": True, "name": name}
@@ -165,15 +165,21 @@ def delete_network(request: Request, name: str):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     path = shared.NETWORKS_DIR / f"{name}.yaml"
-    if not path.exists():
+    # Источник истины — БД; артефакт мог быть потерян (ручное удаление файла).
+    # 404 — только если сети нет НИ в БД, НИ в артефакте. Иначе сеть-зомби:
+    # строка в БД видна в list_networks (БД-приоритет), но при гейте на
+    # артефакте удаление давало 404 — строка БД и токены вечны. Гейт «БД или
+    # артефакт» закрывает и симметричный случай (строку удалили, артефакт висит).
+    in_db = repository.get_network_dict(name) is not None
+    if not in_db and not path.exists():
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
-    # сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
-    path.with_name(path.name + ".bak").unlink(missing_ok=True)
-    path.unlink()
-    # вычистить токены, привязанные к удалённой сети —
+    # БД — источник истины: удалить сеть (каскад nodes/access_links) + её токены —
     # иначе токен бывшего админа продолжает аутентифицировать и позволяет
     # воскресить сеть (create_network разрешает админу сети только его имя).
-    tokens_purged = purge_network_tokens(name)
+    tokens_purged = repository.delete_network(name)
+    # сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
+    path.with_name(path.name + ".bak").unlink(missing_ok=True)
+    path.unlink(missing_ok=True)  # артефакт мог отсутствовать (потерян вручную)
     out = shared.OUTPUT_DIR / name
     if out.exists():
         shutil.rmtree(out)

@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Features
+- feat(db): SQLite (WAL) — единый источник истины о состоянии сетей. Сети, узлы, связи и токены админов сетей хранятся в `nebula.db` (каталог состояния); YAML (`config-nebula.yaml`, `networks/*.yaml`) стал экспортным артефактом — пересоздаётся при сохранении, ручная правка больше не является входом. `tokens.yaml` читается один раз импортёром на старте (YAML → БД). Бэкап `POST /api/backup/create` включает консистентный снимок БД (SQLite backup API); экспорт `GET /api/config/export` рендерит из БД. Конкурентные записи: busy_timeout + retry на «database is locked»
 - feat(access): сервисная модель доступа — сервисы узла `services: [{group, ports, proto}]` (сервис-группа → порт → протокол) + флаг `admin_access`; firewall по сервисам (`group: G → порт`) вместо «все ко всем» через общие группы; авто-связь админа на карте (явная стрелка админ → узел); зеркало панели `groupReachable`/`effectiveAccess`
 - feat(access): связи-доступа — модель данных access_links (map import/export, валидатор), генерация firewall в явном режиме по связям, карта с драг-созданием связей, панель фокуса, счётчики на карточках
 - feat(auth): модалка ротации API-токена — показ нового токена с кнопкой Copy, автосохранение
@@ -16,6 +17,9 @@ All notable changes to this project will be documented in this file.
 - fix(ui): чекбоксы модалки узла — единый тёмный стиль (appearance:none: тёмный квадрат с рамкой, отмеченный — акцентная заливка с тёмной галочкой) вместо нативной белой графики браузера
 
 ### Fixes
+- refactor(security): удалены мёртвый делегат purge_network_tokens и его функция в repository — ноль вызывающих, удаление токенов сети выполняет repository.delete_network (инлайн в той же транзакции)
+- fix(deploy): фильтр деплоя (deploy_configs и trust-фаза ротации CA) проверяет nebula_ip напрямую вместо устаревшего производного флага _deployable — узел с Nebula IP и _deployable=false больше не пропускается с причиной «no nebula IP»; цикл копирования ca.crt при генерации использует тот же фильтр (физические типы + nebula_ip), убрана мёртвая мутация _deployable
+- fix(api): читающие эндпоинты (генерация конфигов, деплой dry-run/push/remove/deploy-single, экспорт карты, ansible inventory, генерация CA) больше не гейтятся наличием YAML-артефакта — 404 только когда сети нет нигде (БД + YAML); при потерянном артефакте и сети в БД (SQLite-приоритет) эндпоинты отдают данные из БД
 - fix(security): деплой ротации CA гейтится ALLOW_DEPLOY (fail-closed) — rotate-deploy больше не обходит гейт массового деплоя; /api/certs/rotate-* только супер-админ (админ сети получает 403)
 - fix(security): API-токен больше не печатается в stdout контейнера (entrypoint.sh) — stdout = docker logs, токен жил бы в логах бессрочно; токен в .env (0600), разовый показ — в UI-модалке ротации (install.sh — локальный терминал, разово — оставлен как есть)
 - fix(config): мёртвый ключ _links: [] в дефолт-шаблоне config-nebula.yaml заменён на access_links: [] — модель кода access_links, _links больше нигде не читается

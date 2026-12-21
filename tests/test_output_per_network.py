@@ -160,6 +160,47 @@ def test_generate_default_stays_flat(client, iso):
     assert not (iso["output_dir"] / "default").exists()
 
 
+def test_generate_ca_crt_filter_nebula_ip_not_stale_deployable(client, iso):
+    """ca.crt копируется по исходным данным (nebula_ip + не физический тип),
+    а не по устаревшему производному флагу _deployable: узел с IP и
+    _deployable=false получает ca.crt (конфиг для него генерируется).
+    Фильтр единый с генерацией конфигов.
+
+    Подпись сертификата узла «падает» (мок rc=1) — до фикса цикл копирования
+    ca.crt читал _deployable, а мутация генерации обновляла его только при
+    успешной подписи, поэтому узел оставался без ca.crt.
+    """
+    cfg = _net_config()
+    cfg["hosts"]["stale-host"] = {
+        "groups": "home",
+        "_deployable": False,  # устаревший производный флаг — не должен блокировать ca.crt
+        "nebula_ip": {"ipv4": "192.168.20.102/24"},
+        "ip_suffix": 102,
+        "port": "1194",
+    }
+    assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
+    # CA предсоздан: generate пропустит генерацию CA, циклу копирования есть источник
+    ca_dir = iso["output_dir"] / "ca"
+    ca_dir.mkdir()
+    (ca_dir / "ca.crt").write_text("-----BEGIN NEBULA CERTIFICATE-----\nx\n-----END NEBULA CERTIFICATE-----\n")
+
+    def _side_effect(cmd, **kwargs):
+        # подпись stale-host «падает» (rc=1) — флаг _deployable не обновляется
+        if "stale-host" in [str(c) for c in cmd]:
+            return MagicMock(returncode=1, stderr="mock: sign failed")
+        return MagicMock(returncode=0, stderr="")
+
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", side_effect=_side_effect),
+    ):
+        r = client.post("/api/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+    node_dir = iso["output_dir"] / "stale-host"
+    assert (node_dir / "config.yaml").exists()
+    assert (node_dir / "ca.crt").exists(), "устаревший _deployable=false не должен блокировать ca.crt"
+
+
 def test_generate_garbage_ip_suffix_warning_not_500(client, iso):
     """Рукописная опечатка в конфиге (ip_suffix: abc) → generate 200 с warning,
     а не 500 (необработанный ValueError в IPAllocator.allocate /

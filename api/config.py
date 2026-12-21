@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
 from config.security import NODE_NAME_RE
@@ -57,13 +57,14 @@ def render_gateway_setup(
 
 @router.get("")
 def get_config():
-    """Get master config (config-nebula.yaml)."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-    with open(shared.active_config_path(), encoding="utf-8") as f:
-        data = yaml.safe_load(f)
-    if data is None:
+    """Get master config (SQLite — источник истины, YAML-артефакт — фолбэк)."""
+    data = shared._read_network_config(shared.current_network())
+    if not data:
+        # сети нет нигде: 404, если нет и YAML-артефакта (как прежде)
+        if not shared.active_config_path().exists():
+            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
         return {}
+    data = dict(data)  # копия — не мутируем словарь репозитория
     data.pop("ca_passphrase", None)
     return data
 
@@ -91,13 +92,12 @@ def save_config(data: dict, request: Request):
 
 @router.post("/validate")
 def validate_config(data: dict | None = None):
-    """Validate config (accepts inline data or reads from file)."""
+    """Validate config (accepts inline data or reads from storage)."""
     if data is None:
-        if not shared.active_config_path().exists():
-            raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-        with open(shared.active_config_path(), encoding="utf-8") as f:
-            data = yaml.safe_load(f)
-    if data is None:
+        data = shared._read_network_config(shared.current_network())
+        if not data and not shared.active_config_path().exists():
+            raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
+    if not data:
         data = {}
     is_valid, error = shared.val.validate(data)
     return {"valid": is_valid, "error": error}
@@ -128,12 +128,9 @@ async def generate_configs(request: Request):
 
 def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
-    if not shared.active_config_path().exists():
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
-
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=400, detail="Invalid config")
+        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     lighthouses = config.get("lighthouse", {})
     hosts = config.get("hosts", {})
@@ -229,10 +226,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             )
             for node_name, err in cert_result.get("failed", []):
                 cert_errors.append(f"{node_name}: {err}")
-            for node_name in cert_result.get("success", []):
-                node_data = lighthouses.get(node_name) or hosts.get(node_name)
-                if node_data:
-                    node_data["_deployable"] = True
         except RuntimeError as e:
             cert_errors.append(str(e))
 
@@ -388,9 +381,16 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_dir.joinpath("gateway-setup.sh").chmod(0o755)
         generated.setdefault("gateway_setup", []).append(node_name)
 
-    # Copy ca.crt
+    # Copy ca.crt — фильтр тот же, что у генерации конфигов: физическим типам
+    # конфиг не генерируется, узлам без Nebula IP ca.crt не нужен. Прямая
+    # проверка nebula_ip вместо устаревшего производного флага _deployable
+    # (устаревает до следующего сохранения карты).
     for node_name, node_data in gen_nodes.items():
-        if not node_data.get("_deployable", False):
+        node_type = node_data.get("_node_type", "host")
+        if node_type in PHYSICAL_TYPES:
+            continue
+        nebula_ip = node_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
@@ -439,7 +439,23 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
 @router.get("/export")
 def export_config():
-    """Download config-nebula.yaml."""
+    """Download network config (YAML).
+
+    Источник истины — SQLite (repository.get_network_dict); YAML-артефакт —
+    фолбэк для сети, которой нет в БД (первый запуск до импорта, тесты без
+    lifespan/импортёра).
+    """
+    from api.repository import get_network_dict
+
+    data = get_network_dict(shared.current_network())
+    if data is not None:
+        rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
+        return Response(
+            content=rendered,
+            media_type="text/yaml",
+            headers={"Content-Disposition": f'attachment; filename="{CONFIG_FILENAME}"'},
+        )
+    # Фолбэк: сети нет в БД — отдаём YAML-артефакт
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
     return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename=CONFIG_FILENAME)

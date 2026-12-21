@@ -8,8 +8,9 @@
 
 ```mermaid
 flowchart LR
-    A[Веб-редактор топологии] -->|POST /api/map/import| B[config-nebula.yaml]
+    A[Веб-редактор топологии] -->|POST /api/map/import| B[(nebula.db — SQLite, источник)]
     B --> C{Валидатор & Генератор}
+    B -.->|пересоздаётся при сохранении| G[config-nebula.yaml · networks/*.yaml — экспортный артефакт]
     C -->|nebula-cert| D[CA + Сертификаты узлов]
     C -->|Шаблоны| E[Конфиги узлов + systemd]
     D & E -->|SSH / Dry-run| F[Удалённые хосты Nebula]
@@ -31,7 +32,11 @@ nebula-manager/
 │   ├── misc.py                # Backup, inventory, shutdown
 │   ├── ping.py                # Пинг узлов (fast_ping)
 │   ├── tokens.py              # Токены админов сетей (супер-админ)
-│   └── networks.py            # Реестр сетей (CRUD networks/<имя>.yaml)
+│   ├── networks.py            # Реестр сетей (CRUD, SQLite)
+│   ├── db.py                  # SQLite: соединение + PRAGMA + инициализация схемы
+│   ├── db_import.py           # Импортёр YAML → SQLite (хук lifespan, идемпотентно)
+│   ├── repository.py          # Репозиторий: сети/узлы/связи/токены (CRUD, retry на lock)
+│   └── migrations/            # SQL-схема БД (001_init.sql)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
@@ -73,10 +78,11 @@ nebula-manager/
 ├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
-├── config-nebula.yaml         # Мастер-конфиг сети default (не в репо)
-├── networks/                  # Конфиги дополнительных сетей: networks/<имя-сети>.yaml (не в репо)
-├── data/                      # состояние в Docker-раскладке (не в репо): конфиг/токены/.env/networks
-├── tokens.yaml                # Хэши токенов админов сетей (не в репо)
+├── nebula.db                  # SQLite — единственный источник истины (не в репо)
+├── config-nebula.yaml         # Экспортный артефакт сети default (не в репо)
+├── networks/                  # Экспортные артефакты доп. сетей: networks/<имя-сети>.yaml (не в репо)
+├── data/                      # состояние в Docker-раскладке (не в репо): nebula.db/конфиг/.env/networks
+├── tokens.yaml                # Хэши токенов админов сетей — читается один раз импортёром (не в репо)
 ├── enable-auth.sh             # Управление API-токеном
 ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
 ├── run.sh                     # Запуск с source .env + activate venv
@@ -108,7 +114,7 @@ nebula-manager/
 | `ALLOW_SHUTDOWN` | `true` | Разрешить POST `/api/shutdown` |
 | `ALLOW_DEPLOY` | `false` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
 | `ALLOW_NETWORKS` | `false` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
-| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
+| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (nebula.db, config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
 
 Значения `ALLOW_*` в колонке «По умолчанию» — из генерируемого `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. Если ключа нет в `.env`, фолбэк кода (`_load_bool`) — `false` для всех четырёх флагов (fail-closed).
 
@@ -191,7 +197,7 @@ nebula-manager/
 
 ## Генерация конфига Nebula и деплой
 
-- `config-nebula.yaml` из топологии
+- Мастер-конфиг сети (SQLite `nebula.db`) из топологии; YAML — экспортный артефакт
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
 - Генерация CA-сертификата с шифрованием ключа (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
@@ -261,7 +267,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 | Volume | Назначение |
 |--------|-----------|
-| `./data/` | Всё изменяемое состояние: `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
+| `./data/` | Всё изменяемое состояние: `nebula.db` (источник истины), `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
 | `output/` | Сертификаты + сгенерированные конфиги (0700) |
 | `for-all/` | Бинарники nebula/nebula-cert |
 
@@ -370,7 +376,7 @@ docker logs nebula-manager
 
 # Файлы на хосте
 sudo ls -la /opt/nebula-manager-data/
-# Ожидаемый вывод: .env, config-nebula.yaml, .write.lock, networks/
+# Ожидаемый вывод: .env, nebula.db, config-nebula.yaml, .write.lock, networks/
 
 sudo ls -la /opt/nebula-manager-output/
 # Ожидаемый вывод: ca/, <имя-узла>/

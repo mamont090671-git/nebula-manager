@@ -20,9 +20,10 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. The network name is limited to 15 characters at creation (IFNAMSIZ=16: the Linux kernel limits TUN interface names to 15 characters, and tun.dev = <net-name> = the network name); a longer name is rejected with 400. Dev names of existing networks are migrated automatically at server start (idempotent); POST /api/config forces dev on the server.
 
 **Storage:**
-- Network `default` — the existing `config-nebula.yaml` in the project root (original + `.bak` + `.config-protected` untouched).
-- Each new network — `networks/<network-name>.yaml` (directory 0700, gitignored). Network name = file name: `[a-zA-Z0-9_-]+`, 1–15 chars (IFNAMSIZ=16 limit, see «dev = <net-name>» above); the name `ca` is reserved.
-- Network tokens — `tokens.yaml` (0600, gitignored): only sha256 hashes are stored; the plaintext token is shown ONCE in the issuance response.
+- Source of truth — SQLite `nebula.db` in the state directory (`data/` in Docker, the project root for native runs): all networks (nodes, links, configs) and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are export artifacts, regenerated on save, NOT an input (hand-editing YAML does not change state).
+- Network `default` — the `config-nebula.yaml` artifact in the project root (original + `.bak` + `.config-protected` untouched).
+- Each new network — the `networks/<network-name>.yaml` artifact (directory 0700, gitignored). Network name = file name: `[a-zA-Z0-9_-]+`, 1–15 chars (IFNAMSIZ=16 limit, see «dev = <net-name>» above); the name `ca` is reserved.
+- Network tokens — the `tokens` table in `nebula.db` (only sha256 hashes are stored); the plaintext token is shown ONCE in the issuance response. `tokens.yaml` is read once at start by the importer (YAML → DB); afterwards tokens live only in the DB.
 
 **Output artifacts:**
 - Network `default` — flat layout `output/<node>/` (live data is not migrated).
@@ -41,7 +42,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 
 **API scoping:** any network endpoint is available with the prefix `/api/net/<network-name>/...` (e.g. `/api/net/office/config`). The middleware rewrites the path and puts the network into a ContextVar — sync and async handlers see it identically. Foreign network for an admin → 403, invalid name → 400.
 
-**Docker:** volumes `./networks:/app/networks` and `./tokens.yaml:/app/tokens.yaml` are mounted in `docker-compose.yml`; recreating the container without these mounts loses network data and tokens.
+**Docker:** the state directory is mounted as a whole — `./data:/app/data` (`NEBULA_MANAGER_DATA_DIR=/app/data`): inside it are `nebula.db` (source of truth), `config-nebula.yaml`, `networks/`, `.env`; recreating the container without this mount loses network data (the DB). Single-file bind mounts are not used — they break atomic writes (os.replace over a mount point → EBUSY).
 
 ## Group-based access control (ACL)
 

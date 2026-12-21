@@ -17,7 +17,8 @@ services:
       # Монтируются ТОЛЬКО директории: одиночные bind-mount файлов ломают
       # атомарную запись (os.replace поверх mount point → EBUSY
       # «Device or resource busy»). Всё изменяемое состояние сети — в ./data/:
-      # config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock.
+      # nebula.db (SQLite — источник истины), config-nebula.yaml, tokens.yaml,
+      # .env, networks/, .write.lock.
       # Миграция со старого расклада: mkdir -p data && mv config-nebula.yaml
       # tokens.yaml .env networks data/
       - ./data:/app/data

@@ -272,7 +272,8 @@ class TestDeployDryRun:
             "lighthouse": {"lh-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.101/24"}, "port": "4242"}},
             "hosts": {
                 "printer-1": {"groups": "home", "_node_type": "printer", "ssh_target": "root@10.0.0.5"},
-                "ok-1": {"groups": "home", "ssh_target": "root@10.0.0.8"},
+                # ok-1 с nebula_ip — деплоится (фильтр проверяет IP, не флаг _deployable)
+                "ok-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.108/24"}, "ssh_target": "root@10.0.0.8"},
             },
         }
         cfg = tmp_path / "config-nebula.yaml"

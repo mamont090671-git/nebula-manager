@@ -25,6 +25,21 @@ def _config_path():
     return shared.active_config_path()
 
 
+def _load_yaml_config() -> dict | None:
+    """Читает конфиг из YAML-артефакта (фолбэк load_config, когда сети нет в БД)."""
+    config_path = _config_path()
+    if not config_path.exists():
+        return None
+    try:
+        import yaml
+
+        with open(config_path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
 def _validate_fingerprint(fp: str) -> bool:
     """Проверяет формат отпечатка SHA-256: sha256:<64 hex chars>"""
     pattern = r"^sha256:[0-9a-fA-F]{64}$"
@@ -286,29 +301,30 @@ class ConfigValidator:
 
     @staticmethod
     def load_config() -> dict | None:
-        """Загрузить и валидировать config-nebula.yaml."""
-        config_path = _config_path()
-        if not config_path.exists():
-            return None
-        try:
-            import yaml
+        """Загрузить и валидировать конфиг сети.
 
-            with open(config_path, encoding="utf-8") as f:
-                data = yaml.safe_load(f)
-            if not isinstance(data, dict):
-                return None
-            # Проверка: хотя бы один lighthouse с nebula_ip обязателен
-            lighthouses = data.get("lighthouse", {})
-            if not lighthouses:
-                return None
-            has_ip = False
-            for lh in lighthouses.values():
-                lh_ip = lh.get("nebula_ip") or {}
-                if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
-                    has_ip = True
-                    break
-            if not has_ip:
-                return None
-            return data
-        except Exception:
+        Источник истины — SQLite (api.repository.get_network_dict). YAML-
+        артефакт — фолбэк для сети, которой ещё нет в БД (первый запуск до
+        импорта, тесты без lifespan/импортёра). Семантика None сохранена:
+        хотя бы один lighthouse с nebula_ip обязателен.
+        """
+        from api.repository import get_network_dict
+
+        data = get_network_dict(shared.current_network())
+        if data is None:
+            data = _load_yaml_config()
+        if data is None:
             return None
+        # Проверка: хотя бы один lighthouse с nebula_ip обязателен
+        lighthouses = data.get("lighthouse", {})
+        if not lighthouses:
+            return None
+        has_ip = False
+        for lh in lighthouses.values():
+            lh_ip = lh.get("nebula_ip") or {}
+            if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
+                has_ip = True
+                break
+        if not has_ip:
+            return None
+        return data
