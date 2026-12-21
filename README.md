@@ -12,8 +12,20 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 <table>
   <tr>
-    <td align="center"><b>Topology Map</b><br><img src="screenshots/topology-map.png" width="420"></td>
-    <td align="center"><b>Node Editor</b><br><img src="screenshots/node-editor.png" width="420"></td>
+    <td align="center"><b>Topology Map</b><br><img src="screenshots/map-overview.png" width="420"></td>
+    <td align="center"><b>Node Editor</b><br><img src="screenshots/node-edit-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>New Node</b><br><img src="screenshots/node-create-modal.png" width="420"></td>
+    <td align="center"><b>Networks</b><br><img src="screenshots/networks-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Rotate CA</b><br><img src="screenshots/ca-rotate-modal.png" width="420"></td>
+    <td align="center"><b>Rotate API Token</b><br><img src="screenshots/token-rotate-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Network Settings</b><br><img src="screenshots/network-settings-modal.png" width="420"></td>
+    <td align="center"><b>41 REST endpoints</b><br>Multi-network · RBAC · CA rotation · Service-based access</td>
   </tr>
 </table>
 

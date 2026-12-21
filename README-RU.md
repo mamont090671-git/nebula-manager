@@ -11,8 +11,20 @@
 
 <table>
   <tr>
-    <td align="center"><b>Карта топологии</b><br><img src="screenshots/topology-map.png" width="420"></td>
-    <td align="center"><b>Редактирование узла</b><br><img src="screenshots/node-editor.png" width="420"></td>
+    <td align="center"><b>Карта топологии</b><br><img src="screenshots/map-overview.png" width="420"></td>
+    <td align="center"><b>Редактирование узла</b><br><img src="screenshots/node-edit-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Новый узел</b><br><img src="screenshots/node-create-modal.png" width="420"></td>
+    <td align="center"><b>Сети</b><br><img src="screenshots/networks-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Ротация CA</b><br><img src="screenshots/ca-rotate-modal.png" width="420"></td>
+    <td align="center"><b>Ротация API-токена</b><br><img src="screenshots/token-rotate-modal.png" width="420"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Настройки сети</b><br><img src="screenshots/network-settings-modal.png" width="420"></td>
+    <td align="center"><b>41 REST-эндпоинт</b><br>Мульти-сеть · RBAC · Ротация CA · Сервисный доступ</td>
   </tr>
 </table>
 
