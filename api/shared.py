@@ -152,10 +152,14 @@ def _protect_config():
 
 
 def save_validated_config(data: dict) -> None:
-    """Единая точка сохранения мастер-конфига: валидация → backup → запись.
+    """Единая точка сохранения мастер-конфига: валидация → БД (источник) → YAML-артефакт.
 
     ValueError при невалидных данных (роутеры превращают в 400).
     Используется из save_config, import_config, import_map.
+    БД — источник истины (транзакция upsert_network); YAML — экспортный
+    артефакт-зеркало (пересоздаётся при каждом сохранении для чтения/экспорта/
+    совместимости). write_lock (RLock+flock) сериализует пару «БД + артефакт»,
+    чтобы два процесса не перепутали источник и зеркало.
     """
     is_valid, error = val.validate(data)
     if not is_valid:
@@ -177,7 +181,12 @@ def save_validated_config(data: dict) -> None:
     for _lh in (data.get("lighthouse") or {}).values():
         if isinstance(_lh, dict):
             _lh["am_relay"] = True
+    from . import repository  # ленивый импорт: shared → repository (без цикла)
+
     with write_lock():
+        # БД — источник истины (транзакция: networks + nodes + access_links)
+        repository.upsert_network(current_network(), data)
+        # YAML — экспортный артефакт-зеркало (чтение/экспорт/совместимость)
         _backup_config()
         ensure_networks_dir()
         atomic_write_text(
