@@ -1065,31 +1065,69 @@ function renderAccessLinks() {
 //  ACCESS PANEL (панель связей-доступа по фокус-узлу)
 // ═══════════════════════════════════════════
 
-// Групповой авто-доступ A→B — зеркало бэкенда _auto_reachable (config/generator.py).
-// Держать в синхроне с build_inbound_rules_for_node / _auto_reachable.
+// Сервисный авто-доступ A→B — зеркало бэкенда _auto_reachable (config/generator.py).
+// Держать в синхроне с build_inbound_rules_for_node / _auto_reachable. Общие группы
+// больше НЕ дают доступ (фикс «все ко всем») — доступ дают сервисы B, чья
+// сервис-группа входит в группы A, либо админ (если у B не выключен admin_access).
 function groupReachable(aLabel, bLabel) {
   const a = nodes.find(n => n.label === aLabel);
   const b = nodes.find(n => n.label === bLabel);
   if (!a || !b) return null;
   const aGroups = a.groups || [];
+  // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
+  const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   if (b.is_lh) {
-    return aGroups.includes('admin') ? { ports: 'any' } : { ports: '80,443' };
+    return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : { ports: '80,443', proto: 'tcp' };
   }
-  if (aGroups.includes('admin')) return { ports: 'any' };
-  const bGroups = b.groups || [];
-  return aGroups.some(g => bGroups.includes(g)) ? { ports: 'any' } : null;
+  // Админ-доступ к B (если не выключен флагом admin_access и нет deny-связи)
+  if (aGroups.includes('admin') && b.admin_access !== false && !deny) return { ports: 'any', proto: 'any' };
+  // Сервисы B, чья сервис-группа входит в группы A
+  const matched = (b.services || []).filter(s => aGroups.includes(s.group));
+  if (!matched.length) return null;
+  const ports = [];
+  const protos = new Set();
+  matched.forEach(s => {
+    protos.add(s.proto || 'any');
+    String(s.ports || 'any').split(',').forEach(p => { p = p.trim(); if (p && !ports.includes(p)) ports.push(p); });
+  });
+  const proto = protos.size === 1 ? [...protos][0] : 'any';
+  return { ports: ports.length ? ports.join(',') : 'any', proto };
 }
 
-// Эффективный доступ A→B = (группа OR allow-связь) AND NOT deny-связь. Зеркало генерации.
+// Эффективный доступ A→B = сервисный/админ reach ИЛИ allow-связь, минус deny-связь.
+// Зеркало генерации: групповые правила (сервисы/админ) deny НЕ исключает (правила
+// групп Nebula широкие), deny исключает только per-node allow-связь.
 function effectiveAccess(aLabel, bLabel) {
-  if (accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny')) {
-    return { allowed: false, explicit: true };
-  }
   const reach = groupReachable(aLabel, bLabel);
   if (reach) return { allowed: true, ports: reach.ports };
+  const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
-  if (allow) return { allowed: true, ports: allow.ports || 'any' };
+  if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
+  if (deny) return { allowed: false, explicit: true };
   return { allowed: false, explicit: false };
+}
+
+// D8: авто-связи админа — ЯВНЫЕ стрелки админ->узел в accessLinks. Админ
+// «видит» все узлы: связь между каждым админ-узлом и каждым обычным узлом.
+// При создании узла добавляются связи между ним и админ-узлами (для обычного
+// узла — если админ-доступ не выключен флагом admin_access).
+function pushAdminLink(from, to) {
+  const exists = accessLinks.some(l => l.from === from && l.to === to && l.action === 'allow');
+  if (!exists) accessLinks.push({ id: crypto.randomUUID(), from, to, action: 'allow', ports: 'any', proto: 'any' });
+}
+function syncAdminLinks(node) {
+  const isAdmin = n => (n.groups || []).includes('admin');
+  if (isAdmin(node)) {
+    // узел — админ: он должен видеть все обычные узлы
+    nodes.forEach(other => {
+      if (other.id !== node.id && !isAdmin(other)) pushAdminLink(node.label, other.label);
+    });
+  } else if (node.admin_access !== false) {
+    // узел обычный и админ-доступ включён: админ-узлы должны его видеть
+    nodes.forEach(other => {
+      if (other.id !== node.id && isAdmin(other)) pushAdminLink(other.label, node.label);
+    });
+  }
 }
 
 function renderAccessPanel() {
@@ -1995,6 +2033,7 @@ function saveNodeModal() {
       created_at: new Date().toISOString(),
     };
     nodes.push(newNode);
+    syncAdminLinks(newNode);  // D8: авто-связь админа (явные стрелки в accessLinks)
     editingNode = newNode;
     showStatus('Node created', true);
   }
