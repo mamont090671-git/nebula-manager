@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - fix(ui): чекбоксы модалки узла — единый тёмный стиль (appearance:none: тёмный квадрат с рамкой, отмеченный — акцентная заливка с тёмной галочкой) вместо нативной белой графики браузера
 
 ### Fixes
+- fix(security): деплой ротации CA гейтится ALLOW_DEPLOY (fail-closed) — rotate-deploy больше не обходит гейт массового деплоя; /api/certs/rotate-* только супер-админ (админ сети получает 403)
 - fix(security): API-токен больше не печатается в stdout контейнера (entrypoint.sh) — stdout = docker logs, токен жил бы в логах бессрочно; токен в .env (0600), разовый показ — в UI-модалке ротации (install.sh — локальный терминал, разово — оставлен как есть)
 - fix(config): мёртвый ключ _links: [] в дефолт-шаблоне config-nebula.yaml заменён на access_links: [] — модель кода access_links, _links больше нигде не читается
 - fix(generator): удалён мёртвый метод _auto_reachable + его тесты (вызывался только тестами, разъехался с JS-зеркалом groupReachable — тот учитывает deny-связи, Python нет); комментарий в app.js приведён в соответствие

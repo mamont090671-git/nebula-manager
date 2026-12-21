@@ -178,6 +178,8 @@ _SERVER_ONLY_PREFIXES = (
     "/api/ansible-inventory",
     "/api/shutdown",
     "/api/auth/rotate",
+    # Ротация CA деплоит на все узлы — только супер-админ
+    "/api/certs/rotate",
 )
 
 

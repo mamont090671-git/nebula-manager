@@ -69,6 +69,20 @@ def test_bulk_deploy_403_when_flag_off(client, env_dir):
     assert "ALLOW_DEPLOY" in r.json()["detail"]
 
 
+def test_rotate_deploy_403_when_flag_off(client, env_dir):
+    """F8: ALLOW_DEPLOY=false → деплой ротации CA (POST /api/certs/rotate-deploy) = 403.
+
+    Ротация деплоит на все узлы (trust bundle + host certs) — та же fail-closed
+    семантика, что у /api/deploy/push: при выключенном массовом деплое ротация
+    заблокирована. Якорь обхода гейта: без гейта ротация шла бы дальше и дала
+    404 (нет bundle) вместо 403.
+    """
+    _write_env(env_dir, ALLOW_DEPLOY="false")
+    r = client.post("/api/certs/rotate-deploy", json={"phase": "trust"})
+    assert r.status_code == 403
+    assert "ALLOW_DEPLOY" in r.json()["detail"]
+
+
 def test_deploy_single_not_gated_when_flag_off(client, env_dir):
     """ALLOW_DEPLOY=false НЕ блокирует индивидуальный деплой с карточки узла.
 
