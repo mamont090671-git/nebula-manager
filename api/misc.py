@@ -22,11 +22,34 @@ router = APIRouter(prefix="/api", tags=["misc"])
 
 @router.post("/backup/create")
 def create_backup():
-    """Create backup of output/ + config-nebula.yaml as tar.gz."""
+    """Create backup of output/ + config-nebula.yaml + SQLite DB as tar.gz."""
+    import sqlite3
+    import tempfile
+
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
         if shared.active_config_path().exists():
             tar.add(shared.active_config_path(), arcname="config/config-nebula.yaml")
+        # SQLite БД — консистентный снимок через backup API (WAL-safe):
+        # src.backup(dst) копирует БД даже при активных читателях.
+        from api import db
+
+        db_file = db.db_path()
+        if db_file.exists():
+            fd, tmp_db = tempfile.mkstemp(suffix=".db")
+            os.close(fd)
+            try:
+                src_conn = sqlite3.connect(str(db_file))
+                dst_conn = sqlite3.connect(tmp_db)
+                try:
+                    src_conn.backup(dst_conn)
+                finally:
+                    dst_conn.close()
+                    src_conn.close()
+                tar.add(tmp_db, arcname="db/nebula.db")
+            finally:
+                if os.path.exists(tmp_db):
+                    os.unlink(tmp_db)
         if shared.OUTPUT_DIR.exists():
             for item in shared.OUTPUT_DIR.rglob("*"):
                 if item.is_file():

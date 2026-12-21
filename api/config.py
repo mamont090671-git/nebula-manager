@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
 from config.security import NODE_NAME_RE
@@ -439,7 +439,23 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
 @router.get("/export")
 def export_config():
-    """Download config-nebula.yaml."""
+    """Download network config (YAML).
+
+    Источник истины — SQLite (repository.get_network_dict); YAML-артефакт —
+    фолбэк для сети, которой нет в БД (первый запуск до импорта, тесты без
+    lifespan/импортёра).
+    """
+    from api.repository import get_network_dict
+
+    data = get_network_dict(shared.current_network())
+    if data is not None:
+        rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
+        return Response(
+            content=rendered,
+            media_type="text/yaml",
+            headers={"Content-Disposition": f'attachment; filename="{CONFIG_FILENAME}"'},
+        )
+    # Фолбэк: сети нет в БД — отдаём YAML-артефакт
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail=f"{CONFIG_FILENAME} not found")
     return FileResponse(str(shared.active_config_path()), media_type="text/yaml", filename=CONFIG_FILENAME)
