@@ -243,19 +243,6 @@ def rotate_token() -> str:
     return new_token
 
 
-def purge_network_tokens(network: str) -> int:
-    """удалить все токены, привязанные к сети.
-
-    Вызывается из delete_network — иначе токен бывшего админа сети продолжает
-    аутентифицировать (resolve_identity → role=network) и позволяет воскресить
-    удалённую сеть через create_network/map-import. Возвращает число удалённых.
-    Хранилище — SQLite (api.repository).
-    """
-    from api.repository import purge_network_tokens as _purge
-
-    return _purge(network)
-
-
 # ─────────────────────────────────────────────
 # File Permission Hardening
 # ─────────────────────────────────────────────

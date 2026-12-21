@@ -305,12 +305,3 @@ def list_tokens() -> list:
     ]
     out.sort(key=lambda r: r["created"], reverse=True)
     return out
-
-
-def purge_network_tokens(network: str) -> int:
-    """Удалить все токены, привязанные к сети. Возвращает число удалённых."""
-
-    def body(conn):
-        return conn.execute("DELETE FROM tokens WHERE network = ?", (network,)).rowcount
-
-    return _write_txn(body)
