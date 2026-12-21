@@ -26,40 +26,6 @@ def _node(groups, name=None, **extra):
     return d
 
 
-class TestAutoReachable:
-    def test_admin_reaches_any(self, gen):
-        # админ reaches любой узел (admin_access по умолчанию включён)
-        assert gen._auto_reachable(_node("admin"), _node("home"), False) == {"ports": "any", "proto": "any"}
-
-    def test_admin_no_access_if_admin_access_off(self, gen):
-        # админ НЕ reaches узел с выключенным admin_access
-        assert gen._auto_reachable(_node("admin"), _node("home", admin_access=False), False) is None
-
-    def test_shared_group_no_access(self, gen):
-        # фикс «все ко всем»: общая группа без сервиса доступа НЕ даёт
-        assert gen._auto_reachable(_node("home,web"), _node("home"), False) is None
-
-    def test_service_group_match_gives_ports(self, gen):
-        # у A группа llm, у B сервис llm:11434 -> A reaches 11434
-        b = _node("user", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}])
-        assert gen._auto_reachable(_node("llm"), b, False) == {"ports": "11434", "proto": "tcp"}
-
-    def test_service_multiple_ports(self, gen):
-        b = _node("user", services=[{"group": "files", "ports": "445,139", "proto": "tcp"}])
-        assert gen._auto_reachable(_node("files"), b, False) == {"ports": "445,139", "proto": "tcp"}
-
-    def test_no_service_match_no_access(self, gen):
-        b = _node("user", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}])
-        assert gen._auto_reachable(_node("other"), b, False) is None
-
-    def test_lighthouse_admin_any(self, gen):
-        assert gen._auto_reachable(_node("admin"), _node("web"), True) == {"ports": "any", "proto": "any"}
-
-    def test_lighthouse_non_admin_no_access(self, gen):
-        # 80/443 — не протокол Nebula: не-админу к маяку доступа нет
-        assert gen._auto_reachable(_node("home"), _node("web"), True) is None
-
-
 class TestEffectivePairs:
     def test_reach_any_dominates(self, gen):
         assert gen._effective_pairs({"ports": "any", "proto": "any"}, None) == [("any", "any")]
@@ -146,13 +112,25 @@ class TestBuildInboundExplicit:
         assert not any(r.get("group") == "admin" for r in rules)
 
     def test_admin_allow_link_not_materialized_per_node(self, gen):
-        # allow-связь от админ-узла покрыта групповым правилом group: admin —
-        # per-node дубль не генерится
+        # allow-связь от админ-узла покрыта групповым правилом group: admin (admin_access
+        # вкл) — per-node дубль не генерится
         all_nodes = {"admin-node": _node("admin"), "node-b": _node("web")}
         links = [{"id": "l1", "from": "admin-node", "to": "node-b", "action": "allow", "ports": "any", "proto": "any"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
         assert not any(r.get("host") == "admin-node" for r in rules)
         assert any(r.get("group") == "admin" for r in rules)
+
+    def test_admin_allow_link_materialized_when_admin_rule_off(self, gen):
+        # F5: admin_access=false (групповое admin-правило снято) + явная allow-связь
+        # от админ-узла → связь материализуется per-node. Синхрон с UI effectiveAccess:
+        # иначе панель показывает «доступ разрешён», а конфига для админа нет.
+        all_nodes = {"admin-node": _node("admin"), "node-b": _node("web", admin_access=False)}
+        links = [{"id": "l1", "from": "admin-node", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
+        rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
+        # группового admin-правила нет (admin_access=false)...
+        assert not any(r.get("group") == "admin" for r in rules)
+        # ...но явная allow-связь от админа материализована per-node
+        assert any(r.get("host") == "admin-node" and str(r.get("port")) == "22" for r in rules)
 
     def test_admin_access_off_no_admin_rule(self, gen):
         all_nodes = {"node-a": _node("home"), "node-b": _node("web", admin_access=False)}

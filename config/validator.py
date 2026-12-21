@@ -233,6 +233,14 @@ class ConfigValidator:
                             ports = str(svc.get("ports", "any") or "any")
                             if ports != "any" and not re.match(r"^\d+(,\d+)*$", ports):
                                 return False, f"{label} '{name}': сервис '{grp}' ports — any или числа: '{ports}'"
+                            # F4: диапазон 0-65535 для каждого порта (как advertise_addrs) —
+                            # ports: "70000" прошёл бы формат, но дал невалидное firewall-правило
+                            if ports != "any":
+                                for _p in ports.split(","):
+                                    if not (0 <= int(_p) <= 65535):
+                                        return False, (
+                                            f"{label} '{name}': сервис '{grp}' ports '{_p}' — порт должен быть 0-65535"
+                                        )
                             proto = str(svc.get("proto", "any") or "any")
                             if proto not in ("any", "tcp", "udp", "icmp"):
                                 return False, f"{label} '{name}': сервис '{grp}' proto — any/tcp/udp/icmp: '{proto}'"
@@ -258,6 +266,11 @@ class ConfigValidator:
                 ports = str(link.get("ports", "any") or "any")
                 if ports != "any" and not re.match(r"^\d+(,\d+)*$", ports):
                     return False, f"связь доступа '{src}->{dst}': ports — any, число или список через запятую"
+                # F4: диапазон 0-65535 для каждого порта (как advertise_addrs)
+                if ports != "any":
+                    for _p in ports.split(","):
+                        if not (0 <= int(_p) <= 65535):
+                            return False, f"связь доступа '{src}->{dst}' ports '{_p}' — порт должен быть 0-65535"
                 proto = str(link.get("proto", "any") or "any")
                 if proto not in ("any", "tcp", "udp", "icmp"):
                     return False, f"связь доступа '{src}->{dst}': proto — any/tcp/udp/icmp"

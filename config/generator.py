@@ -226,38 +226,6 @@ class ConfigGenerator:
                 rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
         return rules
 
-    def _auto_reachable(self, a_data: dict, b_data: dict, is_b_lighthouse: bool) -> dict | None:
-        """Сервисный авто-доступ узла A к узлу B (зеркало build_inbound_rules_for_node).
-
-        Возвращает {'ports': ..., 'proto': ...} или None (доступа нет):
-        - маяк B: A admin -> any; остальные -> None (80/443 не протокол Nebula);
-        - A admin и у B admin_access не выключен -> any;
-        - группы A содержат сервис-группу B -> порты этих сервисов;
-        - иначе -> None. Общие группы больше НЕ дают доступ (фикс «все ко всем»).
-        """
-        a_groups = _norm_groups(a_data.get("groups", []))
-        if is_b_lighthouse:
-            if ADMIN_GROUP in a_groups:
-                return {"ports": "any", "proto": "any"}
-            return None
-        # Админ-доступ к B (если не выключен флагом admin_access)
-        if ADMIN_GROUP in a_groups and b_data.get("admin_access", True):
-            return {"ports": "any", "proto": "any"}
-        # Сервисы B, сервис-группы которых есть в группах A
-        matched = [svc for svc in _norm_services(b_data.get("services", [])) if svc["group"] in a_groups]
-        if not matched:
-            return None
-        ports = []
-        protos = set()
-        for svc in matched:
-            protos.add(svc["proto"])
-            for p in str(svc["ports"]).split(","):
-                p = p.strip()
-                if p and p not in ports:
-                    ports.append(p)
-        proto = matched[0]["proto"] if len(protos) == 1 else "any"
-        return {"ports": ",".join(ports) if ports else "any", "proto": proto}
-
     @staticmethod
     def _effective_pairs(reach: dict | None, link: dict | None) -> list:
         """Объединение портов группового авто-доступа и allow-связи -> [(port, proto)].
@@ -296,8 +264,10 @@ class ConfigGenerator:
         host: <имя сертификата источника> с портами связи; deny-связи исключают
         источник из per-node правил (Nebula firewall allow-only — вычесть пару из
         группового правила нельзя, поэтому deny только per-node).
-        Allow-связь от узла с группой admin НЕ материализуется per-node — админ
-        и так покрыт групповым правилом group: admin (иначе дубль правила).
+        Allow-связь от узла с группой admin НЕ материализуется per-node, если
+        групповое admin-правило добавлено (иначе дубль). При admin_access=false
+        или deny от админ-узла группового правила нет — такая связь
+        материализуется per-node (F5: синхронизация с UI effectiveAccess).
 
         + local_cidr-правила для объявленных подсетей — по сервис-группам узла
         """
@@ -328,10 +298,15 @@ class ConfigGenerator:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
         # 2. Админ-правило: если admin_access вкл и нет deny-связи от админ-узла
         admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
-        if node_data.get("admin_access", True) and not admin_deny:
+        admin_rule_added = node_data.get("admin_access", True) and not admin_deny
+        if admin_rule_added:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
         # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
-        # Источник с группой admin пропускается (покрыт групповым admin-правилом).
+        # Источник с группой admin пропускается, ТОЛЬКО если групповое admin-правило
+        # добавлено (иначе per-node дубль). При admin_access=false или deny от админ-узла
+        # группового правила нет — явная allow-связь от админа материализуется per-node
+        # (F5: синхронизация с UI effectiveAccess, иначе панель показывает «доступ
+        # разрешён», а конфига для админа нет).
         emitted = set()  # (host, port, proto) — дедупликация правил
 
         def _emit(host: str, port: str, proto: str):
@@ -345,8 +320,8 @@ class ConfigGenerator:
             if src == node_name or src in deny_from:
                 continue
             src_data = all_nodes.get(src) or {}
-            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])):
-                continue  # админ-связь: покрыта групповым правилом group: admin
+            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and admin_rule_added:
+                continue  # админ-связь покрыта групповым правилом group: admin (оно добавлено)
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):
                 _emit(host, port, proto)

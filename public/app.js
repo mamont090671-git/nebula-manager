@@ -1246,8 +1246,8 @@ function renderAccessLinks() {
 //  ACCESS PANEL (панель связей-доступа по фокус-узлу)
 // ═══════════════════════════════════════════
 
-// Сервисный авто-доступ A→B — зеркало бэкенда _auto_reachable (config/generator.py).
-// Держать в синхроне с build_inbound_rules_for_node / _auto_reachable. Общие группы
+// Сервисный авто-доступ A→B — UI-эвристика по сервисной модели бэкенда
+// (build_inbound_rules_for_node, config/generator.py). Общие группы
 // больше НЕ дают доступ (фикс «все ко всем») — доступ дают сервисы B, чья
 // сервис-группа входит в группы A, либо админ (если у B не выключен admin_access).
 function groupReachable(aLabel, bLabel) {

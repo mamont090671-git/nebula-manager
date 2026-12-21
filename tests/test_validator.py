@@ -572,6 +572,39 @@ class TestCheckCertsParsing:
         assert is_valid is False
         assert "порт должен быть 0-65535" in err
 
+    def test_services_ports_out_of_range(self):
+        """F4: services ports 70000 (>65535) -> ошибка диапазона (формат бы прошёл)."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
+                "hosts": {
+                    "node1": {
+                        "services": [{"group": "llm", "ports": "70000", "proto": "tcp"}],
+                        "nebula_ip": {"ipv4": "10.0.0.2"},
+                        "ip_suffix": 2,
+                    }
+                },
+            }
+        )
+        assert is_valid is False
+        assert "0-65535" in err
+
+    def test_access_links_ports_out_of_range(self):
+        """F4: access_links ports 70000 (>65535) -> ошибка диапазона."""
+        is_valid, err = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": {"lh1": {"nebula_ip": {"ipv4": "10.0.0.1"}, "ip_suffix": 1, "groups": "admin"}},
+                "hosts": {"node1": {"nebula_ip": {"ipv4": "10.0.0.2"}, "ip_suffix": 2}},
+                "access_links": [
+                    {"id": "l1", "from": "node1", "to": "node2", "action": "allow", "ports": "70000", "proto": "tcp"}
+                ],
+            }
+        )
+        assert is_valid is False
+        assert "0-65535" in err
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
