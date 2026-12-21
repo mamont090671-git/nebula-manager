@@ -204,6 +204,117 @@ class ConfigGenerator:
                 rules.append({"port": "any", "proto": "any", "group": g, "local_cidr": net})
         return rules
 
+    def _auto_reachable(self, a_data: dict, b_data: dict, is_b_lighthouse: bool) -> dict | None:
+        """Групповой авто-доступ узла A к узлу B (базовая модель, без access_links).
+
+        Возвращает {'ports': ..., 'proto': ...} или None (доступа нет). Зеркалит
+        build_inbound_rules_for_node:
+        - маяк B: admin -> any; все остальные -> 80/443 tcp;
+        - обычный B: admin -> any; общая группа -> any; иначе -> None.
+        """
+        a_groups = _norm_groups(a_data.get("groups", []))
+        if is_b_lighthouse:
+            if ADMIN_GROUP in a_groups:
+                return {"ports": "any", "proto": "any"}
+            return {"ports": "80,443", "proto": "tcp"}
+        b_groups = _norm_groups(b_data.get("groups", []))
+        if ADMIN_GROUP in a_groups:
+            return {"ports": "any", "proto": "any"}
+        if any(g in b_groups for g in a_groups):
+            return {"ports": "any", "proto": "any"}
+        return None
+
+    @staticmethod
+    def _effective_pairs(reach: dict | None, link: dict | None) -> list:
+        """Объединение портов группового авто-доступа и allow-связи -> [(port, proto)].
+
+        Если любая часть 'any' — одна пара ('any', 'any') (покрывает всё).
+        Иначе — объединение (port, proto) с сохранением порядка и дедупликацией.
+        """
+        parts = []
+        if reach:
+            parts.append((str(reach.get("ports", "any")), str(reach.get("proto", "any"))))
+        if link:
+            parts.append((str(link.get("ports", "any") or "any"), str(link.get("proto", "any") or "any")))
+        if not parts:
+            return []
+        if any(p == "any" for p, _ in parts):
+            return [("any", "any")]
+        seen = set()
+        out = []
+        for ports, proto in parts:
+            for p in ports.split(","):
+                p = p.strip()
+                if p and (p, proto) not in seen:
+                    seen.add((p, proto))
+                    out.append((p, proto))
+        return out
+
+    def build_inbound_rules_explicit(
+        self, node_name: str, node_data: dict, is_lighthouse: bool, all_nodes: dict, access_links: list
+    ) -> list:
+        """Явный режим: у узла есть входящие access_links.
+
+        Эффективный доступ пары (A->B) = (групповой авто-доступ ИЛИ allow-связь)
+        И НЕ deny-связь. Материализуется в per-node правила (host: <имя сертификата A>),
+        т.к. Nebula firewall allow-only — вычесть конкретную пару из группового правила
+        нельзя, поэтому deny требует именно per-node правил.
+
+        port/proto — объединение группового авто-доступа и allow-связи ('any' доминирует).
+        + local_cidr-правила для объявленных подсетей узла-шлюза (как в обычном режиме).
+        """
+        incoming = [lnk for lnk in access_links if str(lnk.get("to", "") or "") == node_name]
+        allow_links = {}
+        deny_from = set()
+        for lnk in incoming:
+            src = str(lnk.get("from", "") or "")
+            if not src:
+                continue
+            if lnk.get("action") == "deny":
+                deny_from.add(src)
+            elif lnk.get("action") == "allow":
+                allow_links[src] = lnk
+
+        rules = []
+        emitted = set()  # (host, port, proto) — дедупликация правил
+
+        def _emit(host: str, port: str, proto: str):
+            key = (host, port, proto)
+            if key in emitted:
+                return
+            emitted.add(key)
+            rules.append({"port": port, "proto": proto, "host": host})
+
+        # 1. Все остальные узлы: групповой авто-доступ ИЛИ allow-связь, минус deny
+        for a_name, a_data in (all_nodes or {}).items():
+            if a_name == node_name or a_name in deny_from:
+                continue
+            reach = self._auto_reachable(a_data, node_data, is_lighthouse)
+            link = allow_links.get(a_name)
+            if not reach and not link:
+                continue
+            host = a_data.get("name", a_name)
+            for port, proto in self._effective_pairs(reach, link):
+                _emit(host, port, proto)
+
+        # 2. allow-связи, источник которых не в all_nodes (висячая / только имя)
+        for a_name, link in allow_links.items():
+            if a_name == node_name or a_name in deny_from or a_name in (all_nodes or {}):
+                continue
+            for port, proto in self._effective_pairs(None, link):
+                _emit(a_name, port, proto)
+
+        # local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом) — по группам
+        groups = _norm_groups(node_data.get("groups", []))
+        for raw in node_data.get("advertised_routes") or []:
+            try:
+                net = str(ipaddress.ip_network(str(raw), strict=False))
+            except ValueError:
+                continue
+            for g in groups:
+                rules.append({"port": "any", "proto": "any", "group": g, "local_cidr": net})
+        return rules
+
     def build_unsafe_routes(self, all_nodes: dict, current_name: str) -> str | None:
         """tun.unsafe_routes для current_name: маршруты ДРУГИХ узлов-шлюзов.
         via = nebula-IP шлюза того же семейства. Готовый блок с ключом или None."""
@@ -264,6 +375,7 @@ class ConfigGenerator:
         network_dev: str = "nebula-default",
         network_subnet: str = "192.168.10.0/24",
         all_nodes: dict | None = None,
+        access_links: list | None = None,
         network_name: str = "default",
         routines: int = 4,
         hs_try_interval: str = "100ms",
@@ -341,10 +453,15 @@ class ConfigGenerator:
             result = result.replace("    # RELAYS", relays_val)
         result = result.replace("{{LISTEN_HOST}}", listen_host)
         result = result.replace("{{LISTEN_PORT}}", listen_port)
-        result = result.replace(
-            "  # FIREWALL_INBOUND",
-            self.build_firewall_rules(self.build_inbound_rules_for_node(node_data, is_lighthouse)),
-        )
+        # FIREWALL_INBOUND: явный режим, если у узла есть входящие access_links
+        _incoming_access = [lnk for lnk in (access_links or []) if str(lnk.get("to", "") or "") == node_name]
+        if _incoming_access:
+            fw_rules = self.build_inbound_rules_explicit(
+                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or []
+            )
+        else:
+            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse)
+        result = result.replace("  # FIREWALL_INBOUND", self.build_firewall_rules(fw_rules))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
         # routines: валидация + замена плейсхолдера

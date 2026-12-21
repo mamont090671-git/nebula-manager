@@ -244,6 +244,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
+    access_links = config.get("access_links", []) or []
     # current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
@@ -284,6 +285,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
+                access_links=access_links,
                 network_name=net_name,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
@@ -319,6 +321,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
+                access_links=access_links,
                 network_name=net_name,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
