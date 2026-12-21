@@ -7,13 +7,14 @@ import os
 import shlex
 import shutil
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import yaml
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
-from config.generator import NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
+from config.generator import GENERATE_MAX_WORKERS, NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
 from config.security import NODE_NAME_RE
 from config.server_config import CONFIG_FILENAME, atomic_write_text
 
@@ -404,11 +405,15 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # ── Pack tar.gz для ВСЕХ узлов ──
     import tarfile as _tf
 
-    packed = []
-    for node_name, node_data in gen_nodes.items():
-        node_dir = shared.active_output_dir() / node_name
+    # output_root поднят из главного потока: active_output_dir() читает
+    # contextvar текущей сети, а в рабочие потоки пула контекст не копируется
+    # (иначе именованная сеть упаковывала бы в каталог default).
+    output_root = shared.active_output_dir()
+
+    def _pack_node(node_name, node_data):
+        node_dir = output_root / node_name
         if not node_dir.is_dir():
-            continue
+            return None
         # Явный список: только то, что нужно узлу
         members = [
             node_dir / "config.yaml",
@@ -424,12 +429,24 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             members.append(node_dir / "deploy.sh")
         members = [m for m in members if m.is_file()]
         if not members:
-            continue
+            return None
         archive_path = node_dir / f"{node_name}.tar.gz"
-        with _tf.open(str(archive_path), "w:gz", compresslevel=9) as tar:
-            for m in members:
-                tar.add(m, arcname=m.name)
-        packed.append(node_name)
+        try:
+            with _tf.open(str(archive_path), "w:gz", compresslevel=9) as tar:
+                for m in members:
+                    tar.add(m, arcname=m.name)
+        except Exception as e:
+            # Поузловый перехват: сбой упаковки одного узла не роняет всю
+            # генерацию (ранее такое исключение приводило к ответу 500).
+            logger.warning("упаковка архива узла %s пропущена: %s", node_name, e)
+            return None
+        return node_name
+
+    # Параллельная упаковка: pool.map сохраняет порядок, packed собирается
+    # в главном потоке. gzip (zlib) освобождает GIL на сжатии → потоки
+    # эффективны; каждый узел пишет в свой архив.
+    with ThreadPoolExecutor(max_workers=GENERATE_MAX_WORKERS) as pool:
+        packed = [n for n in pool.map(_pack_node, gen_nodes.keys(), gen_nodes.values()) if n]
 
     generated["packed_no_ssh"] = packed
 

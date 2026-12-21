@@ -6,6 +6,7 @@ Wraps generate_configs.py logic from nebula-config.
 import ipaddress
 import os
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -17,6 +18,10 @@ ADMIN_GROUP = "admin"
 
 # Требование пользователя 2026-12-12: все генерируемые сертификаты — ТОЛЬКО version 2.
 CERT_VERSION = "2"
+
+# Параллелизм поузловых этапов генерации (подпись сертификатов и упаковка
+# архивов). Сигнатура ECDSA и gzip — CPU-bound → пул по числу CPU, потолок 8.
+GENERATE_MAX_WORKERS = min(os.cpu_count() or 4, 8)
 
 # ЕДИНСТВЕННЫЙ источник истины о «физических типах» — типы узлов,
 # которые НЕ запускают nebula-agent (нет конфига, сертификата, deploy.sh, не деплоятся).
@@ -572,17 +577,19 @@ class ConfigGenerator:
         in_pub = config.get("in_pub", "") or None
         results = {"success": [], "failed": []}
 
-        for node_name, node_data in all_nodes.items():
+        def _sign_node(node_name, node_data):
+            # Подпись одного узла. Читает только разделяемые значения только для
+            # чтения (ca_crt, ca_key, env, in_pub, nebula_cert, output_dir, suffix);
+            # пишет только в свой каталог output/<узел>. Потокобезопасно.
             node_type = node_data.get("_node_type", "host")
             # PHYSICAL_TYPES — типы без nebula-agent → пропускаем
             if node_type in PHYSICAL_TYPES:
-                continue
+                return node_name, "skip", None
 
             ipv4 = node_data.get("nebula_ip", {}).get("ipv4", "")
             ipv6 = node_data.get("nebula_ip", {}).get("ipv6", "")
             if not ipv4 and not ipv6:
-                results["failed"].append((node_name, "no nebula_ip"))
-                continue
+                return node_name, "failed", "no nebula_ip"
             networks = []
             if ipv4:
                 networks.append(f"{ipv4}" if "/" in ipv4 else f"{ipv4}/24")
@@ -595,8 +602,7 @@ class ConfigGenerator:
 
                     _ipaddr.IPv6Address(addr)
                 except ValueError:
-                    results["failed"].append((node_name, f"invalid IPv6 '{ipv6}' — regenerate config"))
-                    continue
+                    return node_name, "failed", f"invalid IPv6 '{ipv6}' — regenerate config"
                 networks.append(f"{addr}/64")
             networks_str = ",".join(networks)
             groups = node_data.get("groups", "home")
@@ -654,12 +660,21 @@ class ConfigGenerator:
             try:
                 result = subprocess.run(cmd, capture_output=True, text=True, timeout=30, env={**os.environ, **env})
                 if result.returncode == 0:
-                    results["success"].append(node_name)
-                else:
-                    results["failed"].append((node_name, result.stderr[:200]))
+                    return node_name, "ok", None
+                return node_name, "failed", result.stderr[:200]
             except subprocess.TimeoutExpired:
-                results["failed"].append((node_name, "timeout"))
+                return node_name, "failed", "timeout"
             except Exception as e:
-                results["failed"].append((node_name, str(e)))
+                return node_name, "failed", str(e)
+
+        # Параллельная подпись: pool.map сохраняет порядок узлов, результаты
+        # собираются в главном потоке (гонок на results нет). Сигнатура —
+        # subprocess (освобождает GIL), конкурентное чтение ca_key безопасно.
+        with ThreadPoolExecutor(max_workers=GENERATE_MAX_WORKERS) as pool:
+            for node_name, outcome, detail in pool.map(_sign_node, all_nodes.keys(), all_nodes.values()):
+                if outcome == "ok":
+                    results["success"].append(node_name)
+                elif outcome == "failed":
+                    results["failed"].append((node_name, detail))
 
         return results

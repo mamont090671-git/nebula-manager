@@ -354,3 +354,77 @@ def test_certs_status_per_network(client, iso):
     # default: CA нет → 404
     r = client.get("/api/certs/status", headers=SUPER)
     assert r.status_code == 404
+
+
+def test_parallel_packing_matches_sequential(client, iso, monkeypatch):
+    """Параллельная упаковка архивов эквивалентна последовательной: тот же
+    набор архивов и тот же состав участников у каждого узла."""
+    import tarfile
+    from pathlib import Path
+
+    import api.config as api_config
+
+    cfg = _net_config("default-net", "lh-default")
+    cfg["hosts"] = {
+        "h-no-ssh": {"groups": "home", "nebula_ip": {"ipv4": "192.168.20.102/24"}, "ip_suffix": 102, "port": "1194"},
+        "h-with-ssh": {
+            "groups": "home",
+            "nebula_ip": {"ipv4": "192.168.20.103/24"},
+            "ip_suffix": 103,
+            "port": "1195",
+            "ssh_target": "root@10.0.0.5",
+        },
+        "gw": {
+            "groups": "home",
+            "nebula_ip": {"ipv4": "192.168.20.104/24"},
+            "ip_suffix": 104,
+            "port": "1196",
+            "advertised_routes": ["192.168.1.0/24"],
+        },
+    }
+    iso["config_path"].write_text(yaml.safe_dump(cfg))
+
+    def _fake_cert_tool(cmd, **kwargs):
+        # Эмуляция nebula-cert: создаёт файлы из -out-crt / -out-key
+        cmd = [str(c) for c in cmd]
+        for i, arg in enumerate(cmd):
+            if arg in ("-out-crt", "-out-key") and i + 1 < len(cmd):
+                p = Path(cmd[i + 1])
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("FAKE CERT\n", encoding="utf-8")
+        return MagicMock(returncode=0, stderr="")
+
+    def _archives(out_dir):
+        result = {}
+        for node_dir in sorted(out_dir.iterdir()):
+            if not node_dir.is_dir():
+                continue
+            arc = node_dir / f"{node_dir.name}.tar.gz"
+            if arc.is_file():
+                with tarfile.open(arc) as tf:
+                    result[node_dir.name] = set(tf.getnames())
+        return result
+
+    runs = {}
+    for workers, tag in ((1, "seq"), (8, "par")):
+        out_dir = iso["output_dir"].parent / f"out-{tag}"
+        out_dir.mkdir()
+        (out_dir / "ca").mkdir()
+        (out_dir / "ca" / "ca.crt").write_text("-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
+        monkeypatch.setattr(shared, "OUTPUT_DIR", out_dir)
+        monkeypatch.setattr(api_config, "GENERATE_MAX_WORKERS", workers)
+        with (
+            patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+            patch("subprocess.run", side_effect=_fake_cert_tool),
+        ):
+            r = client.post("/api/config/generate", headers=SUPER, content=b"")
+        assert r.status_code == 200, r.text
+        runs[tag] = _archives(out_dir)
+
+    # Параллельная (workers=8) и последовательная (workers=1) упаковка дают
+    # идентичный набор архивов и состав участников
+    assert runs["seq"] == runs["par"]
+    assert {"lh-default", "h-no-ssh", "h-with-ssh", "gw"} <= set(runs["par"])
+    assert "deploy.sh" in runs["par"]["h-no-ssh"]
+    assert "deploy.sh" not in runs["par"]["h-with-ssh"]
+    assert "ca.crt" in runs["par"]["gw"]
