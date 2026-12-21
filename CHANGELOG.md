@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 - fix(ui): чекбоксы модалки узла — единый тёмный стиль (appearance:none: тёмный квадрат с рамкой, отмеченный — акцентная заливка с тёмной галочкой) вместо нативной белой графики браузера
 
 ### Fixes
+- fix(deploy): фильтр деплоя (deploy_configs и trust-фаза ротации CA) проверяет nebula_ip напрямую вместо устаревшего производного флага _deployable — узел с Nebula IP и _deployable=false больше не пропускается с причиной «no nebula IP»; цикл копирования ca.crt при генерации использует тот же фильтр (физические типы + nebula_ip), убрана мёртвая мутация _deployable
 - fix(api): читающие эндпоинты (генерация конфигов, деплой dry-run/push/remove/deploy-single, экспорт карты, ansible inventory, генерация CA) больше не гейтятся наличием YAML-артефакта — 404 только когда сети нет нигде (БД + YAML); при потерянном артефакте и сети в БД (SQLite-приоритет) эндпоинты отдают данные из БД
 - fix(security): деплой ротации CA гейтится ALLOW_DEPLOY (fail-closed) — rotate-deploy больше не обходит гейт массового деплоя; /api/certs/rotate-* только супер-админ (админ сети получает 403)
 - fix(security): API-токен больше не печатается в stdout контейнера (entrypoint.sh) — stdout = docker logs, токен жил бы в логах бессрочно; токен в .env (0600), разовый показ — в UI-модалке ротации (install.sh — локальный терминал, разово — оставлен как есть)

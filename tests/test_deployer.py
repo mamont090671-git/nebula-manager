@@ -82,8 +82,11 @@ class TestDeployerDeployConfigs:
         assert len(result["failed"]) == 1
 
     def test_b4_physical_types_skipped_in_deploy_configs(self, deployer):
-        """физические типы и _deployable=False фильтруются В deploy_configs —
-        единый фильтр для dry-run и push (ранее жил только в dry-run эндпоинте)."""
+        """физические типы и узлы без Nebula IP фильтруются В deploy_configs —
+        единый фильтр для dry-run и push (ранее жил только в dry-run эндпоинте).
+        Фильтр проверяет nebula_ip напрямую (тот же, что у генерации —
+        api/config.py), а не производный флаг _deployable: узел с IP и
+        устаревшим _deployable=false деплоится."""
         config_mixed = {
             "hosts": {
                 "printer-1": {
@@ -97,12 +100,19 @@ class TestDeployerDeployConfigs:
                     "ssh_target": "root@10.0.0.6",
                 },
                 "router-1": {
+                    # есть Nebula IP, но устаревший _deployable=false → деплоится
                     "groups": "home",
                     "_deployable": False,
+                    "nebula_ip": {"ipv4": "10.0.0.7"},
                     "ssh_target": "root@10.0.0.7",
+                },
+                "no-ip-1": {
+                    "groups": "home",
+                    "ssh_target": "root@10.0.0.9",
                 },
                 "ok-1": {
                     "groups": "home",
+                    "nebula_ip": {"ipv4": "10.0.0.8"},
                     "ssh_target": "root@10.0.0.8",
                 },
             },
@@ -110,8 +120,39 @@ class TestDeployerDeployConfigs:
         with patch("pathlib.Path.exists", return_value=True), patch("pathlib.Path.iterdir", return_value=[]):
             result = deployer.deploy_configs(config_mixed, {}, config_mixed["hosts"], dry_run=True)
         skipped = {s["node"] for s in result["skipped"]}
-        assert skipped == {"printer-1", "storage-1", "router-1"}
-        assert [d["node"] for d in result["deployed"]] == ["ok-1"]
+        assert skipped == {"printer-1", "storage-1", "no-ip-1"}
+        assert {d["node"] for d in result["deployed"]} == {"router-1", "ok-1"}
+
+    def test_trust_bundle_filter_nebula_ip_not_deployable(self, deployer, tmp_path):
+        """trust-фаза ротации CA — тот же фильтр, что у deploy_configs: проверяет
+        nebula_ip, а не производный флаг _deployable. Узел с IP и устаревшим
+        _deployable=false получает bundle (иначе рассинхрон ротации); узел без
+        IP и физический тип — пропускаются."""
+        bundle = tmp_path / "ca.crt"
+        bundle.write_text("-----BEGIN NEBULA CERTIFICATE-----\nx\n-----END NEBULA CERTIFICATE-----\n")
+        hosts = {
+            "router-1": {
+                "groups": "home",
+                "_deployable": False,  # устаревший флаг — узел с IP деплоится
+                "nebula_ip": {"ipv4": "10.0.0.7"},
+                "ssh_target": "root@10.0.0.7",
+            },
+            "no-ip-1": {
+                "groups": "home",
+                "ssh_target": "root@10.0.0.9",
+            },
+            "printer-1": {
+                "groups": "home",
+                "_node_type": "printer",
+                "nebula_ip": {"ipv4": "10.0.0.5"},
+                "ssh_target": "root@10.0.0.5",
+            },
+        }
+        with patch("subprocess.run") as mock_run:
+            mock_run.return_value = MagicMock(returncode=0, stderr="")
+            result = deployer.deploy_trust_bundle({}, hosts, bundle, "test-net", "nebula-test-net.service")
+        assert {d["node"] for d in result["deployed"]} == {"router-1"}
+        assert {s["node"] for s in result["skipped"]} == {"no-ip-1", "printer-1"}
 
 
 class TestStageAndLaunch:
@@ -230,10 +271,22 @@ class TestWaveOrder:
             return {"node": node_name, "launched": True, "message": "ok"}
 
         config = {
-            "lighthouse": {"lh": {"groups": "home", "ssh_target": "root@lh-h:/etc/nebula"}},
+            # nebula_ip у каждого узла — фильтр деплоя проверяет его напрямую
+            # (единый фильтр с генерацией; производный флаг _deployable не читается)
+            "lighthouse": {
+                "lh": {"groups": "home", "nebula_ip": {"ipv4": "10.0.0.1"}, "ssh_target": "root@lh-h:/etc/nebula"}
+            },
             "hosts": {
-                "plain": {"groups": "home", "ssh_target": "root@plain-h:/etc/nebula"},
-                "admin-node": {"groups": "home,admin", "ssh_target": "root@admin-h:/etc/nebula"},
+                "plain": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "10.0.0.2"},
+                    "ssh_target": "root@plain-h:/etc/nebula",
+                },
+                "admin-node": {
+                    "groups": "home,admin",
+                    "nebula_ip": {"ipv4": "10.0.0.3"},
+                    "ssh_target": "root@admin-h:/etc/nebula",
+                },
             },
         }
         with (

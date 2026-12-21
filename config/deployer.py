@@ -82,8 +82,12 @@ class Deployer:
             if node_type in NO_DEPLOY_TYPES:
                 results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
                 continue
-            if node_data.get("_deployable") is False:
-                results["skipped"].append({"node": node_name, "reason": "no nebula IP (net device)"})
+            # Прямая проверка nebula_ip вместо устаревшего производного флага
+            # _deployable (тот же фильтр, что у генерации — api/config.py):
+            # _deployable устаревает до следующего сохранения карты.
+            nebula_ip = node_data.get("nebula_ip") or {}
+            if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
+                results["skipped"].append({"node": node_name, "reason": "no nebula IP"})
                 continue
 
             # ssh_target = user@host.
@@ -150,7 +154,7 @@ class Deployer:
         достаточно `systemctl reload` (юнит имеет ExecReload=/bin/kill -HUP) — nebula
         перечитывает доверие на SIGHUP; полный рестарт нужен только для фазы host certs.
         Фильтр узлов тот же, что у deploy_configs (ssh_target + не NO_DEPLOY_TYPES +
-        _deployable). Все узлы параллельно (рестарта нет — даунтайма нет, волны не нужны).
+        nebula_ip). Все узлы параллельно (рестарта нет — даунтайма нет, волны не нужны).
         Возвращает структуру как deploy_configs: {"deployed", "failed", "skipped"}.
         """
         import concurrent.futures
@@ -170,8 +174,12 @@ class Deployer:
             if node_type in NO_DEPLOY_TYPES:
                 results["skipped"].append({"node": node_name, "reason": "physical device — no nebula agent"})
                 continue
-            if node_data.get("_deployable") is False:
-                results["skipped"].append({"node": node_name, "reason": "no nebula IP (net device)"})
+            # Прямая проверка nebula_ip вместо устаревшего производного флага
+            # _deployable (тот же фильтр, что у генерации — api/config.py):
+            # _deployable устаревает до следующего сохранения карты.
+            nebula_ip = node_data.get("nebula_ip") or {}
+            if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
+                results["skipped"].append({"node": node_name, "reason": "no nebula IP"})
                 continue
             # ssh_target = user@host. Старый формат user@host:/path — берём user@host-часть.
             tasks.append((node_name, ssh_target.split(":", 1)[0]))

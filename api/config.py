@@ -226,10 +226,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             )
             for node_name, err in cert_result.get("failed", []):
                 cert_errors.append(f"{node_name}: {err}")
-            for node_name in cert_result.get("success", []):
-                node_data = lighthouses.get(node_name) or hosts.get(node_name)
-                if node_data:
-                    node_data["_deployable"] = True
         except RuntimeError as e:
             cert_errors.append(str(e))
 
@@ -385,9 +381,16 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_dir.joinpath("gateway-setup.sh").chmod(0o755)
         generated.setdefault("gateway_setup", []).append(node_name)
 
-    # Copy ca.crt
+    # Copy ca.crt — фильтр тот же, что у генерации конфигов: физическим типам
+    # конфиг не генерируется, узлам без Nebula IP ca.crt не нужен. Прямая
+    # проверка nebula_ip вместо устаревшего производного флага _deployable
+    # (устаревает до следующего сохранения карты).
     for node_name, node_data in gen_nodes.items():
-        if not node_data.get("_deployable", False):
+        node_type = node_data.get("_node_type", "host")
+        if node_type in PHYSICAL_TYPES:
+            continue
+        nebula_ip = node_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
