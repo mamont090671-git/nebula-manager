@@ -1532,6 +1532,69 @@ function toggleAdvancedFields() {
   if (adv_field) adv_field.style.display = checked ? '' : 'none';
 }
 
+// ── Сервисы узла (сервисная модель доступа): динамический список строк
+// «группа + порты + протокол». Сервис = группа, для которой узел открывает
+// порты. Один узел может держать несколько сервисов. Строки строятся через
+// createElement (не innerHTML-интерполяция) — защита от XSS по значению.
+function addServiceRow(group, ports, proto) {
+  const container = document.getElementById('nm-services');
+  if (!container) return;
+  const row = document.createElement('div');
+  row.className = 'svc-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:4px';
+  const grpInput = document.createElement('input');
+  grpInput.className = 'svc-group';
+  grpInput.placeholder = 'group';
+  grpInput.style.cssText = 'flex:1';
+  grpInput.value = group || '';
+  const portsInput = document.createElement('input');
+  portsInput.className = 'svc-ports';
+  portsInput.placeholder = 'ports (e.g. 11434 or any)';
+  portsInput.style.cssText = 'flex:1';
+  portsInput.value = ports || '';
+  const protoSel = document.createElement('select');
+  protoSel.className = 'svc-proto';
+  protoSel.style.cssText = 'width:auto';
+  ['any', 'tcp', 'udp', 'icmp'].forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = p;
+    if ((proto || 'any') === p) opt.selected = true;
+    protoSel.appendChild(opt);
+  });
+  const rmBtn = document.createElement('button');
+  rmBtn.type = 'button';
+  rmBtn.className = 'svc-remove';
+  rmBtn.style.cssText = 'width:auto';
+  rmBtn.textContent = '✕';
+  rmBtn.addEventListener('click', () => row.remove());
+  row.appendChild(grpInput);
+  row.appendChild(portsInput);
+  row.appendChild(protoSel);
+  row.appendChild(rmBtn);
+  container.appendChild(row);
+}
+
+function renderServiceRows(services) {
+  const container = document.getElementById('nm-services');
+  if (!container) return;
+  container.innerHTML = '';
+  (services || []).forEach(s => addServiceRow(s.group, s.ports, s.proto));
+}
+
+function collectServices() {
+  const container = document.getElementById('nm-services');
+  if (!container) return [];
+  const out = [];
+  container.querySelectorAll('.svc-row').forEach(row => {
+    const group = row.querySelector('.svc-group').value.trim();
+    const ports = row.querySelector('.svc-ports').value.trim() || 'any';
+    const proto = row.querySelector('.svc-proto').value;
+    if (group) out.push({ group, ports, proto });
+  });
+  return out;
+}
+
 function openAddNode() {
   editingNode = null;
   clearNodeError();
@@ -1548,6 +1611,8 @@ function openAddNode() {
   document.getElementById('nm-base-ipv4').title = '';
   document.getElementById('nm-base-ipv6').title = '';
   document.getElementById('nm-groups').value = '';
+  renderServiceRows([]);
+  document.getElementById('nm-admin-access').checked = true;
   document.getElementById('nm-adv-routes').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
@@ -1641,6 +1706,8 @@ function openEditNode(id) {
   document.getElementById('nm-base-ipv6').value = n.base_ipv6 || '';
   document.getElementById('nm-ip-suffix').value = n.ip_suffix || '';
   document.getElementById('nm-groups').value = (n.groups || []).join(',');
+  renderServiceRows(n.services || []);
+  document.getElementById('nm-admin-access').checked = n.admin_access !== false;
   document.getElementById('nm-adv-routes').value = (n.advertised_routes || []).join(', ');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
@@ -1761,6 +1828,8 @@ function saveNodeModal() {
   const hasNebula = !!(ip_nebula || ipv6_nebula);
   const finalSuffix = hasNebula ? (ip_suffix || 1) : ip_suffix;
   const groups_str = document.getElementById('nm-groups').value.trim();
+  const services = collectServices();
+  const admin_access = document.getElementById('nm-admin-access').checked;
   const adv_routes = document.getElementById('nm-adv-routes').value
     .split(',').map(s => s.trim()).filter(Boolean);
   const is_lh = document.getElementById('nm-is-lh').checked;
@@ -1895,6 +1964,7 @@ function saveNodeModal() {
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
     editingNode.ip_suffix = netDevices.has(type) ? null : finalSuffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
+    editingNode.services = services; editingNode.admin_access = admin_access;
     editingNode.advertised_routes = adv_routes;
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
@@ -1915,6 +1985,7 @@ function saveNodeModal() {
       ip_suffix: netDevices.has(type) ? null : finalSuffix,
       has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
+      services: services, admin_access: admin_access,
       advertised_routes: adv_routes,
       advertise_addrs: advertise_addrs,
       port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
