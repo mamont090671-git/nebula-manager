@@ -1,4 +1,4 @@
-"""Ping endpoints: fast_ping по всем IPv4-адресам карточек узлов."""
+"""Ping endpoints: fast_ping по всем IPv4/IPv6-адресам карточек узлов."""
 
 import logging
 import re
@@ -24,11 +24,11 @@ _SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 
 
 def collect_ping_targets(config: dict) -> list[str]:
-    """Собрать все IPv4-адреса из карточек узлов.
+    """Собрать все IPv4/IPv6-адреса из карточек узлов.
 
-    Источники на каждый узел: nebula_ip.ipv4 (dict или строка),
-    public_ip / ip_public, ip_local. Пустые пропускаются, CIDR-префикс
-    срезается, дубли убираются с сохранением порядка.
+    Источники на каждый узел: nebula_ip.ipv4/ipv6 (dict) или nebula_ip
+    (строка), public_ip / ip_public, ip_local. Пустые пропускаются,
+    CIDR-префикс срезается, дубли убираются с сохранением порядка.
     """
     targets: list[str] = []
     seen: set[str] = set()
@@ -40,6 +40,7 @@ def collect_ping_targets(config: dict) -> list[str]:
         nebula_ip = node.get("nebula_ip")
         if isinstance(nebula_ip, dict):
             candidates.append(nebula_ip.get("ipv4", ""))
+            candidates.append(nebula_ip.get("ipv6", ""))
         elif isinstance(nebula_ip, str):
             candidates.append(nebula_ip)
         candidates.append(node.get("public_ip", "") or node.get("ip_public", ""))
@@ -79,7 +80,7 @@ def _load_config() -> dict | None:
 
 @router.get("")
 def ping_all():
-    """GET /api/ping — пинг всех IPv4-адресов узлов через fast_ping."""
+    """GET /api/ping — пинг всех IPv4/IPv6-адресов узлов через fast_ping."""
     if not FAST_PING.is_file():
         raise HTTPException(status_code=503, detail="fast_ping not built — run install.sh")
     config = _load_config()

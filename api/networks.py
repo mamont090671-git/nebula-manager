@@ -61,7 +61,6 @@ def _empty_network(name: str) -> dict:
         "lighthouse": {name: shared.placeholder_lighthouse(name)},
         "hosts": {},
         "blocklist": [],
-        "_links": [],
     }
 
 

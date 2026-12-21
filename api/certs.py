@@ -348,6 +348,17 @@ async def rotate_deploy(request: Request):
 
     Guard: certs без завершённого trust → 409.
     """
+    # Ротация CA деплоит на все узлы — гейт ALLOW_DEPLOY (fail-closed), та же
+    # семантика, что у /api/deploy/push: при ALLOW_DEPLOY=false массовый деплой
+    # заблокирован, ротация тоже.
+    from config.server_config import allow_deploy
+
+    if not allow_deploy():
+        raise HTTPException(
+            status_code=403,
+            detail="Bulk deploy is disabled (ALLOW_DEPLOY=false). CA rotation deploy is blocked.",
+        )
+
     import asyncio
     import json
 

@@ -131,7 +131,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 
 - Имя сети в пути валидируется: `[a-zA-Z0-9_-]+`, 1-15 символов (лимит IFNAMSIZ=16, tun.dev = <net-name>); иначе 400.
 - Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
-- Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
+- Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (ротация CA), `/api/tokens/*`.
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
 - Хранилище: сеть `default` = `config-nebula.yaml`; каждая новая сеть = `networks/<имя>.yaml` (создаётся через `POST /api/networks`).
 - **Маяк read-only для админа сети:** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. Админ сети не может изменить `ssh_target` маяка ни в одной сети. **am_relay маяка принудителен:** `am_relay` маяка ВСЕГДА `true` во всех сетях — принуждение сервера в единой точке записи (`save_validated_config`); ни один путь записи (POST /api/config, POST /api/config/import, POST /api/map/import, любая роль) не может выключить relay на маяке. `am_relay` хостов остаётся выбором (чекбокс в модалке узла).
@@ -141,6 +141,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - **ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей + уникальность имён:** overlay-подсети РАЗНЫХ сетей на одном маяке не пересекаются — проверка `ipaddress.ip_network.overlaps()` при `POST /api/networks` и при ЛЮБОМ сохранении конфига (единая точка записи `save_validated_config`: save_config, import_config, import_map); источник подсетей — `base_ipv4`/`base_ipv6`/`nebula_ip` всех узлов (lighthouse + hosts) каждой сети. Пересечение → 400 «ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — <моя> ↔ сеть '<имя>': <чужая>» + рекомендация выбрать другую подсеть. `0.0.0.0`/`::` (фолбэк без якоря) overlay-подсетью не считается. Имена сетей уникальны без учёта регистра: дубль → 409.
 - **Жёсткий блок дублей ip_suffix:** `ip_suffix` уникален внутри сети — два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix), что ломает маршрутизацию overlay. Проверка на единой точке записи (единая точка валидации `ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): дубль → 400 «ip_suffix=N уже занят узлом 'X'». UI: префилл поля IP Suffix в форме создания узла = max(существующих)+1; при вводе занятого suffix или переполнении 1-254 сохранение блокируется с ошибкой.
 - **Обязательный IP по классу типа + блок дублей local IP:** узел обязан иметь IP своего класса: локальный класс (`router`, `switch`, `firewall`, `ap`, `other`, `printer`, `storage`) → обязателен `ip_local`; небула-класс (`server`, `pc`, `phone` + legacy/неизвестный тип) → обязателен `nebula_ip`; тип `internet` — IP нет вовсе (облако хранится как `config["internet"]` x/y/name). Дубли `ip_local` внутри сети запрещены. Проверка на единой точке валидации (`ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): нарушение → 400 «узел типа 'X' обязан иметь Local IP» / «... Nebula IP» / «local IP Y уже занят узлом 'Z' — дубли запрещены». UI: ошибки выводятся ВНУТРИ модалки узла (блок `#node-error` + красная рамка поля — тулбар перекрыт оверлеем модалки); пустое поле IP Suffix при сохранении автозаполняется значением max(существующих)+1; при типе `internet` IP-поля модалки скрыты. Существующие конфиги НЕ мигрируются: правило срабатывает при следующем сохранении сети.
+- **Диапазон портов сервисов и связей-доступа:** `ports` в `services` и `access_links` — `any` или числа 0-65535 (список через запятую); порт вне диапазона (напр. `70000`) → 400 «порт должен быть 0-65535» на единой точке валидации (`ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`). Иначе сгенерировалось бы невалидное firewall-правило Nebula (тихая поломка на стороне узла).
 - **dev = <net-name>:** имя TUN-интерфейса (tun.dev) = ОТОБРАЖАЕМОЕ имя сети (net-name), БЕЗ префикса `nebula-`. У сети default net-name = `nebula-net` → dev = `nebula-net` (НЕ `nebula-default`, НЕ `nebula-nebula-net`); у net-x/net-y net-name совпадает с внутренним именем → dev = `net-x`/`net-y`. Dev существующих сетей мигрирует при старте сервера (идемпотентно, лог `[dev-migration]`); POST /api/config принуждает dev на сервере: dev выводится из net-name ТЕЛА запроса (при переименовании сети dev следует за новым net-name в этом же сохранении; поле Dev в UI readonly и синхронизируется из Net Name). Имя сети ограничено 15 символами при создании (IFNAMSIZ=16: tun.dev = <net-name> = имя TUN-интерфейса).
 - **Деплой маяка — только супер-админ:** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
 - **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
@@ -481,12 +482,12 @@ curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 <details id="post-apicertsrotate-prepare">
 <summary>POST `/api/certs/rotate-prepare`</summary>
 
-Prepare CA rotation: create trust bundle + sign host certs with v2.
+Подготовка ротации CA: создание trust bundle + подпись host-сертификатов печатью v2.
 
-Steps:
-1. Backup `ca.crt` → `ca.crt.v1.bak`
-2. `ca.crt` = bundle (ca_v1 + ca_v2) — two PEM blocks
-3. Generate host certs signed by v2: `{node}.crt.v2`/`{node}.key.v2`
+Шаги:
+1. Бэкап `ca.crt` → `ca.crt.v1.bak`
+2. `ca.crt` = bundle (ca_v1 + ca_v2) — два PEM-блока
+3. Генерация host-сертификатов, подписанных печатью v2: `{node}.crt.v2`/`{node}.key.v2`
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/rotate-prepare
@@ -501,24 +502,26 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-prepare
   "message": "Trust bundle prepared, 2 host certs signed with v2"
 }
 ```
-**Response (idempotency):** `{"ok": true, "bundle_ready": true, "message": "Trust bundle already prepared"}`
+**Response (идемпотентность):** `{"ok": true, "bundle_ready": true, "message": "Trust bundle already prepared"}`
 **Response `404`:** `{"detail": "CA not found. Generate CA first."}`
 **Response `400`:** `{"detail": "CA v2 not found. Generate CA v2 first."}`
 
-**Result:** `output/ca/ca.crt` (bundle with 2 PEM blocks), `output/ca/ca.crt.v1.bak`, `output/<node>/<node>.crt.v2`, `output/<node>/<node>.key.v2`
+**Доступ:** только супер-админ (админу сети — 403).
+
+**Результат:** `output/ca/ca.crt` (bundle с 2 PEM-блоками), `output/ca/ca.crt.v1.bak`, `output/<node>/<node>.crt.v2`, `output/<node>/<node>.key.v2`
 
 </details>
 
 <details id="post-apicertsrotate-deploy">
 <summary>POST `/api/certs/rotate-deploy`</summary>
 
-Deploy CA rotation: two phases (trust bundle → host certs).
+Деплой ротации CA: две фазы (trust bundle → host certs).
 
-Phases:
-- `trust`: deploy ca.crt to all nodes + systemctl reload (without restart)
-- `certs`: deploy ca.crt + {node}.crt.v2→{node}.crt + {node}.key.v2→{node}.key + restart
+Фазы:
+- `trust`: деплой ca.crt на все узлы + systemctl reload (без рестарта)
+- `certs`: деплой ca.crt + {node}.crt.v2→{node}.crt + {node}.key.v2→{node}.key + рестарт
 
-**Body:** `{"phase": "trust"}` or `{"phase": "certs"}`
+**Body:** `{"phase": "trust"}` или `{"phase": "certs"}`
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/rotate-deploy \
@@ -536,22 +539,23 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-deploy \
 }
 ```
 **Response `400`:** `{"detail": "phase must be 'trust' or 'certs'"}`
-**Response `409`:** `{"detail": "Trust phase not completed. Run phase=trust first."}` (certs without trust)
+**Response `409`:** `{"detail": "Trust phase not completed. Run phase=trust first."}` (certs без trust)
+**Response `403`:** только супер-админ (админу сети — 403); и при `ALLOW_DEPLOY=false` в `.env` — гейт массового деплоя: `{"detail": "Bulk deploy is disabled (ALLOW_DEPLOY=false). CA rotation deploy is blocked."}`
 
-**State:** `output/ca/rotation-state.json` tracks phase completion.
+**Состояние:** `output/ca/rotation-state.json` отслеживает завершение фаз.
 
 </details>
 
 <details id="post-apicertsrotate-finish">
 <summary>POST `/api/certs/rotate-finish`</summary>
 
-Finish CA rotation: remove old CA from bundle, rotate keys.
+Завершение ротации CA: удаление старого CA из bundle, ротация ключей.
 
-Steps:
-1. Check: certs phase completed (otherwise 409)
-2. `ca.crt` keeps only ONE v2 block
-3. `ca_v2.key` → `ca.key` (old key moves to `ca_v1.key.bak`)
-4. Write `rotation-state.json` with `bak_cleanup_after` = now + 10 days
+Шаги:
+1. Проверка: фаза certs завершена (иначе 409)
+2. `ca.crt` сохраняет только ОДИН v2-блок
+3. `ca_v2.key` → `ca.key` (старый ключ переезжает в `ca_v1.key.bak`)
+4. Запись `rotation-state.json` с `bak_cleanup_after` = now + 10 дней
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/rotate-finish
@@ -566,10 +570,12 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-finish
   "bak_cleanup_after": "2026-12-28T12:00:00+00:00"
 }
 ```
-**Response `409`:** `{"detail": "Rotation already finished"}` (bundle already has 1 block)
+**Response `409`:** `{"detail": "Rotation already finished"}` (bundle уже с 1 блоком)
 **Response `409`:** `{"detail": "Certs phase not completed. Run phase=certs first."}`
 
-**Result:** `output/ca/ca.crt` (1 PEM block), `output/ca/ca.key` (v2 key), `output/ca/ca_v1.key.bak` (old key)
+**Доступ:** только супер-админ (админу сети — 403).
+
+**Результат:** `output/ca/ca.crt` (1 PEM-блок), `output/ca/ca.key` (v2 ключ), `output/ca/ca_v1.key.bak` (старый ключ)
 
 </details>
 
@@ -662,7 +668,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
-Export `config-nebula.yaml` as topology map (nodes/links/cloud).
+Export `config-nebula.yaml` as topology map (nodes/access_links/cloud).
 
 ```bash
 curl http://127.0.0.1:3000/api/map/export
@@ -672,9 +678,9 @@ curl http://127.0.0.1:3000/api/map/export
 ```json
 {
   "nodes": [
-    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, ...}
+    {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true, ...}
   ],
-  "links": [{"source": "RU", "target": "ASUS", "type": "physical"}],
+  "access_links": [{"id": "a1b2c3d4", "from": "RU", "to": "ASUS", "action": "allow", "ports": "any", "proto": "any"}],
   "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}
 }
 ```
@@ -688,17 +694,19 @@ curl http://127.0.0.1:3000/api/map/export
 
 Import topology map data into `config-nebula.yaml`.
 
-**Body:** `{"nodes": [...], "links": [...], "cloud": {...}}`
+**Body:** `{"nodes": [...], "access_links": [...], "cloud": {...}}`
 
 Поле узла `advertised_routes` — список CIDR подсетей за узлом-шлюзом (unsafe_routes). Нормализуется через `ip_network(strict=False)`; валидатор требует `nebula_ip` у узла с advertised_routes.
+
+Поля узла `services` — список сервисов, которые узел ОТКРЫВАЕТ: `{group, ports, proto}`. `group` — имя сервис-группы (группа сертификата Nebula, `[a-zA-Z0-9_-]`); `ports` — `any` или числа через запятую; `proto` — `any/tcp/udp/icmp`. Узел с сервисом `{group: "llm", ports: "11434", proto: "tcp"}` получает в firewall правило `group: llm → 11434/tcp` — доступ только этой группе и только на этот порт. Поле `admin_access` (bool, по умолчанию `true`) — флаг админ-доступа: `false` отключает на узле правило `group: admin → any`. Общие `groups` узла больше НЕ дают доступ `group: g → any` (фикс «все ко всем») — доступ только через сервисы (`services`) или явные связи (`access_links`).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
-  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "links": []}'
+  -d '{"nodes": [{"label": "llm-srv", "type": "server", "ip_nebula": "10.0.0.10/24", "port_nebula": "4242", "groups": ["user"], "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}], "admin_access": true}], "access_links": []}'
 ```
 
-**Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`
+**Response:** `{"ok": true, "lighthouses": 0, "hosts": 1}`
 **Response `400`:** `{"detail": "Имя узла содержит кириллицу: '...'..."}`
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `400`:** `{"detail": "... _map_id '...': допустимы только [a-zA-Z0-9_-]"}` — `_map_id` уходит в onclick-атрибуты UI сырой интерполяцией, id с кавычками/спецсимволами отклоняется валидатором (единая точка всех путей записи).

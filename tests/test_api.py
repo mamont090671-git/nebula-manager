@@ -158,7 +158,7 @@ class TestMapAPI:
         assert resp.status_code == 200
         body = resp.json()
         assert "nodes" in body
-        assert "links" in body
+        assert "access_links" in body
 
     def test_import_map(self, client, test_config):
         """POST /api/map/import создаёт карту."""

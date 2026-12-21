@@ -23,7 +23,7 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутк
 //  STATE
 // ═══════════════════════════════════════════
 let nodes = [];
-let links = [];
+let accessLinks = []; // связи-доступа (верхний уровень конфига config["access_links"])
 let cloud = { x: 0, y: 0, name: 'Internet', visible: false };
 let dragCloud = false, cloudDragOffX = 0, cloudDragOffY = 0;
 
@@ -346,36 +346,6 @@ function applyPingStatus(results) {
     const ip = el.getAttribute('data-ip');
     el.classList.toggle('ip-alive', results[ip] === 'up');
   });
-  updateLinkDashStyles();
-}
-
-// Узел онлайн, если хотя бы один его IPv4 в статусе 'up'.
-// '__cloud__' → всегда онлайн. Узел без пингуемых IP → офлайн.
-function isNodeOnline(nodeId) {
-  if (nodeId === '__cloud__') return true;
-  const n = nodes.find(x => x.id === nodeId);
-  if (!n) return false;  // висячая ссылка на удалённый узел → статус неизвестен
-  const ips = [n.ip_nebula, n.ip_public, n.ip_local]
-    .map(s => String(s || '').split('/')[0])
-    .filter(Boolean);
-  if (!ips.length) return false;  // нет пингуемых IP → офлайн (пунктир)
-  return ips.some(ip => pingResults[ip] === 'up');
-}
-
-// Линия пунктирна, если хотя бы один конец офлайн.
-function isLinkDashed(link) {
-  return !isNodeOnline(link.source) || !isNodeOnline(link.target);
-}
-
-// Точечное обновление стиля линий на каждом цикле пинга (без полного
-// перерендера SVG): группы .link-group несут data-link-id, путь — .link-path.
-function updateLinkDashStyles() {
-  svgLayer.querySelectorAll('.link-group').forEach(g => {
-    const link = links.find(l => l.id === g.dataset.linkId);
-    if (!link) return;
-    const path = g.querySelector('.link-path');
-    if (path) path.setAttribute('stroke-dasharray', isLinkDashed(link) ? '8,6' : 'none');
-  });
 }
 
 window.addEventListener('load', async () => {
@@ -437,7 +407,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     // Не закрывать token-modal по Escape — токен обязателен
     if (document.getElementById('token-modal').classList.contains('open')) return;
-    closeLinkPopup();
     if (document.getElementById('confirm-modal').classList.contains('open')) {
       hideConfirm();
     }
@@ -447,11 +416,11 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('ca-rotate-modal').classList.contains('open')) {
       closeCaRotateModal();
     }
+    if (document.getElementById('token-rotate-modal').classList.contains('open')) {
+      closeTokenRotateModal();
+    }
   }
 });
-function closeLinkPopup() {
-  if (linkPopup) linkPopup.classList.remove('open');
-}
 function clearToken() {
   sessionStorage.removeItem(API_TOKEN_STORAGE);
 }
@@ -491,16 +460,13 @@ let dragNode = null, dragOffX = 0, dragOffY = 0;
 let panStart = null, isPanning = false;
 let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
-let currentLinkType = 'physical';
 let selectedNodeId = null;
-let editingNode = null, editingLink = null;
+let editingNode = null;
 
 const canvas = document.getElementById('canvas');
 const svgLayer = document.getElementById('svg-layer');
 const wrap = document.getElementById('canvas-wrap');
 const statusEl = document.getElementById('status-text');
-let linkPopup = document.getElementById('link-popup');
-let linkTypePicker = document.getElementById('link-type-picker');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
 
@@ -513,7 +479,6 @@ const NODE_COLORS = {
   pc: '#8e44ad', printer: '#16a085', storage: '#2c3e50', phone: '#f39c12',
   ap: '#3498db', other: '#95a5a6',
 };
-const LINK_COLORS = { physical: '#27ae60', wifi: '#2980b9', virtual: '#8e44ad', cellular: '#d29922' };
 
 // ═══════════════════════════════════════════
 //  THEME
@@ -755,27 +720,54 @@ async function loadFeatureFlags() {
 }
 
 // ═══════════════════════════════════════════
-//  TOKEN ROTATION
+//  TOKEN ROTATION (модалка ротации токена)
 // ═══════════════════════════════════════════
-async function rotateApiToken() {
-  if (!await showConfirm('Rotate API Token', 'This will generate a new token. You will need to re-enter it in the browser.')) {
-    return;
-  }
-  showStatus('Rotating token...', false);
+function openTokenRotateModal() {
+  document.getElementById('token-rotate-error').textContent = '';
+  document.getElementById('token-rotate-result').style.display = 'none';
+  document.getElementById('token-rotate-value').textContent = '';
+  const btn = document.getElementById('token-rotate-btn');
+  btn.textContent = 'Rotate';
+  btn.disabled = false;
+  document.getElementById('token-rotate-modal').classList.add('open');
+}
+
+function closeTokenRotateModal() {
+  document.getElementById('token-rotate-modal').classList.remove('open');
+}
+
+async function rotateTokenFromModal() {
+  const btn = document.getElementById('token-rotate-btn');
+  const errEl = document.getElementById('token-rotate-error');
+  errEl.textContent = '';
+  btn.disabled = true;
   try {
     const res = await apiFetch('/api/auth/rotate', { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json();
-      // Сохраняем новый токен — он теперь используется всеми запросами
-      setToken(data.new_token);
-      showStatus('Token rotated ✓', true);
-      loadTokenExpiry();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      showStatus('Error: ' + (err.detail || 'unknown'), false);
-    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+    // Новый токен уже используется всеми запросами (автосохранение через setToken)
+    setToken(data.new_token);
+    document.getElementById('token-rotate-value').textContent = data.new_token;
+    document.getElementById('token-rotate-result').style.display = 'block';
+    btn.textContent = 'Rotated';
+    loadTokenExpiry();
   } catch (e) {
-    showStatus('Error: ' + e.message, false);
+    errEl.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copyRotatedToken() {
+  const val = document.getElementById('token-rotate-value').textContent;
+  if (!val) return;
+  try {
+    navigator.clipboard.writeText(val).then(
+      () => showStatus('Token copied', true),
+      () => showStatus('Copy failed', false)
+    );
+  } catch (e) {
+    showStatus('Copy failed', false);
   }
 }
 
@@ -788,7 +780,7 @@ async function loadMap() {
       ...n,
       label: toASCII(n.label || n.name || 'node'),
     }));
-    links = data.links || [];
+    accessLinks = data.access_links || [];
     cloud = data.cloud || { x: 0, y: 0, name: 'Internet', visible: false };
     loadViewport();
     renderAll();
@@ -833,7 +825,7 @@ window.addEventListener('beforeunload', () => {
     xhr.setRequestHeader('Content-Type', 'application/json');
     const token = getToken();
     if (token) xhr.setRequestHeader('X-API-Token', token);
-    xhr.send(JSON.stringify({ nodes, links }));
+    xhr.send(JSON.stringify({ nodes, access_links: accessLinks }));
   } catch (e) {
     // best effort — nothing we can do on unload
   }
@@ -854,7 +846,7 @@ async function saveMap() {
   // Always save to localStorage as backup
   try {
     localStorage.setItem('nm-unsaved-nodes', JSON.stringify(nodes));
-    localStorage.setItem('nm-unsaved-links', JSON.stringify(links));
+    localStorage.setItem('nm-unsaved-access', JSON.stringify(accessLinks));
   } catch {}
 
   _lastSaveAttempt = Date.now();
@@ -862,7 +854,7 @@ async function saveMap() {
     const res = await apiFetch('/api/map/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodes, links, cloud }),
+      body: JSON.stringify({ nodes, access_links: accessLinks, cloud }),
     });
     if (res.ok) {
       _saveFailures = 0;
@@ -883,13 +875,11 @@ async function saveMap() {
 function restoreFromLocalStorage() {
   try {
     const nodesStr = localStorage.getItem('nm-unsaved-nodes');
-    const linksStr = localStorage.getItem('nm-unsaved-links');
-    if (nodesStr && linksStr) {
+    if (nodesStr) {
       const localNodes = JSON.parse(nodesStr);
-      const localLinks = JSON.parse(linksStr);
+      accessLinks = JSON.parse(localStorage.getItem('nm-unsaved-access') || '[]');
       if (localNodes.length > 0) {
         nodes = localNodes;
-        links = localLinks;
         return true;
       }
     }
@@ -903,9 +893,527 @@ function restoreFromLocalStorage() {
 function renderAll() {
   renderNodes();
   renderCloud();
-  renderLinks();
+  renderAccessLinks();
+  renderAccessPanel();
   updateViewport();
   updateMinimap();
+}
+
+// ═══════════════════════════════════════════
+//  ACCESS LINKS (связи-доступа) — стрелки вместо топологических связей
+// ═══════════════════════════════════════════
+const ACCESS_COLORS = { allow: '#3fb950', deny: '#f85149' };
+// Цвет производных сервисных связей (членство в сервис-группе) — отдельный
+// от allow/deny, чтобы связь «комп → сервер по группе» не путалась с явной.
+const SERVICE_COLOR = '#58a6ff';
+
+// ═══════════════════════════════════════════
+//  СЕРВИСНЫЕ СВЯЗИ (членство в сервис-группе)
+// ═══════════════════════════════════════════
+
+// Сервис-группы источника, совпадающие с сервис-группами цели. Связь
+// «источник → цель» существует, когда группа источника входит в group
+// сервисов цели. Возвращает список совпавших групп (пустой = связи нет).
+function serviceGroupOverlap(srcGroups, dstServices) {
+  const svcGroups = new Set();
+  (dstServices || []).forEach(s => {
+    if (s && s.group) svcGroups.add(String(s.group).trim());
+  });
+  return (srcGroups || []).map(g => String(g).trim()).filter(g => svcGroups.has(g));
+}
+
+// Производные сервисные связи: для каждой упорядоченной пары узлов A→B, где
+// группы A пересекаются с сервис-группами B. НЕ хранятся в accessLinks —
+// вычисляются из членства в группах при каждом рендере (появляются сами).
+function computeServiceConnections() {
+  const out = [];
+  for (const a of nodes) {
+    for (const b of nodes) {
+      if (a.id === b.id) continue;
+      const overlap = serviceGroupOverlap(a.groups, b.services);
+      if (overlap.length) out.push({ from: a.label, to: b.label, groups: overlap });
+    }
+  }
+  return out;
+}
+
+// Удаление сервисной связи A→B: вырезать из groups узла A все группы,
+// совпадающие с сервис-группами узла B. Узел теряет доступ ко ВСЕМ серверам
+// с этими сервис-группами: группа зашита в сертификат целиком, точечный отзыв
+// отдельной пары невозможен. Сохранение через saveMap → /api/map/import.
+function revokeServiceAccess(srcLabel, dstLabel) {
+  const src = nodes.find(n => n.label === srcLabel);
+  const dst = nodes.find(n => n.label === dstLabel);
+  if (!src || !dst) return;
+  const overlap = serviceGroupOverlap(src.groups, dst.services);
+  if (!overlap.length) return;
+  src.groups = (src.groups || []).filter(g => !overlap.includes(String(g).trim()));
+  saveMap(); renderAll(); showStatus('Service access revoked', true);
+}
+
+// Геометрия кривой Безье между двумя точками (та же математика контрольных
+// точек, что в рендере accessLinks): путь d + истинная середина кривой t=0.5
+// для кнопки ✕ (кнопка на середине хорды висела бы вне изогнутой линии).
+function linkBezierGeometry(src, tgt, sourceSide, targetSide) {
+  const dx = tgt.x - src.x, dy = tgt.y - src.y;
+  const absDx = Math.abs(dx), absDy = Math.abs(dy);
+  let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
+  if (absDx > absDy) {
+    const offset = Math.max(40, absDy * 0.3);
+    cp1x = src.x + dx * 0.4;
+    if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
+    else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
+    cp2x = tgt.x - dx * 0.4;
+    if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
+    else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
+  } else {
+    const offset = Math.max(40, absDx * 0.3);
+    if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
+    else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
+    cp1y = src.y + dy * 0.4;
+    cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
+    cp2y = tgt.y - dx * 0.4;
+  }
+  const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
+  const cmx = 0.125 * src.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * tgt.x;
+  const cmy = 0.125 * src.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * tgt.y;
+  return { d, cmx, cmy };
+}
+
+// Кнопка ✕ на связи (тёмный rect с рамкой, стиль .link-del-btn). onClick —
+// действие при клике: удаление записи accessLinks или отзыв сервис-группы.
+function createLinkDelButton(NS, cmx, cmy, tooltip, onClick) {
+  const delGroup = document.createElementNS(NS, 'g');
+  delGroup.setAttribute('class', 'link-del-btn');
+  delGroup.style.cursor = 'pointer';
+  delGroup.style.transform = `translate(${cmx - 10}px, ${cmy - 10}px)`;
+  delGroup.setAttribute('data-tooltip', tooltip);
+  const delBtn = document.createElementNS(NS, 'rect');
+  delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
+  delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
+  delBtn.setAttribute('rx', '4');
+  delBtn.setAttribute('fill', cssVar('--surface'));
+  delBtn.setAttribute('stroke', cssVar('--border'));
+  delBtn.setAttribute('stroke-width', '1');
+  delBtn.setAttribute('pointer-events', 'all');
+  const delText = document.createElementNS(NS, 'text');
+  delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
+  delText.setAttribute('text-anchor', 'middle');
+  delText.setAttribute('fill', cssVar('--text-dim'));
+  delText.setAttribute('font-size', '12');
+  delText.setAttribute('font-weight', '600');
+  delText.setAttribute('pointer-events', 'none');
+  delText.textContent = '✕';
+  delGroup.addEventListener('mouseenter', () => {
+    delBtn.setAttribute('fill', cssVar('--surface-hover'));
+    delBtn.setAttribute('stroke', cssVar('--border-light'));
+    delText.setAttribute('fill', cssVar('--red'));
+  });
+  delGroup.addEventListener('mouseleave', () => {
+    delBtn.setAttribute('fill', cssVar('--surface'));
+    delBtn.setAttribute('stroke', cssVar('--border'));
+    delText.setAttribute('fill', cssVar('--text-dim'));
+  });
+  delGroup.addEventListener('click', e => {
+    e.stopPropagation();
+    onClick();
+  });
+  delGroup.appendChild(delBtn);
+  delGroup.appendChild(delText);
+  return delGroup;
+}
+
+function renderAccessLinks() {
+  svgLayer.innerHTML = '';
+  const serviceConns = computeServiceConnections();
+  if (!accessLinks.length && !serviceConns.length) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  // Маркеры-наконечники стрелок для каждого цвета (включая сервисные связи)
+  const defs = document.createElementNS(NS, 'defs');
+  const markerColors = Object.assign({}, ACCESS_COLORS, { service: SERVICE_COLOR });
+  for (const [action, color] of Object.entries(markerColors)) {
+    const marker = document.createElementNS(NS, 'marker');
+    marker.setAttribute('id', 'arrow-' + action);
+    marker.setAttribute('viewBox', '0 0 10 10');
+    marker.setAttribute('refX', '9');
+    marker.setAttribute('refY', '5');
+    marker.setAttribute('markerWidth', '7');
+    marker.setAttribute('markerHeight', '7');
+    marker.setAttribute('orient', 'auto-start-reverse');
+    const head = document.createElementNS(NS, 'path');
+    head.setAttribute('d', 'M0,0 L10,5 L0,10 z');
+    head.setAttribute('fill', color);
+    marker.appendChild(head);
+    defs.appendChild(marker);
+  }
+  svgLayer.appendChild(defs);
+
+  const nodeByLabel = {};
+  nodes.forEach(n => { nodeByLabel[n.label] = n; });
+
+  accessLinks.forEach(link => {
+    // Резолв источника/цели: узел по label или облако '__cloud__'
+    const srcId = link.from === '__cloud__' ? '__cloud__' : nodeByLabel[link.from] ? nodeByLabel[link.from].id : null;
+    const tgtId = link.to === '__cloud__' ? '__cloud__' : nodeByLabel[link.to] ? nodeByLabel[link.to].id : null;
+    if (!srcId || !tgtId) return; // висячая связь (узел удалён) — не рисуем
+    const { sourceSide, targetSide } = getClosestSides(srcId, tgtId);
+    const src = getConnPoint(srcId, sourceSide);
+    const tgt = getConnPoint(tgtId, targetSide);
+    const action = link.action === 'deny' ? 'deny' : 'allow';
+    const color = ACCESS_COLORS[action];
+
+    // Кривая Безье — та же математика контрольных точек, что в старой топологии
+    const dx = tgt.x - src.x, dy = tgt.y - src.y;
+    const absDx = Math.abs(dx), absDy = Math.abs(dy);
+    let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
+    if (absDx > absDy) {
+      const offset = Math.max(40, absDy * 0.3);
+      cp1x = src.x + dx * 0.4;
+      if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
+      else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
+      cp2x = tgt.x - dx * 0.4;
+      if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
+      else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
+    } else {
+      const offset = Math.max(40, absDx * 0.3);
+      if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
+      else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
+      cp1y = src.y + dy * 0.4;
+      cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
+      cp2y = tgt.y - dx * 0.4;
+    }
+    const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
+
+    // Группа — переиспользую CSS топологии: .link-group:hover показывает кнопку ✕
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('class', 'link-group');
+    group.dataset.linkId = link.id;
+
+    // Невидимый толстый hitPath — удобная цель ховера для тонкой стрелки
+    const hitPath = document.createElementNS(NS, 'path');
+    hitPath.setAttribute('d', d);
+    hitPath.setAttribute('stroke', 'transparent');
+    hitPath.setAttribute('stroke-width', '16');
+    hitPath.setAttribute('fill', 'none');
+    hitPath.setAttribute('pointer-events', 'stroke');
+    hitPath.style.cursor = 'pointer';
+    hitPath.addEventListener('mousedown', e => e.stopPropagation());
+    group.appendChild(hitPath);
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'link-path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', action === 'deny' ? '2' : '2.5');
+    path.setAttribute('fill', 'none');
+    if (action === 'deny') path.setAttribute('stroke-dasharray', '6,4');
+    path.setAttribute('opacity', '0.85');
+    path.setAttribute('marker-end', 'url(#arrow-' + action + ')');
+    path.setAttribute('pointer-events', 'none');
+    group.appendChild(path);
+
+    // Истинная середина кривой Безье (t=0.5), а не середина хорды: кривая
+    // выгибается в сторону от хорды, и ✕ по середине хорды висел бы ВНЕ линии —
+    // при наведении курсора на него она покидала зону hover (hitPath у кривой)
+    // и кнопка исчезала до клика.
+    const cmx = 0.125 * src.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * tgt.x;
+    const cmy = 0.125 * src.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * tgt.y;
+    // Подпись портов над кривой (any — без подписи)
+    const ports = String(link.ports || 'any');
+    if (ports !== 'any') {
+      const label = document.createElementNS(NS, 'text');
+      label.setAttribute('x', cmx);
+      label.setAttribute('y', cmy - 12);
+      label.setAttribute('text-anchor', 'middle');
+      label.setAttribute('fill', color);
+      label.setAttribute('font-size', '10');
+      label.setAttribute('font-family', 'monospace');
+      label.setAttribute('paint-order', 'stroke');
+      label.setAttribute('stroke', '#0d1117');
+      label.setAttribute('stroke-width', '3');
+      label.setAttribute('pointer-events', 'none');
+      label.textContent = ports;
+      group.appendChild(label);
+    }
+
+    // Кнопка удаления ✕ — по центру НА кривой (t=0.5), видна при ховере на
+    // .link-group; лежит поверх hitPath, поэтому курсор не теряет hover по пути
+    const delGroup = document.createElementNS(NS, 'g');
+    delGroup.setAttribute('class', 'link-del-btn');
+    delGroup.style.cursor = 'pointer';
+    delGroup.style.transform = `translate(${cmx - 10}px, ${cmy - 10}px)`;
+    delGroup.setAttribute('data-tooltip', 'Delete access link');
+    const delBtn = document.createElementNS(NS, 'rect');
+    delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
+    delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
+    delBtn.setAttribute('rx', '4');
+    delBtn.setAttribute('fill', cssVar('--surface'));
+    delBtn.setAttribute('stroke', cssVar('--border'));
+    delBtn.setAttribute('stroke-width', '1');
+    delBtn.setAttribute('pointer-events', 'all');
+    const delText = document.createElementNS(NS, 'text');
+    delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
+    delText.setAttribute('text-anchor', 'middle');
+    delText.setAttribute('fill', cssVar('--text-dim'));
+    delText.setAttribute('font-size', '12');
+    delText.setAttribute('font-weight', '600');
+    delText.setAttribute('pointer-events', 'none');
+    delText.textContent = '✕';
+    delGroup.addEventListener('mouseenter', () => {
+      delBtn.setAttribute('fill', cssVar('--surface-hover'));
+      delBtn.setAttribute('stroke', cssVar('--border-light'));
+      delText.setAttribute('fill', cssVar('--red'));
+    });
+    delGroup.addEventListener('mouseleave', () => {
+      delBtn.setAttribute('fill', cssVar('--surface'));
+      delBtn.setAttribute('stroke', cssVar('--border'));
+      delText.setAttribute('fill', cssVar('--text-dim'));
+    });
+    delGroup.addEventListener('click', e => {
+      e.stopPropagation();
+      accessLinks = accessLinks.filter(l => l.id !== link.id);
+      saveMap(); renderAll(); showStatus('Access link deleted', true);
+    });
+    delGroup.appendChild(delBtn);
+    delGroup.appendChild(delText);
+    group.appendChild(delGroup);
+
+    svgLayer.appendChild(group);
+  });
+
+  // Производные сервисные связи (членство в сервис-группе): рисуются поверх
+  // явных accessLinks. ✕ отзывает сервис-группу у источника (revokeServiceAccess)
+  // — узел теряет доступ ко всем серверам с этой сервис-группой.
+  serviceConns.forEach(conn => {
+    const srcNode = nodeByLabel[conn.from];
+    const tgtNode = nodeByLabel[conn.to];
+    if (!srcNode || !tgtNode) return;
+    const { sourceSide, targetSide } = getClosestSides(srcNode.id, tgtNode.id);
+    const src = getConnPoint(srcNode.id, sourceSide);
+    const tgt = getConnPoint(tgtNode.id, targetSide);
+    const { d, cmx, cmy } = linkBezierGeometry(src, tgt, sourceSide, targetSide);
+
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('class', 'link-group');
+    group.dataset.linkId = 'svc:' + conn.from + '->' + conn.to;
+
+    const hitPath = document.createElementNS(NS, 'path');
+    hitPath.setAttribute('d', d);
+    hitPath.setAttribute('stroke', 'transparent');
+    hitPath.setAttribute('stroke-width', '16');
+    hitPath.setAttribute('fill', 'none');
+    hitPath.setAttribute('pointer-events', 'stroke');
+    hitPath.style.cursor = 'pointer';
+    hitPath.addEventListener('mousedown', e => e.stopPropagation());
+    group.appendChild(hitPath);
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'link-path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', SERVICE_COLOR);
+    path.setAttribute('stroke-width', '2.5');
+    path.setAttribute('fill', 'none');
+    path.setAttribute('opacity', '0.85');
+    path.setAttribute('marker-end', 'url(#arrow-service)');
+    path.setAttribute('pointer-events', 'none');
+    group.appendChild(path);
+
+    // Подпись: сервис-группа(ы), дающие доступ
+    const label = document.createElementNS(NS, 'text');
+    label.setAttribute('x', cmx);
+    label.setAttribute('y', cmy - 12);
+    label.setAttribute('text-anchor', 'middle');
+    label.setAttribute('fill', SERVICE_COLOR);
+    label.setAttribute('font-size', '10');
+    label.setAttribute('font-family', 'monospace');
+    label.setAttribute('paint-order', 'stroke');
+    label.setAttribute('stroke', '#0d1117');
+    label.setAttribute('stroke-width', '3');
+    label.setAttribute('pointer-events', 'none');
+    label.textContent = conn.groups.join(', ');
+    group.appendChild(label);
+
+    const delGroup = createLinkDelButton(NS, cmx, cmy, 'Revoke service group', () => {
+      revokeServiceAccess(conn.from, conn.to);
+    });
+    group.appendChild(delGroup);
+
+    svgLayer.appendChild(group);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  ACCESS PANEL (панель связей-доступа по фокус-узлу)
+// ═══════════════════════════════════════════
+
+// Сервисный авто-доступ A→B — UI-эвристика по сервисной модели бэкенда
+// (build_inbound_rules_for_node, config/generator.py). Общие группы
+// больше НЕ дают доступ (фикс «все ко всем») — доступ дают сервисы B, чья
+// сервис-группа входит в группы A, либо админ (если у B не выключен admin_access).
+function groupReachable(aLabel, bLabel) {
+  const a = nodes.find(n => n.label === aLabel);
+  const b = nodes.find(n => n.label === bLabel);
+  if (!a || !b) return null;
+  const aGroups = a.groups || [];
+  // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
+  const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
+  if (b.is_lh) {
+    // Маяк: только админ (group: admin) → any. 80/443 убраны — веб-порты не
+    // протокол Nebula (discovery/handshake идут по UDP listen.port), не-админу
+    // к маяку доступа нет.
+    return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : null;
+  }
+  // Админ-доступ к B (если не выключен флагом admin_access и нет deny-связи)
+  if (aGroups.includes('admin') && b.admin_access !== false && !deny) return { ports: 'any', proto: 'any' };
+  // Сервисы B, чья сервис-группа входит в группы A
+  const matched = (b.services || []).filter(s => aGroups.includes(s.group));
+  if (!matched.length) return null;
+  const ports = [];
+  const protos = new Set();
+  matched.forEach(s => {
+    protos.add(s.proto || 'any');
+    String(s.ports || 'any').split(',').forEach(p => { p = p.trim(); if (p && !ports.includes(p)) ports.push(p); });
+  });
+  const proto = protos.size === 1 ? [...protos][0] : 'any';
+  return { ports: ports.length ? ports.join(',') : 'any', proto };
+}
+
+// Эффективный доступ A→B = сервисный/админ reach ИЛИ allow-связь, минус deny-связь.
+// Зеркало генерации: групповые правила (сервисы/админ) deny НЕ исключает (правила
+// групп Nebula широкие), deny исключает только per-node allow-связь.
+function effectiveAccess(aLabel, bLabel) {
+  const reach = groupReachable(aLabel, bLabel);
+  if (reach) return { allowed: true, ports: reach.ports };
+  const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
+  const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
+  if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
+  if (deny) return { allowed: false, explicit: true };
+  return { allowed: false, explicit: false };
+}
+
+// D8: авто-связи админа — ЯВНЫЕ стрелки админ->узел в accessLinks. Админ
+// «видит» все узлы: связь между каждым админ-узлом и каждым обычным узлом.
+// При создании узла добавляются связи между ним и админ-узлами (для обычного
+// узла — если админ-доступ не выключен флагом admin_access).
+function pushAdminLink(from, to) {
+  const exists = accessLinks.some(l => l.from === from && l.to === to && l.action === 'allow');
+  if (!exists) accessLinks.push({ id: crypto.randomUUID(), from, to, action: 'allow', ports: 'any', proto: 'any' });
+}
+function syncAdminLinks(node) {
+  const isAdmin = n => (n.groups || []).includes('admin');
+  if (isAdmin(node)) {
+    // узел — админ: он должен видеть все обычные узлы
+    nodes.forEach(other => {
+      if (other.id !== node.id && !isAdmin(other)) pushAdminLink(node.label, other.label);
+    });
+  } else if (node.admin_access !== false) {
+    // узел обычный и админ-доступ включён: админ-узлы должны его видеть
+    nodes.forEach(other => {
+      if (other.id !== node.id && isAdmin(other)) pushAdminLink(other.label, node.label);
+    });
+  }
+}
+
+function renderAccessPanel() {
+  const panel = document.getElementById('access-panel');
+  if (!panel) return;
+  const n = selectedNodeId ? nodes.find(x => x.id === selectedNodeId) : null;
+  if (!n) { panel.classList.remove('open'); panel.innerHTML = ''; panel.onclick = null; return; }
+
+  const canTo = [], canFrom = [], denied = [];
+  let blocked = 0;
+  nodes.forEach(o => {
+    if (o.id === n.id) return;
+    const a1 = effectiveAccess(n.label, o.label);
+    const a2 = effectiveAccess(o.label, n.label);
+    if (a1.allowed) canTo.push({ o, a: a1 });
+    else if (a1.explicit) denied.push({ from: n.label, to: o.label });
+    else blocked++;
+    if (a2.allowed) canFrom.push({ o, a: a2 });
+    else if (a2.explicit) denied.push({ from: o.label, to: n.label });
+    else blocked++;
+  });
+
+  const portsTxt = p => (p === 'any' ? 'any port' : p);
+  let html = '<h2>' + esc(n.label) + '</h2>' +
+    '<div class="sub">' + esc(n.ip_nebula || n.ip_public || '—') +
+    (n.groups && n.groups.length ? ' · ' + esc(n.groups.join(', ')) : ' · no groups') + '</div>';
+
+  html += '<div class="panel-section"><h3>Can access</h3>';
+  if (!canTo.length) html += '<div class="empty-note">no nodes — all denied</div>';
+  canTo.forEach(c => {
+    html += '<div class="access-row"><span class="dot green"></span>' +
+      '<span class="name">' + esc(c.o.label) + '</span>' +
+      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
+      '<button class="deny" data-act="revoke" data-from="' + n.label + '" data-to="' + c.o.label + '">deny</button></div>';
+  });
+  html += '</div>';
+
+  html += '<div class="panel-section"><h3>Accessible by</h3>';
+  if (!canFrom.length) html += '<div class="empty-note">nobody — denied by default</div>';
+  canFrom.forEach(c => {
+    html += '<div class="access-row"><span class="dot green"></span>' +
+      '<span class="name">' + esc(c.o.label) + '</span>' +
+      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
+      '<button class="deny" data-act="revoke" data-from="' + c.o.label + '" data-to="' + n.label + '">deny</button></div>';
+  });
+  html += '</div>';
+
+  if (denied.length) {
+    html += '<div class="panel-section"><h3>Explicitly denied</h3>';
+    denied.forEach(d => {
+      html += '<div class="access-row"><span class="dot red"></span>' +
+        '<span class="name">' + esc(d.from) + ' → ' + esc(d.to) + '</span>' +
+        '<button class="remove" data-act="remove" data-from="' + d.from + '" data-to="' + d.to + '">remove</button></div>';
+    });
+    html += '</div>';
+  }
+
+  const others = nodes.filter(o => o.id !== n.id);
+  html += '<div class="panel-section"><h3>Grant access to me</h3>' +
+    '<div class="grant-row"><select id="grant-select">' +
+    others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
+    '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+
+  html += '<div class="default-note">' + blocked + ' more connections denied by default (no shared access, no explicit rules).</div>';
+
+  panel.innerHTML = html;
+  panel.classList.add('open');
+
+  // Делегирование: один обработчик на все кнопки панели (без inline onclick).
+  panel.onclick = e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'revoke') revokeAccess(btn.dataset.from, btn.dataset.to);
+    else if (act === 'remove') clearDeny(btn.dataset.from, btn.dataset.to);
+    else if (act === 'grant') grantAccess(btn.dataset.to);
+  };
+}
+
+// revoke — запретить разрешённую пару: allow-связь → deny, либо создать deny-связь.
+function revokeAccess(srcLabel, dstLabel) {
+  const existing = accessLinks.find(l => l.from === srcLabel && l.to === dstLabel);
+  if (existing) existing.action = 'deny';
+  else accessLinks.push({ id: crypto.randomUUID(), from: srcLabel, to: dstLabel, action: 'deny', ports: 'any', proto: 'any' });
+  saveMap(); renderAll(); showStatus('Access denied', true);
+}
+
+// clearDeny — убрать deny-связь (восстановить доступ по умолчанию/группам).
+function clearDeny(srcLabel, dstLabel) {
+  accessLinks = accessLinks.filter(l => !(l.from === srcLabel && l.to === dstLabel && l.action === 'deny'));
+  saveMap(); renderAll(); showStatus('Deny removed', true);
+}
+
+// grant — разрешить выбранному узлу доступ к фокус-узлу.
+function grantAccess(dstLabel) {
+  const sel = document.getElementById('grant-select');
+  if (!sel) return;
+  const srcLabel = sel.value;
+  const existing = accessLinks.find(l => l.from === srcLabel && l.to === dstLabel);
+  if (existing) existing.action = 'allow';
+  else accessLinks.push({ id: crypto.randomUUID(), from: srcLabel, to: dstLabel, action: 'allow', ports: 'any', proto: 'any' });
+  saveMap(); renderAll(); showStatus('Access granted', true);
 }
 
 function updateViewport() {
@@ -925,11 +1433,12 @@ function renderNodes() {
     const has_nebula = n.has_nebula ?? (n.ip_nebula || n.ipv6_nebula);
     const icon = ICONS[n.type] || ICONS.other;
     const v4_attr = n.ip_nebula ? ` data-ip="${String(n.ip_nebula).split('/')[0]}"` : '';
+    const v6_attr = n.ipv6_nebula ? ` data-ip="${String(n.ipv6_nebula).split('/')[0]}"` : '';
     const lan_attr = n.ip_local ? ` data-ip="${String(n.ip_local).split('/')[0]}"` : '';
     const pub_attr = n.ip_public ? ` data-ip="${String(n.ip_public).split('/')[0]}"` : '';
     const nebula_rows = has_nebula ? `
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${esc(n.ip_nebula) || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + esc(n.port_nebula) + '</span>' : ''}</span></div>
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${esc(n.ipv6_nebula) || '—'}</span></span></div>` : `
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span${v6_attr}>${esc(n.ipv6_nebula) || '—'}</span></span></div>` : `
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${esc(n.ip_local) || '—'}</span></span></div>`;
     const lh_readonly = SERVER_ROLE === 'network' && n.is_lh;
     const can_deploy = has_nebula && (n.ssh_target || n.is_local) && !lh_readonly;
@@ -939,6 +1448,9 @@ function renderNodes() {
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target && !lh_readonly) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
+    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа)
+    const accOut = nodes.filter(o => o.id !== n.id && effectiveAccess(n.label, o.label).allowed).length;
+    const accIn = nodes.filter(o => o.id !== n.id && effectiveAccess(o.label, n.label).allowed).length;
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
     if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);
@@ -957,6 +1469,7 @@ function renderNodes() {
       ${nebula_rows}
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span${pub_attr}>${esc(n.ip_public) || '—'}</span></span></div>
       ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${esc(n.groups.join(', '))}</span></span></div>` : ''}
+      ${(accOut || accIn) ? `<div class="node-body"><span class="ip-col"><span class="ip-label">acc</span><span data-tooltip="Can access → / Accessible by ←">→ ${accOut} · ← ${accIn}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
         ${download_button}
@@ -987,227 +1500,6 @@ function renderNodes() {
     });
     canvas.appendChild(el);
   });
-}
-
-function renderLinks() {
-  svgLayer.innerHTML = '';
-  links.forEach(link => {
-    const { sourceSide, targetSide } = getClosestSides(link.source, link.target);
-    const src = getConnPoint(link.source, sourceSide);
-    const tgt = getConnPoint(link.target, targetSide);
-    const isDashed = isLinkDashed(link);
-    const color = LINK_COLORS[link.type] || '#27ae60';
-    const dx = tgt.x - src.x, dy = tgt.y - src.y;
-    const absDx = Math.abs(dx), absDy = Math.abs(dy);
-
-    let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
-    if (absDx > absDy) {
-      const offset = Math.max(40, absDy * 0.3);
-      cp1x = src.x + dx * 0.4;
-      // Source corner: add vertical offset
-      if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
-      else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
-      cp2x = tgt.x - dx * 0.4;
-      // Target corner: add vertical offset
-      if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
-      else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
-    } else {
-      const offset = Math.max(40, absDx * 0.3);
-      // Source corner: add horizontal offset
-      if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
-      else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
-      cp1y = src.y + dy * 0.4;
-      cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
-      // Target corner: add horizontal offset
-      if (targetSide === 'tl' || targetSide === 'tr') cp2x = tgt.x + (targetSide === 'tr' ? offset : -offset);
-      cp2y = tgt.y - dy * 0.4;
-    }
-    const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
-
-    const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    group.setAttribute('class', 'link-group');
-    group.dataset.linkId = link.id;
-
-    const hitPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    hitPath.setAttribute('d', d);
-    hitPath.setAttribute('stroke', 'transparent');
-    hitPath.setAttribute('stroke-width', '16');
-    hitPath.setAttribute('fill', 'none');
-    hitPath.setAttribute('pointer-events', 'stroke');
-    hitPath.style.cursor = 'pointer';
-    hitPath.addEventListener('mousedown', e => e.stopPropagation());
-
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    path.setAttribute('class', 'link-path');
-    path.setAttribute('d', d);
-    path.setAttribute('stroke', color);
-    path.setAttribute('stroke-width', '3');
-    path.setAttribute('fill', 'none');
-    path.setAttribute('stroke-dasharray', isDashed ? '8,6' : 'none');
-    path.setAttribute('opacity', '0.8');
-    path.setAttribute('pointer-events', 'none');
-
-    group.appendChild(hitPath);
-    group.appendChild(path);
-
-    if (link.source_label || link.target_label) {
-      const isLeft = sourceSide === 'left';
-      const isTop = sourceSide === 'top';
-
-      // Source label — positioned relative to source card
-      if (link.source_label) {
-        let sx, sy, anchor;
-        if (isLeft) { sx = src.x - 20; sy = src.y; anchor = 'end'; }
-        else if (sourceSide === 'right') { sx = src.x + 20; sy = src.y; anchor = 'start'; }
-        else if (isTop) { sx = src.x; sy = src.y - 20; anchor = 'middle'; }
-        else { sx = src.x; sy = src.y + 20; anchor = 'middle'; }
-        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        labelEl.setAttribute('x', sx);
-        labelEl.setAttribute('y', sy + 4);
-        labelEl.setAttribute('text-anchor', anchor);
-        labelEl.setAttribute('fill', color);
-        labelEl.setAttribute('font-size', '11');
-        labelEl.setAttribute('font-family', 'monospace');
-        labelEl.setAttribute('pointer-events', 'none');
-        labelEl.textContent = link.source_label;
-        group.appendChild(labelEl);
-      }
-
-      // Target label — positioned relative to target card
-      if (link.target_label) {
-        const tgtSides = ['top', 'bottom', 'left', 'right'];
-        let tx, ty, anchor;
-        if (isLeft) { tx = tgt.x + 20; ty = tgt.y; anchor = 'start'; }
-        else if (sourceSide === 'right') { tx = tgt.x - 20; ty = tgt.y; anchor = 'end'; }
-        else if (isTop) { tx = tgt.x; ty = tgt.y + 20; anchor = 'middle'; }
-        else { tx = tgt.x; ty = tgt.y - 20; anchor = 'middle'; }
-        const labelEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-        labelEl.setAttribute('x', tx);
-        labelEl.setAttribute('y', ty + 4);
-        labelEl.setAttribute('text-anchor', anchor);
-        labelEl.setAttribute('fill', color);
-        labelEl.setAttribute('font-size', '11');
-        labelEl.setAttribute('font-family', 'monospace');
-        labelEl.setAttribute('pointer-events', 'none');
-        labelEl.textContent = link.target_label;
-        group.appendChild(labelEl);
-      }
-    }
-
-    hitPath.addEventListener('click', e => {
-      if (e.target.closest('.link-del-btn') || e.target.closest('.link-edit-btn')) return;
-      e.stopPropagation();
-      let px = e.clientX, py = e.clientY;
-      if (px + 220 > window.innerWidth) px = window.innerWidth - 220;
-      if (py + 100 > window.innerHeight) py = window.innerHeight - 100;
-      linkPopup.style.left = px + 'px';
-      linkPopup.style.top = py + 'px';
-      linkPopup.classList.add('open');
-      editingLink = link;
-    });
-    hitPath.addEventListener('dblclick', e => { e.stopPropagation(); editLink(); });
-
-    const midX = (src.x + tgt.x) / 2, midY = (cp1y + cp2y) / 2;
-    const delGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    delGroup.setAttribute('class', 'link-del-btn');
-    delGroup.style.cursor = 'pointer';
-    delGroup.style.transform = `translate(${midX + 14}px, ${midY - 10}px)`;
-    delGroup.setAttribute('data-tooltip', 'Delete link');
-
-    const delBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
-    delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
-    delBtn.setAttribute('rx', '4');
-    delBtn.setAttribute('fill', cssVar('--surface'));
-    delBtn.setAttribute('stroke', cssVar('--border'));
-    delBtn.setAttribute('stroke-width', '1');
-    delBtn.setAttribute('pointer-events', 'all');
-
-    const delText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
-    delText.setAttribute('text-anchor', 'middle');
-    delText.setAttribute('fill', cssVar('--text-dim'));
-    delText.setAttribute('font-size', '12');
-    delText.setAttribute('font-weight', '600');
-    delText.setAttribute('pointer-events', 'none');
-    delText.textContent = '✕';
-
-    delGroup.addEventListener('mouseenter', () => {
-      delBtn.setAttribute('fill', cssVar('--surface-hover'));
-      delBtn.setAttribute('stroke', cssVar('--border-light'));
-      delText.setAttribute('fill', cssVar('--red'));
-    });
-    delGroup.addEventListener('mouseleave', () => {
-      delBtn.setAttribute('fill', cssVar('--surface'));
-      delBtn.setAttribute('stroke', cssVar('--border'));
-      delText.setAttribute('fill', cssVar('--text-dim'));
-    });
-    delGroup.addEventListener('click', e => {
-      e.stopPropagation();
-      links = links.filter(l => l.id !== link.id);
-      saveMap(); renderAll(); showStatus('Link deleted', true);
-    });
-
-    delGroup.appendChild(delBtn);
-    delGroup.appendChild(delText);
-    group.appendChild(delGroup);
-
-    /* ── Edit button on hover ── */
-    const editGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    editGroup.setAttribute('class', 'link-edit-btn');
-    editGroup.style.cursor = 'pointer';
-    editGroup.style.transform = `translate(${midX - 24}px, ${midY - 10}px)`;
-    editGroup.setAttribute('data-tooltip', 'Edit link');
-
-    const editBtn = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    editBtn.setAttribute('x', '0'); editBtn.setAttribute('y', '0');
-    editBtn.setAttribute('width', '20'); editBtn.setAttribute('height', '20');
-    editBtn.setAttribute('rx', '4');
-    editBtn.setAttribute('fill', cssVar('--surface'));
-    editBtn.setAttribute('stroke', cssVar('--border'));
-    editBtn.setAttribute('stroke-width', '1');
-    editBtn.setAttribute('pointer-events', 'all');
-
-    const editText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    editText.setAttribute('x', '10'); editText.setAttribute('y', '14');
-    editText.setAttribute('text-anchor', 'middle');
-    editText.setAttribute('fill', cssVar('--text-dim'));
-    editText.setAttribute('font-size', '11');
-    editText.setAttribute('font-weight', '600');
-    editText.setAttribute('pointer-events', 'none');
-    editText.textContent = '✎';
-
-    editGroup.addEventListener('mouseenter', () => {
-      editBtn.setAttribute('fill', cssVar('--surface-hover'));
-      editBtn.setAttribute('stroke', cssVar('--border-light'));
-      editText.setAttribute('fill', cssVar('--accent'));
-    });
-    editGroup.addEventListener('mouseleave', () => {
-      editBtn.setAttribute('fill', cssVar('--surface'));
-      editBtn.setAttribute('stroke', cssVar('--border'));
-      editText.setAttribute('fill', cssVar('--text-dim'));
-    });
-    editGroup.addEventListener('click', e => {
-      e.stopPropagation();
-      editingLink = link;
-      editLink();
-    });
-
-    editGroup.appendChild(editBtn);
-    editGroup.appendChild(editText);
-    group.appendChild(editGroup);
-    svgLayer.appendChild(group);
-  });
-
-  let defs = svgLayer.querySelector('defs');
-  if (!defs) { defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs'); svgLayer.insertBefore(defs, svgLayer.firstChild); }
-  defs.innerHTML = `
-    <marker id="arrow-green" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <path d="M0,0 L8,3 L0,6 Z" fill="#27ae60" opacity="0.8"/>
-    </marker>
-    <marker id="arrow-blue" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
-      <path d="M0,0 L8,3 L0,6 Z" fill="#2980b9" opacity="0.8"/>
-    </marker>`;
 }
 
 function renderLinkPreview(mx, my) {
@@ -1242,7 +1534,6 @@ function clearLinkPreview() {
     });
   }
   linkMode = false; linkSourceNode = null; linkSourceSide = null;
-  hideLinkTypePicker();
 }
 
 // ═══════════════════════════════════════════
@@ -1268,14 +1559,6 @@ function updateMinimap() {
   const scale = Math.min(mw / rangeX, mh / rangeY);
   const offX = (mw - rangeX * scale) / 2, offY = (mh - rangeY * scale) / 2;
   function toMM(wx, wy) { return { x: (wx - minX + pad) * scale + offX, y: (wy - minY + pad) * scale + offY }; }
-  links.forEach(link => {
-    const { sourceSide: ss, targetSide: ts } = getClosestSides(link.source, link.target);
-    const s = toMM(getConnPoint(link.source, ss).x, getConnPoint(link.source, ss).y);
-    const t = toMM(getConnPoint(link.target, ts).x, getConnPoint(link.target, ts).y);
-    minimapCtx.strokeStyle = LINK_COLORS[link.type] || '#27ae60';
-    minimapCtx.lineWidth = 1;
-    minimapCtx.beginPath(); minimapCtx.moveTo(s.x, s.y); minimapCtx.lineTo(t.x, t.y); minimapCtx.stroke();
-  });
   nodes.forEach(n => {
     const p = toMM(n.x, n.y);
     minimapCtx.fillStyle = NODE_COLORS[n.type] || '#4a90d9';
@@ -1316,7 +1599,7 @@ function onNodeMouseDown(e, node) {
 }
 
 wrap.addEventListener('mousedown', e => {
-  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group')) return;
+  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
   panStart = { x: e.clientX - panX, y: e.clientY - panY };
   isPanning = true;
   selectedNodeId = null;
@@ -1339,7 +1622,7 @@ document.addEventListener('mousemove', e => {
     dragNode.x = nx; dragNode.y = ny;
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
-    renderLinks(); updateMinimap();
+    renderAccessLinks(); updateMinimap();
   }
 });
 
@@ -1349,31 +1632,28 @@ document.addEventListener('mouseup', e => {
     if (target) {
       const targetId = target.dataset.node || target.dataset.id;
       if (targetId && targetId !== linkSourceNode) {
-        const sourceSide = linkSourceSide;
-        const targetEl = e.target.closest('.conn-dot');
-        let targetSide = targetEl ? targetEl.dataset.side : null;
-        if (!targetEl) {
-          // Проверяем облако
-          if (cloud.visible && target.closest('.cloud-node')) {
-            targetSide = 'top';
+        // Связь-доступа: from/to = label узла (= ключ конфига) или '__cloud__'
+        const resolveLabel = (id) => (id === '__cloud__' ? '__cloud__' : (nodes.find(n => n.id === id) || {}).label || null);
+        const srcLabel = resolveLabel(linkSourceNode);
+        const tgtLabel = resolveLabel(targetId);
+        if (srcLabel && tgtLabel && srcLabel !== tgtLabel) {
+          const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
+          if (exists) {
+            showStatus('Access link already exists', false);
           } else {
-            const tgt = nodes.find(x => x.id === targetId);
-            if (tgt && tgt.x !== undefined) {
-              const srcPt = getConnPoint(linkSourceNode, linkSourceSide || 'right');
-              const dx = tgt.x + 150 - srcPt.x, dy = tgt.y + 45 - srcPt.y;
-              targetSide = Math.abs(dx) > Math.abs(dy)
-                ? (dx > 0 ? 'left' : 'right')
-                : (dy > 0 ? 'top' : 'bottom');
-            }
+            accessLinks.push({
+              id: crypto.randomUUID(),
+              from: srcLabel,
+              to: tgtLabel,
+              action: 'allow',
+              ports: 'any',
+              proto: 'any',
+            });
+            saveMap();
+            renderAll();
+            showStatus('Access link created', true);
           }
         }
-        if (!targetSide) targetSide = 'left';
-        links.push({
-          id: crypto.randomUUID(), source: linkSourceNode, target: targetId,
-          sourceSide, targetSide, type: currentLinkType, label: '', details: '',
-          created_at: new Date().toISOString(),
-        });
-        saveMap(); renderAll(); showStatus('Link created', true);
       }
     }
     clearLinkPreview(); return;
@@ -1400,50 +1680,12 @@ wrap.addEventListener('wheel', e => {
 
 wrap.addEventListener('contextmenu', e => {
   e.preventDefault();
-  linkPopup.classList.remove('open');
   const nodeEl = e.target.closest('.node-card');
   if (nodeEl) {
     selectedNodeId = nodeEl.dataset.id;
     renderAll();
   }
 });
-document.addEventListener('click', e => {
-  if (e.target.closest('.link-popup') || e.target.closest('.link-type-picker')) return;
-  linkPopup.classList.remove('open');
-});
-
-// ═══════════════════════════════════════════
-//  LINK TYPE PICKER
-// ═══════════════════════════════════════════
-if (linkTypePicker) {
-  linkTypePicker.addEventListener('click', e => {
-    const btn = e.target.closest('.lt-btn');
-    if (btn) pickLinkType(btn.dataset.type);
-  });
-}
-
-function startLinkMode() {
-  if (nodes.length < 2) { showStatus('Need at least 2 nodes', false); return; }
-  currentLinkType = 'physical';
-  updateLinkTypePicker(); showLinkTypePicker();
-  showStatus('Drag from the red connector to the target node', false);
-}
-function showLinkTypePicker() {
-  if (!linkTypePicker) return;
-  linkTypePicker.style.left = '50%'; linkTypePicker.style.top = 'auto';
-  linkTypePicker.style.transform = 'translateX(-50%)'; linkTypePicker.style.bottom = '60px';
-  linkTypePicker.classList.add('open'); updateLinkTypePicker();
-}
-function hideLinkTypePicker() {
-  if (linkTypePicker) linkTypePicker.classList.remove('open');
-}
-function updateLinkTypePicker() {
-  if (!linkTypePicker) return;
-  linkTypePicker.querySelectorAll('.lt-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.type === currentLinkType);
-  });
-}
-function pickLinkType(type) { currentLinkType = type; updateLinkTypePicker(); }
 
 // ═══════════════════════════════════════════
 //  NODE CRUD
@@ -1513,6 +1755,68 @@ function toggleAdvancedFields() {
   if (adv_field) adv_field.style.display = checked ? '' : 'none';
 }
 
+// ── Сервисы узла (сервисная модель доступа): динамический список строк
+// «группа + порты + протокол». Сервис = группа, для которой узел открывает
+// порты. Один узел может держать несколько сервисов. Строки строятся через
+// createElement (не innerHTML-интерполяция) — защита от XSS по значению.
+function addServiceRow(group, ports, proto) {
+  const container = document.getElementById('nm-services');
+  if (!container) return;
+  const row = document.createElement('div');
+  row.className = 'svc-row';
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:4px';
+  const grpInput = document.createElement('input');
+  grpInput.className = 'svc-group';
+  grpInput.placeholder = 'group';
+  grpInput.style.cssText = 'flex:1';
+  grpInput.value = group || '';
+  const portsInput = document.createElement('input');
+  portsInput.className = 'svc-ports';
+  portsInput.placeholder = 'ports (e.g. 11434 or any)';
+  portsInput.style.cssText = 'flex:1';
+  portsInput.value = ports || '';
+  const protoSel = document.createElement('select');
+  protoSel.className = 'svc-proto';
+  protoSel.style.cssText = 'width:auto';
+  ['any', 'tcp', 'udp', 'icmp'].forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p;
+    opt.textContent = p;
+    if ((proto || 'any') === p) opt.selected = true;
+    protoSel.appendChild(opt);
+  });
+  const rmBtn = document.createElement('button');
+  rmBtn.type = 'button';
+  rmBtn.className = 'svc-remove';
+  rmBtn.textContent = '✕';
+  rmBtn.addEventListener('click', () => row.remove());
+  row.appendChild(grpInput);
+  row.appendChild(portsInput);
+  row.appendChild(protoSel);
+  row.appendChild(rmBtn);
+  container.appendChild(row);
+}
+
+function renderServiceRows(services) {
+  const container = document.getElementById('nm-services');
+  if (!container) return;
+  container.innerHTML = '';
+  (services || []).forEach(s => addServiceRow(s.group, s.ports, s.proto));
+}
+
+function collectServices() {
+  const container = document.getElementById('nm-services');
+  if (!container) return [];
+  const out = [];
+  container.querySelectorAll('.svc-row').forEach(row => {
+    const group = row.querySelector('.svc-group').value.trim();
+    const ports = row.querySelector('.svc-ports').value.trim() || 'any';
+    const proto = row.querySelector('.svc-proto').value;
+    if (group) out.push({ group, ports, proto });
+  });
+  return out;
+}
+
 function openAddNode() {
   editingNode = null;
   clearNodeError();
@@ -1529,6 +1833,8 @@ function openAddNode() {
   document.getElementById('nm-base-ipv4').title = '';
   document.getElementById('nm-base-ipv6').title = '';
   document.getElementById('nm-groups').value = '';
+  renderServiceRows([]);
+  document.getElementById('nm-admin-access').checked = true;
   document.getElementById('nm-adv-routes').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
@@ -1617,11 +1923,13 @@ function openEditNode(id) {
   document.getElementById('nm-type').value = n.type;
   document.getElementById('nm-ip-nebula').value = n.ip_nebula || '';
   document.getElementById('nm-ipv6-nebula').value = n.ipv6_nebula || '';
-  // Base поля для авто-IП
+  // Base поля для авто-IP
   document.getElementById('nm-base-ipv4').value = n.base_ipv4 || '';
   document.getElementById('nm-base-ipv6').value = n.base_ipv6 || '';
   document.getElementById('nm-ip-suffix').value = n.ip_suffix || '';
   document.getElementById('nm-groups').value = (n.groups || []).join(',');
+  renderServiceRows(n.services || []);
+  document.getElementById('nm-admin-access').checked = n.admin_access !== false;
   document.getElementById('nm-adv-routes').value = (n.advertised_routes || []).join(', ');
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
@@ -1742,6 +2050,8 @@ function saveNodeModal() {
   const hasNebula = !!(ip_nebula || ipv6_nebula);
   const finalSuffix = hasNebula ? (ip_suffix || 1) : ip_suffix;
   const groups_str = document.getElementById('nm-groups').value.trim();
+  const services = collectServices();
+  const admin_access = document.getElementById('nm-admin-access').checked;
   const adv_routes = document.getElementById('nm-adv-routes').value
     .split(',').map(s => s.trim()).filter(Boolean);
   const is_lh = document.getElementById('nm-is-lh').checked;
@@ -1847,35 +2157,36 @@ function saveNodeModal() {
     return;
   }
 
-  // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
-  const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
-  const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
+  // Nebula-адреса (v4+v6) вычисляются из base+suffix для ВСЕХ типов узлов,
+  // включая сетевые устройства (решение пользователя 2026-12-21 — отмена
+  // правила «netDevices без nebula»): роутер с заполненными Base/Suffix
+  // получает адреса наравне с server/pc. Suffix сохраняется всегда —
+  // валидатор требует его при наличии nebula_ip.
 
   // ЖЁСТКИЙ БЛОК дублей ip_suffix + переполнения 1-254.
   // Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
   // конфликт маршрутизации overlay. suffix уникален внутри сети (требование пользователя).
-  if (!netDevices.has(type)) {
-    const suffixOwner = new Map();
-    for (const n of nodes) {
-      if (editingNode && n.id === editingNode.id) continue; // свой suffix при редактировании — не дубль
-      if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
-    }
-    if (suffixOwner.size >= 254) {
-      showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
-      return;
-    }
-    if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
-      showNodeError(`IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, 'nm-ip-suffix');
-      return;
-    }
+  const suffixOwner = new Map();
+  for (const n of nodes) {
+    if (editingNode && n.id === editingNode.id) continue; // свой suffix при редактировании — не дубль
+    if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
+  }
+  if (suffixOwner.size >= 254) {
+    showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
+    return;
+  }
+  if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
+    showNodeError(`IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, 'nm-ip-suffix');
+    return;
   }
 
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
     editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
-    editingNode.ip_suffix = netDevices.has(type) ? null : finalSuffix;
+    editingNode.ip_suffix = finalSuffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
+    editingNode.services = services; editingNode.admin_access = admin_access;
     editingNode.advertised_routes = adv_routes;
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
@@ -1883,7 +2194,7 @@ function saveNodeModal() {
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
     editingNode.advertise_addrs = advertise_addrs;
-    editingNode.has_nebula = netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula);
+    editingNode.has_nebula = !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
     const wSize = wrap.getBoundingClientRect();
@@ -1893,9 +2204,10 @@ function saveNodeModal() {
       id: crypto.randomUUID(), label, type,
       ip_nebula, ipv6_nebula,
       base_ipv4, base_ipv6,
-      ip_suffix: netDevices.has(type) ? null : finalSuffix,
-      has_nebula: netDevices.has(type) ? explicitNebula : !!(ip_nebula || ipv6_nebula),
+      ip_suffix: finalSuffix,
+      has_nebula: !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
+      services: services, admin_access: admin_access,
       advertised_routes: adv_routes,
       advertise_addrs: advertise_addrs,
       port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
@@ -1905,14 +2217,15 @@ function saveNodeModal() {
       created_at: new Date().toISOString(),
     };
     nodes.push(newNode);
+    syncAdminLinks(newNode);  // D8: авто-связь админа (явные стрелки в accessLinks)
     editingNode = newNode;
     showStatus('Node created', true);
   }
   closeNodeModal();
   saveMap();
   renderAll();
-  // Ждём save и перечитываем lighthouse для авто-IП следующего узла
-  // auto-IП подтянется при следующем открытии
+  // Ждём save и перечитываем lighthouse для авто-IP следующего узла
+  // auto-IP подтянется при следующем открытии
 }
 
 async function deleteNode(id) {
@@ -1924,7 +2237,7 @@ async function deleteNode(id) {
   }
   if (!await showConfirm('Delete node', `Delete node "${n.label}" and all related links?`)) return;
   nodes = nodes.filter(x => x.id !== id);
-  links = links.filter(l => l.source !== id && l.target !== id);
+  accessLinks = accessLinks.filter(l => l.from !== n.label && l.to !== n.label);
   selectedNodeId = null; saveMap(); renderAll();
   showStatus('Node deleted', true);
 }
@@ -1953,48 +2266,6 @@ async function removeNebulaFromNode(nodeId) {
   } catch (e) {
     showStatus('Error: ' + e.message, false);
   }
-}
-
-// ═══════════════════════════════════════════
-//  LINK CRUD
-// ═══════════════════════════════════════════
-function editLink() {
-  linkPopup.classList.remove('open');
-  if (!editingLink) return;
-  const n1 = nodes.find(n => n.id === editingLink.source);
-  const n2 = nodes.find(n => n.id === editingLink.target);
-  document.getElementById('link-modal-title').textContent = `Link: ${n1?.label || '?'} ↔ ${n2?.label || '?'}`;
-  document.getElementById('lm-type').value = editingLink.type;
-  document.getElementById('lm-source-label').value = editingLink.source_label || '';
-  document.getElementById('lm-target-label').value = editingLink.target_label || '';
-  document.getElementById('lm-details').value = editingLink.details || '';
-  document.getElementById('link-modal').classList.add('open');
-}
-
-function closeLinkModal() {
-  document.getElementById('link-modal').classList.remove('open');
-  editingLink = null;
-}
-
-function saveLinkModal() {
-  if (!editingLink) return;
-  editingLink.type = document.getElementById('lm-type').value;
-  editingLink.source_label = document.getElementById('lm-source-label').value.trim();
-  editingLink.target_label = document.getElementById('lm-target-label').value.trim();
-  editingLink.details = document.getElementById('lm-details').value.trim();
-  closeLinkModal(); saveMap(); renderAll();
-  showStatus('Link updated', true);
-}
-
-async function deleteLink() {
-  linkPopup.classList.remove('open');
-  if (!editingLink) return;
-  const n1 = nodes.find(n => n.id === editingLink.source);
-  const n2 = nodes.find(n => n.id === editingLink.target);
-  if (!await showConfirm('Delete link', `Delete link ${n1?.label || '?'} to ${n2?.label || '?'}`)) return;
-  links = links.filter(l => l.id !== editingLink.id);
-  editingLink = null; saveMap(); renderAll();
-  showStatus('Link deleted', true);
 }
 
 // ═══════════════════════════════════════════
@@ -2214,7 +2485,7 @@ document.addEventListener('keydown', e => {
     deleteNode(selectedNodeId);
   }
   if (e.key === 'Escape') {
-    closeLinkModal(); closeNodeModal(); clearLinkPreview();
+    closeNodeModal(); clearLinkPreview();
     closeCloudRename();
   }
 });
@@ -2441,7 +2712,6 @@ async function deleteCloud(e) {
   if (!await showConfirm('Delete cloud', 'Delete Internet cloud and all its connections?')) return;
   cloud.visible = false;
   cloud.x = 0; cloud.y = 0;
-  links = links.filter(l => l.source !== '__cloud__' && l.target !== '__cloud__');
   saveMap();
   renderAll();
   showStatus('Cloud deleted', true);
@@ -2477,7 +2747,7 @@ document.addEventListener('mousemove', e => {
   cloud.y = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - cloudDragOffY)));
   const el = canvas.querySelector('.cloud-node');
   if (el) { el.style.left = cloud.x + 'px'; el.style.top = cloud.y + 'px'; }
-  renderLinks(); updateMinimap();
+  renderAccessLinks(); updateMinimap();
 });
 
 document.addEventListener('mouseup', e => {

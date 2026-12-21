@@ -41,11 +41,17 @@ networks/
 AGENTS.md
 config-nebula.yaml.orig
 config-nebula.yaml.bak
+# Бэкапы боевого конфига с суффиксами (.bak.<timestamp>, .pre-<имя>) — не коммитить
+config-nebula.yaml.bak.*
+config-nebula.yaml.pre-*
 /task_plan.md
 /findings.md
 /progress.md
 /docs/task_plan.md
 /docs/findings.md
+
+# UI-демо (рабочий файл, не часть проекта)
+/demos.html
 
 # uv.lock — uv не используется (CI/Docker/run.sh на pip)
 uv.lock

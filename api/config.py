@@ -244,6 +244,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
     relay_servers = config.get("relay_servers", [])
     blocklist = config.get("blocklist", []) or []
+    access_links = config.get("access_links", []) or []
     # current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
@@ -284,6 +285,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
+                access_links=access_links,
                 network_name=net_name,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
@@ -303,7 +305,10 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         if node_type in PHYSICAL_TYPES:  # единый источник — config.generator.PHYSICAL_TYPES
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
-        if host_data.get("_deployable") is False:
+        # Прямая проверка nebula_ip вместо устаревшего флага _deployable:
+        # _deployable — производный UI-флаг, может устареть до следующего сохранения карты.
+        nebula_ip = host_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             generated["hosts"].append(host_name + " (no nebula IP)")
             continue
         node_relays = relay_servers if host_data.get("use_relays", False) else []
@@ -319,6 +324,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 network_dev=network_dev,
                 network_subnet=network_subnet,
                 all_nodes=all_nodes,
+                access_links=access_links,
                 network_name=net_name,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
@@ -343,7 +349,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_type = node_data.get("_node_type", "host")
         if node_type in NO_DEPLOY_TYPES:  # PHYSICAL_TYPES + phone — deploy.sh не нужен
             continue
-        if node_data.get("_deployable") is False:
+        nebula_ip = node_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)

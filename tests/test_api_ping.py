@@ -33,6 +33,12 @@ class TestParsePingOutput:
             "10.0.0.1": "down",
         }
 
+    def test_ipv6_line_parsed(self):
+        # fast_ping печатает IPv6-адрес в сжатой форме — ключ результата
+        # должен совпадать со значением data-ip из конфига
+        out = "[ ONLINE  ] fd00:1234:5678:abcd::110 | RTT (ms): 2.734/2.734/2.734/0.000\n"
+        assert ping_mod.parse_ping_output(out) == {"fd00:1234:5678:abcd::110": "up"}
+
     def test_empty_and_garbage(self):
         assert ping_mod.parse_ping_output("") == {}
         assert ping_mod.parse_ping_output("no status lines here") == {}
@@ -68,6 +74,19 @@ class TestCollectPingTargets:
             "192.168.1.101",
             "192.168.10.100",
             "192.168.1.100",
+        ]
+
+    def test_ipv6_collected(self):
+        # IPv6 пингуется наравне с IPv4 (отмена решения D2, 2026-12-21)
+        config = {
+            "lighthouse": {
+                "lh-1": {"nebula_ip": {"ipv4": "192.168.10.101", "ipv6": "fd00:1234:5678:abcd::101/64"}},
+            },
+            "hosts": {},
+        }
+        assert ping_mod.collect_ping_targets(config) == [
+            "192.168.10.101",
+            "fd00:1234:5678:abcd::101",
         ]
 
     def test_missing_keys_and_string_nebula_ip(self):

@@ -64,7 +64,7 @@ def _local_ipv4_set() -> set[str]:
 
 @router.post("/import")
 def import_map(data: dict, request: Request):
-    """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    """Import map data (nodes/access_links from network-map) into config-nebula.yaml."""
     is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
@@ -84,7 +84,7 @@ def import_map(data: dict, request: Request):
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     nodes = data.get("nodes", [])
-    links = data.get("links", [])
+    access_links = data.get("access_links", [])
 
     # Дубли имён узлов → 400: label — ключ конфига (new_hosts/new_lighthouse),
     # дубль молча затирает узел (тихая потеря данных). Проверка до построки словарей.
@@ -153,7 +153,7 @@ def import_map(data: dict, request: Request):
         if node.get("ip_suffix"):
             with contextlib.suppress(ValueError, TypeError):
                 entry["ip_suffix"] = int(node["ip_suffix"])
-        # Base IPv4/IPv6 — префикс для авто-IП
+        # Base IPv4/IPv6 — префикс для авто-IP
         if node.get("base_ipv4"):
             entry["base_ipv4"] = node["base_ipv4"]
         if node.get("base_ipv6"):
@@ -174,6 +174,25 @@ def import_map(data: dict, request: Request):
             adv_addrs_raw = [s.strip() for s in adv_addrs_raw.split(",") if s.strip()]
         if adv_addrs_raw:
             entry["advertise_addrs"] = adv_addrs_raw
+        # Services: список {group, ports, proto} — сервисы, которые узел открывает.
+        # Нормализация здесь; валидация — на записи (save_validated_config -> validate).
+        svc_raw = node.get("services") or []
+        svc_norm = []
+        if isinstance(svc_raw, list):
+            for svc in svc_raw:
+                if isinstance(svc, dict) and str(svc.get("group", "") or "").strip():
+                    svc_norm.append(
+                        {
+                            "group": str(svc["group"]).strip(),
+                            "ports": str(svc.get("ports", "any") or "any").strip() or "any",
+                            "proto": str(svc.get("proto", "any") or "any").strip() or "any",
+                        }
+                    )
+        if svc_norm:
+            entry["services"] = svc_norm
+        # admin_access флаг (пишем только если задан; дефолт true — в генераторе)
+        if "admin_access" in node:
+            entry["admin_access"] = bool(node["admin_access"])
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
@@ -224,8 +243,8 @@ def import_map(data: dict, request: Request):
     if not config.get("net-name"):
         config["net-name"] = "nebula-net"
 
-    if links is not None:
-        config["_links"] = links
+    if access_links is not None:
+        config["access_links"] = access_links
 
     config.pop("ca_passphrase", None)
     try:
@@ -238,7 +257,7 @@ def import_map(data: dict, request: Request):
 
 @router.get("/export")
 def export_map():
-    """Export config-nebula.yaml as map data (nodes/links)."""
+    """Export config-nebula.yaml as map data (nodes/access_links)."""
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -247,7 +266,7 @@ def export_map():
         config = {}
 
     nodes = []
-    links = list(config.get("_links", []) or [])
+    access_links = list(config.get("access_links", []) or [])
     local_ips = _local_ipv4_set()
 
     def _is_local(data: dict) -> bool:
@@ -275,7 +294,11 @@ def export_map():
         nebula_ip = data.get("nebula_ip", {}) or {}
         groups = data.get("groups", "")
         entry = {
-            "id": data.get("_map_id", name),
+            # _map_id может быть пустым (узлы, заведённые мимо UI) — фолбэк на имя
+            # узла. .get("_map_id", name) тут не годится: ключ существует со значением
+            # '' и вернёт пустую строку, а id='' ломает на фронте драг/селекты по
+            # data-id/data-node (узел с пустым id нельзя связать — targetId falsy).
+            "id": data.get("_map_id") or name,
             "label": data.get("name", name),
             # Тип маяка всегда server (единственный допустимый тип; legacy нормализуется)
             "type": "server" if is_lh else data.get("_node_type", "host"),
@@ -299,6 +322,8 @@ def export_map():
             "ip_suffix": data.get("ip_suffix"),
             "base_ipv4": data.get("base_ipv4", ""),
             "base_ipv6": data.get("base_ipv6", ""),
+            "services": data.get("services", []) or [],
+            "admin_access": data.get("admin_access", True),
         }
         if not is_lh:
             entry["deployable"] = data.get("_deployable", True)
@@ -310,12 +335,9 @@ def export_map():
     for name, data in config.get("hosts", {}).items():
         nodes.append(_node_entry(name, data, is_lh=False))
 
-    if not links:
-        links = []
-
     return {
         "nodes": nodes,
-        "links": links,
+        "access_links": access_links,
         "cloud": cloud,
         "routines": config.get("routines", 4),
         "handshakes": config.get("handshakes", {}),

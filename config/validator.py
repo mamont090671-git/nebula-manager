@@ -218,6 +218,62 @@ class ConfigValidator:
                             port = int(addr_str.rsplit(":", 1)[1])
                             if not (0 <= port <= 65535):
                                 return False, f"{label} '{name}': advertise_addrs '{addr}' порт должен быть 0-65535"
+                        # services: список {group, ports, proto} — сервисы, которые узел
+                        # открывает (группа -> порты). Валидация до генератора: битые
+                        # ports/proto дадут невалидный firewall Nebula.
+                        services = data.get("services") or []
+                        if not isinstance(services, list):
+                            return False, f"{label} '{name}': services должен быть списком сервисов"
+                        for svc in services:
+                            if not isinstance(svc, dict):
+                                return False, f"{label} '{name}': сервис должен быть объектом"
+                            grp = str(svc.get("group", "") or "")
+                            if not grp or not NODE_NAME_RE.match(grp):
+                                return False, f"{label} '{name}': сервис group — [a-zA-Z0-9_-]: '{grp}'"
+                            ports = str(svc.get("ports", "any") or "any")
+                            if ports != "any" and not re.match(r"^\d+(,\d+)*$", ports):
+                                return False, f"{label} '{name}': сервис '{grp}' ports — any или числа: '{ports}'"
+                            # F4: диапазон 0-65535 для каждого порта (как advertise_addrs) —
+                            # ports: "70000" прошёл бы формат, но дал невалидное firewall-правило
+                            if ports != "any":
+                                for _p in ports.split(","):
+                                    if not (0 <= int(_p) <= 65535):
+                                        return False, (
+                                            f"{label} '{name}': сервис '{grp}' ports '{_p}' — порт должен быть 0-65535"
+                                        )
+                            proto = str(svc.get("proto", "any") or "any")
+                            if proto not in ("any", "tcp", "udp", "icmp"):
+                                return False, f"{label} '{name}': сервис '{grp}' proto — any/tcp/udp/icmp: '{proto}'"
+                        # admin_access: флаг админ-доступа (bool если задан)
+                        if "admin_access" in data and not isinstance(data["admin_access"], bool):
+                            return False, f"{label} '{name}': admin_access должен быть true/false"
+
+            # access_links: список связей доступа верхнего уровня {id, from, to, action, ports, proto}.
+            # from/to — имена узлов (ключи конфига). Существование не проверяем (lenient):
+            # генерация игнорирует связи к несуществующим узлам, фронт чистит связи при удалении узла.
+            access_links = config_dict.get("access_links", []) or []
+            if not isinstance(access_links, list):
+                return False, "access_links должен быть списком связей"
+            for link in access_links:
+                if not isinstance(link, dict):
+                    return False, "связь доступа должна быть объектом"
+                src = str(link.get("from", "") or "")
+                dst = str(link.get("to", "") or "")
+                if not NODE_NAME_RE.match(src) or not NODE_NAME_RE.match(dst):
+                    return False, f"связь доступа: from/to должны быть именами узлов [a-zA-Z0-9_-]: '{src}'/'{dst}'"
+                if link.get("action") not in ("allow", "deny"):
+                    return False, f"связь доступа '{src}->{dst}': action должен быть allow или deny"
+                ports = str(link.get("ports", "any") or "any")
+                if ports != "any" and not re.match(r"^\d+(,\d+)*$", ports):
+                    return False, f"связь доступа '{src}->{dst}': ports — any, число или список через запятую"
+                # F4: диапазон 0-65535 для каждого порта (как advertise_addrs)
+                if ports != "any":
+                    for _p in ports.split(","):
+                        if not (0 <= int(_p) <= 65535):
+                            return False, f"связь доступа '{src}->{dst}' ports '{_p}' — порт должен быть 0-65535"
+                proto = str(link.get("proto", "any") or "any")
+                if proto not in ("any", "tcp", "udp", "icmp"):
+                    return False, f"связь доступа '{src}->{dst}': proto — any/tcp/udp/icmp"
 
             # blocklist fingerprint validation
             for fp in config_dict.get("blocklist", []) or []:

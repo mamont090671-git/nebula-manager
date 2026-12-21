@@ -304,6 +304,21 @@ def test_api_tokens_network_admin_forbidden(client, tokens_env):
     assert client.delete("/api/tokens/abcd1234", headers={"x-api-token": net_token}).status_code == 403
 
 
+def test_api_certs_rotate_network_admin_forbidden(client, tokens_env):
+    """F8: /api/certs/rotate-* — только супер-админ (ротация CA деплоит на все узлы).
+
+    Админ сети получает 403 от RBAC-мидлвари (_SERVER_ONLY_PREFIXES содержит
+    /api/certs/rotate). Якорь: без префикса в списке rotate-эндпоинты были бы
+    доступны админу сети (массовый деплой в обход воли супер-админа).
+    """
+    headers = {"x-api-token": "super-secret-token"}
+    r = client.post("/api/tokens", headers=headers, json={"network": "net1"})
+    net_headers = {"x-api-token": r.json()["token"]}
+    for path in ("/api/certs/rotate-prepare", "/api/certs/rotate-deploy", "/api/certs/rotate-finish"):
+        resp = client.post(path, headers=net_headers, json={"phase": "trust"})
+        assert resp.status_code == 403, f"{path}: ожидался 403 для админа сети, получен {resp.status_code}"
+
+
 def test_api_tokens_invalid_network_name(client, tokens_env):
     headers = {"x-api-token": "super-secret-token"}
     r = client.post("/api/tokens", headers=headers, json={"network": " Сеть "})

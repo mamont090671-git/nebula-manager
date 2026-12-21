@@ -473,7 +473,7 @@
         margin-bottom: 4px;
         font-weight: 500;
       }
-      .modal .field input,
+      .modal .field input:not([type="checkbox"]),
       .modal .field select,
       .modal .field textarea {
         width: 100%;
@@ -494,6 +494,37 @@
         box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
       }
       .modal .field textarea { resize: vertical; min-height: 40px; }
+
+      /* Чекбоксы — единый тёмный стиль: appearance:none убирает нативную
+         (белую) графику, не совпадающую с темой. Отмеченный — акцентная
+         заливка с тёмной галочкой (та же пара цветов, что у .primary). */
+      input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--bg);
+        cursor: pointer;
+        position: relative;
+        flex: none;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      input[type="checkbox"]:hover { border-color: var(--border-light); }
+      input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+      input[type="checkbox"]:checked::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 2px;
+        width: 3px;
+        height: 7px;
+        border: solid var(--bg);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
       .modal .row { display: flex; gap: 10px; }
       .modal .row .field { flex: 1; }
       .modal .btns {
@@ -522,35 +553,86 @@
       }
       .modal .btns button.primary:hover { background: var(--accent-hover); }
 
-      /* ── Popups ── */
-      .link-popup {
+      /* Модалка узла: кнопка «+ Add service» и ✕ строк сервисов —
+         единый стиль с кнопками модалки (нейтральные, тёмная поверхность,
+         без нативных стилей браузера). */
+      .modal .btn-add-service {
+        margin-top: 4px;
+        padding: 5px 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--surface);
+        color: var(--text);
+        transition: all 0.15s;
+      }
+      .modal .btn-add-service:hover { background: var(--surface-hover); border-color: var(--border-light); }
+      .modal .svc-remove {
+        width: 30px;
+        height: 33px;
+        flex: none;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        cursor: pointer;
+        font-size: 12px;
+        background: var(--surface);
+        color: var(--text-dim);
+        transition: all 0.15s;
+      }
+      .modal .svc-remove:hover { background: var(--surface-hover); border-color: var(--border-light); color: var(--red); }
+
+      /* ── Access Panel (панель связей-доступа по фокус-узлу) ── */
+      .access-panel {
         position: absolute;
+        top: 12px;
+        right: 12px;
+        width: 320px;
+        max-height: calc(100% - 140px);
+        overflow-y: auto;
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 8px;
-        padding: 6px;
-        z-index: 300;
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+        padding: 14px;
+        z-index: 60;
         display: none;
-        min-width: 180px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-      }
-      .link-popup.open { display: block; }
-      .link-popup button {
-        display: block;
-        width: 100%;
-        padding: 7px 10px;
-        border: none;
-        background: transparent;
         color: var(--text);
-        cursor: pointer;
-        text-align: left;
-        font-size: 13px;
-        border-radius: 4px;
-        margin-bottom: 2px;
-        font-weight: 500;
       }
-      .link-popup button:hover { background: var(--surface-hover); }
-      .link-popup button.del { color: var(--red); }
+      .access-panel.open { display: block; }
+      .access-panel h2 { font-size: 16px; margin: 0 0 2px; }
+      .access-panel .sub { font-size: 11px; color: var(--text-dim); margin-bottom: 12px; }
+      .access-panel .panel-section { margin-bottom: 14px; }
+      .access-panel .panel-section h3 {
+        font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px;
+        color: var(--text-dim); margin: 0 0 6px;
+      }
+      .access-panel .empty-note { font-size: 12px; color: var(--text-muted); font-style: italic; }
+      .access-panel .access-row { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 0; }
+      .access-panel .access-row .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+      .access-panel .access-row .dot.green { background: var(--green); }
+      .access-panel .access-row .dot.red { background: var(--red); }
+      .access-panel .access-row .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .access-panel .access-row .ports { color: var(--text-dim); font-family: monospace; font-size: 11px; }
+      .access-panel .access-row button {
+        font-size: 11px; padding: 2px 8px; border-radius: 4px; cursor: pointer;
+        background: var(--surface-hover); border: 1px solid var(--border); color: var(--text-dim);
+      }
+      .access-panel .access-row button.deny:hover { color: var(--red); border-color: var(--red); }
+      .access-panel .access-row button.remove:hover { color: var(--accent); border-color: var(--accent); }
+      .access-panel .grant-row { display: flex; gap: 6px; }
+      .access-panel .grant-row select {
+        flex: 1; font-size: 12px; padding: 4px; border-radius: 4px;
+        background: var(--bg2); border: 1px solid var(--border); color: var(--text);
+      }
+      .access-panel .grant-row button.grant {
+        font-size: 12px; padding: 4px 10px; border-radius: 4px; cursor: pointer;
+        background: var(--green); border: 1px solid var(--green); color: #fff;
+      }
+      .access-panel .grant-row button.grant:hover { background: var(--green-hover); }
+      .access-panel .default-note { font-size: 11px; color: var(--text-muted); margin-top: 8px; }
 
       /* ── Minimap ── */
       #minimap {
@@ -609,48 +691,6 @@
         z-index: 50;
         white-space: nowrap;
         font-weight: 500;
-      }
-
-      /* ── Link Type Picker ── */
-      .link-type-picker {
-        position: absolute;
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px 12px;
-        z-index: 400;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-        display: none;
-      }
-      .link-type-picker.open { display: block; }
-      .link-type-picker .ltl {
-        font-size: 10px;
-        color: var(--text-muted);
-        margin-bottom: 6px;
-        text-align: center;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-      }
-      .link-type-picker .ltb { display: flex; gap: 4px; justify-content: center; }
-      .link-type-picker .lt-btn {
-        width: 32px;
-        height: 32px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: var(--bg);
-        color: var(--text);
-        cursor: pointer;
-        font-size: 16px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        transition: all 0.15s;
-      }
-      .link-type-picker .lt-btn:hover { background: var(--surface-hover); border-color: var(--border-light); }
-      .link-type-picker .lt-btn.active {
-        border-color: var(--accent);
-        background: rgba(88, 166, 255, 0.1);
       }
 
       /* ── Link group hover ── */
@@ -734,7 +774,6 @@
     <div id="toolbar">
       <div id="toolbar-row">
         <button onclick="openAddNode()">+ Node</button>
-        <button onclick="startLinkMode()">Link</button>
         <div class="sep"></div>
         <button id="btn-networks" onclick="openNetworksModal()" style="display:none">Networks</button>
         <button id="btn-rotate-ca" onclick="openCaRotateModal()" style="display:none">Rotate CA</button>
@@ -748,7 +787,7 @@
         <span id="ca-expiry" style="font-size:12px;color:var(--text-dim);white-space:nowrap"></span>
         <span style="margin:0 8px;color:var(--text-muted)">|</span>
         <span id="token-expiry" style="font-size:12px;color:var(--text-dim);white-space:nowrap"></span>
-        <button onclick="rotateApiToken()" style="font-size:13px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer;font-weight:500">↻ Token</button>
+        <button onclick="openTokenRotateModal()" style="font-size:13px;padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);cursor:pointer;font-weight:500">↻ Token</button>
         <a href="https://github.com/mamont090671-git/nebula-manager" target="_blank" rel="noopener" class="gh-link" data-tooltip="GitHub"><img src="github-icon.png" alt="GitHub"></a>
         <a href="https://github.com/slackhq/nebula/tree/master" target="_blank" rel="noopener" class="gh-link" data-tooltip="Slack Nebula"><img src="mark-dark.CXUHhvs3.svg" alt="Nebula"></a>
         <span class="status" id="status-text"></span>
@@ -769,8 +808,9 @@
         <button onclick="resetView()" title="Reset view">↺</button>
       </div>
       <div id="help-tip">
-        Scroll — zoom · Middle — pan · Right-click on node — menu · Drag from dot — link · type at bottom
+        Scroll — zoom · Middle — pan · Right-click on node — select · Drag from dot — link · type at bottom
       </div>
+      <div id="access-panel" class="access-panel"></div>
     </div>
 
     <!-- Node Modal -->
@@ -807,26 +847,36 @@
           <div class="field"><label>Groups</label><input id="nm-groups" placeholder="home,ssh" /></div>
           <div class="field"><label>Public IP</label><input id="nm-ip-public" placeholder="85.140.x.x" /></div>
         </div>
+        <div class="field">
+          <label>Node Services <small style="color:var(--text-muted)">(ports this node opens for a group)</small></label>
+          <div id="nm-services"></div>
+          <button type="button" id="nm-add-service" class="btn-add-service" onclick="addServiceRow()">+ Add service</button>
+        </div>
+        <div class="field">
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+            <input type="checkbox" id="nm-admin-access" checked /> Admin access
+          </label>
+        </div>
         <div class="field"><label>Advertised Routes <small style="color:var(--text-muted)">(CIDR comma-separated — subnets behind this gateway)</small></label><input id="nm-adv-routes" placeholder="192.168.1.0/24, 10.0.0.0/8" /></div>
         <div class="field"><label>Local IP</label><input id="nm-ip-local" placeholder="192.168.x.x" /></div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-is-lh" style="width:auto;margin:0" onchange="onLhToggle()" /> Lighthouse
+            <input type="checkbox" id="nm-is-lh" onchange="onLhToggle()" /> Lighthouse
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-is-relay" style="width:auto;margin:0" /> Relay
+            <input type="checkbox" id="nm-is-relay" /> Relay
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-use-relays" style="width:auto;margin:0" /> Use relays
+            <input type="checkbox" id="nm-use-relays" /> Use relays
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-advanced" style="width:auto;margin:0" onchange="toggleAdvancedFields()" /> Advanced Settings
+            <input type="checkbox" id="nm-advanced" onchange="toggleAdvancedFields()" /> Advanced Settings
           </label>
         </div>
         <div class="field"><label>SSH target (user@IP)</label><input id="nm-ssh-target" placeholder="root@192.168.1.10" /></div>
@@ -836,30 +886,6 @@
         <div class="btns">
           <button onclick="closeNodeModal()">Cancel</button>
           <button class="primary" onclick="saveNodeModal()">Save</button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Link Modal -->
-    <div class="modal-overlay" id="link-modal">
-      <div class="modal">
-        <h3 id="link-modal-title">Link</h3>
-        <div class="field"><label>Type</label>
-          <select id="lm-type">
-            <option value="physical">Physical</option>
-            <option value="wifi">WiFi</option>
-            <option value="virtual">Virtual</option>
-            <option value="cellular">Cellular</option>
-          </select>
-        </div>
-        <div class="row">
-          <div class="field"><label>Source label</label><input id="lm-source-label" placeholder="Left" /></div>
-          <div class="field"><label>Target label</label><input id="lm-target-label" placeholder="Right" /></div>
-        </div>
-        <div class="field"><label>Details</label><textarea id="lm-details" rows="2" placeholder="VLAN ID, etc."></textarea></div>
-        <div class="btns">
-          <button onclick="closeLinkModal()">Cancel</button>
-          <button class="primary" onclick="saveLinkModal()">Save</button>
         </div>
       </div>
     </div>
@@ -898,23 +924,6 @@
           <button onclick="closeNetSettings()">Cancel</button>
           <button class="primary" onclick="saveNetSettings()">Save</button>
         </div>
-      </div>
-    </div>
-
-    <!-- Link Popup -->
-    <div class="link-popup" id="link-popup">
-      <button onclick="editLink()">Edit</button>
-      <button class="del" onclick="deleteLink()">Delete</button>
-    </div>
-
-    <!-- Link Type Picker -->
-    <div id="link-type-picker" class="link-type-picker">
-      <div class="ltl">Link type:</div>
-      <div class="ltb">
-        <button data-type="physical" class="lt-btn" data-tooltip="Physical">P</button>
-        <button data-type="wifi" class="lt-btn" data-tooltip="WiFi">W</button>
-        <button data-type="virtual" class="lt-btn" data-tooltip="Virtual">V</button>
-        <button data-type="cellular" class="lt-btn" data-tooltip="Cellular">C</button>
       </div>
     </div>
 
@@ -1003,6 +1012,26 @@
       </div>
     </div>
 
+    <!-- Token Rotation Modal -->
+    <div class="modal-overlay" id="token-rotate-modal">
+      <div class="modal">
+        <h3>Rotate API Token</h3>
+        <div style="font-size:12px;color:var(--text-dim);margin-bottom:12px">A new token will be generated. The old token stops working immediately. The new token is saved in this browser automatically.</div>
+        <div id="token-rotate-error" style="font-size:12px;color:var(--red);margin-bottom:8px;min-height:16px;white-space:pre-wrap;word-break:break-word"></div>
+        <div id="token-rotate-result" style="display:none;margin-bottom:12px">
+          <div style="font-size:12px;color:var(--text-dim);margin-bottom:4px">New token:</div>
+          <div style="display:flex;gap:6px;align-items:flex-start">
+            <code id="token-rotate-value" style="flex:1;font-size:11px;background:var(--bg2);border:1px solid var(--border);padding:6px 8px;border-radius:4px;word-break:break-all"></code>
+            <button onclick="copyRotatedToken()" style="font-size:12px;padding:6px 10px">Copy</button>
+          </div>
+        </div>
+        <div class="btns">
+          <button onclick="closeTokenRotateModal()">Close</button>
+          <button id="token-rotate-btn" class="primary" onclick="rotateTokenFromModal()">Rotate</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Tooltip -->
     <div class="nm-tooltip" id="nm-tooltip"></div>
 
@@ -1019,6 +1048,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=47"></script>
+    <script src="app.js?v=57"></script>
   </body>
 </html>

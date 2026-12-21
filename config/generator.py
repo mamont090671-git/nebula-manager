@@ -23,8 +23,11 @@ CERT_VERSION = "2"
 # ТРЕБОВАНИЕ ПОЛЬЗОВАТЕЛЯ: phone НЕ входит в этот набор — телефон запускает Nebula
 # (приложение), ему ГЕНЕРИРУЮТСЯ config.yaml + <узел>.crt/.key + ca.crt + tar.gz,
 # но он НЕ деплоится по SSH (нет ssh_target) → NO_DEPLOY_TYPES.
+# router ИСКЛЮЧЁН из PHYSICAL_TYPES (решение пользователя 2026-12-21): роутер
+# (GL.iNet, OpenWrt и т.п.) может запускать nebula-agent — ему генерируются
+# конфиг и сертификат наравне с остальными узлами.
 # Новый тип добавляется ТОЛЬКО здесь: все фильтры импортируют эти константы.
-PHYSICAL_TYPES = frozenset({"printer", "storage", "router", "switch", "router-switch", "access-point"})
+PHYSICAL_TYPES = frozenset({"printer", "storage", "switch", "router-switch", "access-point"})
 # Типы, которые НЕ деплоятся по SSH: PHYSICAL_TYPES + phone (телефон — клиент Nebula).
 NO_DEPLOY_TYPES = PHYSICAL_TYPES | {"phone"}
 
@@ -81,6 +84,26 @@ def _norm_groups(groups) -> list[str]:
     if isinstance(groups, list):
         return [str(g).strip() for g in groups if str(g).strip()]
     return []
+
+
+def _norm_services(services) -> list[dict]:
+    """services из мастер-конфига: список {group, ports, proto} -> нормализованный список.
+    Каждый сервис = {group: str, ports: str, proto: str}. Битые записи (не dict,
+    пустой group) пропускаются. Аналог _norm_groups для сервисов узла.
+    """
+    out = []
+    if not isinstance(services, list):
+        return out
+    for svc in services:
+        if not isinstance(svc, dict):
+            continue
+        grp = str(svc.get("group", "") or "").strip()
+        if not grp:
+            continue
+        ports = str(svc.get("ports", "any") or "any").strip() or "any"
+        proto = str(svc.get("proto", "any") or "any").strip() or "any"
+        out.append({"group": grp, "ports": ports, "proto": proto})
+    return out
 
 
 class ConfigGenerator:
@@ -176,32 +199,141 @@ class ConfigGenerator:
         return "\n".join(lines)
 
     def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool) -> list:
-        """Inbound-правила по модели ACL:
-        - обычный узел: по правилу на каждую свою группу + универсальное group: admin;
-        - маяк: admin -> any port; все остальные -> только 80/443 tcp.
-        + local_cidr-правила для объявленных подсетей узла-шлюза.
+        """Inbound-правила по СЕРВИСНОЙ модели:
+        - каждый сервис узла: group: <service.group> -> port <service.ports>;
+        - админ-правило group: admin -> any, если admin_access не выключен флагом;
+        - local_cidr-правила для объявленных подсетей — по сервис-группам узла
+        ГРУППЫ УЗЛА БОЛЬШЕ НЕ генерируют group: g -> any — это фикс «все ко всем»
+        (раньше общая группа давала полный реш между узлами).
         """
-        groups = _norm_groups(node_data.get("groups", []))
-        if is_lighthouse:
-            rules = [
-                {"port": "any", "proto": "any", "group": ADMIN_GROUP},
-                {"port": "80", "proto": "tcp", "host": "any"},
-                {"port": "443", "proto": "tcp", "host": "any"},
-            ]
-        else:
-            rules = [{"port": "any", "proto": "any", "group": g} for g in groups]
-            if ADMIN_GROUP not in groups:
-                rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        rules = []
+        services = _norm_services(node_data.get("services", []))
+        # 1. Сервисы: каждая сервис-группа открывает свои порты (не узел целиком)
+        for svc in services:
+            rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
+        # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью)
+        if node_data.get("admin_access", True):
+            rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
-        # к подсетям за шлюзом нужны правила с local_cidr.
+        # к подсетям за шлюзом нужны правила с local_cidr. По сервис-группам узла
         for raw in node_data.get("advertised_routes") or []:
             try:
                 net = str(ipaddress.ip_network(str(raw), strict=False))
             except ValueError:
                 continue
-            for g in groups:
-                rules.append({"port": "any", "proto": "any", "group": g, "local_cidr": net})
+            for svc in services:
+                rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
+        return rules
+
+    @staticmethod
+    def _effective_pairs(reach: dict | None, link: dict | None) -> list:
+        """Объединение портов группового авто-доступа и allow-связи -> [(port, proto)].
+
+        Если любая часть 'any' — одна пара ('any', 'any') (покрывает всё).
+        Иначе — объединение (port, proto) с сохранением порядка и дедупликацией.
+        """
+        parts = []
+        if reach:
+            parts.append((str(reach.get("ports", "any")), str(reach.get("proto", "any"))))
+        if link:
+            parts.append((str(link.get("ports", "any") or "any"), str(link.get("proto", "any") or "any")))
+        if not parts:
+            return []
+        if any(p == "any" for p, _ in parts):
+            return [("any", "any")]
+        seen = set()
+        out = []
+        for ports, proto in parts:
+            for p in ports.split(","):
+                p = p.strip()
+                if p and (p, proto) not in seen:
+                    seen.add((p, proto))
+                    out.append((p, proto))
+        return out
+
+    def build_inbound_rules_explicit(
+        self, node_name: str, node_data: dict, is_lighthouse: bool, all_nodes: dict, access_links: list
+    ) -> list:
+        """Явный режим: у узла есть входящие access_links.
+
+        База — сервисная модель (как build_inbound_rules_for_node): сервисные
+        правила group: <service.group> -> port + админ-правило group: admin -> any
+        (если admin_access вкл и нет deny-связи от админ-узла).
+        Поверх — allow-связи, материализованные в per-node правила
+        host: <имя сертификата источника> с портами связи; deny-связи исключают
+        источник из per-node правил (Nebula firewall allow-only — вычесть пару из
+        группового правила нельзя, поэтому deny только per-node).
+        Allow-связь от узла с группой admin НЕ материализуется per-node, если
+        групповое admin-правило добавлено (иначе дубль). При admin_access=false
+        или deny от админ-узла группового правила нет — такая связь
+        материализуется per-node (F5: синхронизация с UI effectiveAccess).
+
+        + local_cidr-правила для объявленных подсетей — по сервис-группам узла
+        """
+        # Связи с облаком ('__cloud__') — только визуальные: Nebula firewall между
+        # узлами, интернет-доступ через маршрутизацию, поэтому связь облако->узел
+        # не превращается в firewall-правило (узел->облако и так не входящая).
+        incoming = [
+            lnk
+            for lnk in access_links
+            if str(lnk.get("to", "") or "") == node_name and str(lnk.get("from", "") or "") != "__cloud__"
+        ]
+        allow_links = {}
+        deny_from = set()
+        for lnk in incoming:
+            src = str(lnk.get("from", "") or "")
+            if not src:
+                continue
+            if lnk.get("action") == "deny":
+                deny_from.add(src)
+            elif lnk.get("action") == "allow":
+                allow_links[src] = lnk
+
+        all_nodes = all_nodes or {}
+        services = _norm_services(node_data.get("services", []))
+        rules = []
+        # 1. Сервисные правила: каждая сервис-группа открывает свои порты
+        for svc in services:
+            rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
+        # 2. Админ-правило: если admin_access вкл и нет deny-связи от админ-узла
+        admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
+        admin_rule_added = node_data.get("admin_access", True) and not admin_deny
+        if admin_rule_added:
+            rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
+        # Источник с группой admin пропускается, ТОЛЬКО если групповое admin-правило
+        # добавлено (иначе per-node дубль). При admin_access=false или deny от админ-узла
+        # группового правила нет — явная allow-связь от админа материализуется per-node
+        # (F5: синхронизация с UI effectiveAccess, иначе панель показывает «доступ
+        # разрешён», а конфига для админа нет).
+        emitted = set()  # (host, port, proto) — дедупликация правил
+
+        def _emit(host: str, port: str, proto: str):
+            key = (host, port, proto)
+            if key in emitted:
+                return
+            emitted.add(key)
+            rules.append({"port": port, "proto": proto, "host": host})
+
+        for src, link in allow_links.items():
+            if src == node_name or src in deny_from:
+                continue
+            src_data = all_nodes.get(src) or {}
+            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and admin_rule_added:
+                continue  # админ-связь покрыта групповым правилом group: admin (оно добавлено)
+            host = src_data.get("name", src)
+            for port, proto in self._effective_pairs(None, link):
+                _emit(host, port, proto)
+        # 4. local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом)
+        # по сервис-группам узла
+        for raw in node_data.get("advertised_routes") or []:
+            try:
+                net = str(ipaddress.ip_network(str(raw), strict=False))
+            except ValueError:
+                continue
+            for svc in services:
+                rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
         return rules
 
     def build_unsafe_routes(self, all_nodes: dict, current_name: str) -> str | None:
@@ -264,6 +396,7 @@ class ConfigGenerator:
         network_dev: str = "nebula-default",
         network_subnet: str = "192.168.10.0/24",
         all_nodes: dict | None = None,
+        access_links: list | None = None,
         network_name: str = "default",
         routines: int = 4,
         hs_try_interval: str = "100ms",
@@ -341,10 +474,15 @@ class ConfigGenerator:
             result = result.replace("    # RELAYS", relays_val)
         result = result.replace("{{LISTEN_HOST}}", listen_host)
         result = result.replace("{{LISTEN_PORT}}", listen_port)
-        result = result.replace(
-            "  # FIREWALL_INBOUND",
-            self.build_firewall_rules(self.build_inbound_rules_for_node(node_data, is_lighthouse)),
-        )
+        # FIREWALL_INBOUND: явный режим, если у узла есть входящие access_links
+        _incoming_access = [lnk for lnk in (access_links or []) if str(lnk.get("to", "") or "") == node_name]
+        if _incoming_access:
+            fw_rules = self.build_inbound_rules_explicit(
+                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or []
+            )
+        else:
+            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse)
+        result = result.replace("  # FIREWALL_INBOUND", self.build_firewall_rules(fw_rules))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)
         # routines: валидация + замена плейсхолдера
