@@ -23,8 +23,11 @@ CERT_VERSION = "2"
 # ТРЕБОВАНИЕ ПОЛЬЗОВАТЕЛЯ: phone НЕ входит в этот набор — телефон запускает Nebula
 # (приложение), ему ГЕНЕРИРУЮТСЯ config.yaml + <узел>.crt/.key + ca.crt + tar.gz,
 # но он НЕ деплоится по SSH (нет ssh_target) → NO_DEPLOY_TYPES.
+# router ИСКЛЮЧЁН из PHYSICAL_TYPES (решение пользователя 2026-12-21): роутер
+# (GL.iNet, OpenWrt и т.п.) может запускать nebula-agent — ему генерируются
+# конфиг и сертификат наравне с остальными узлами.
 # Новый тип добавляется ТОЛЬКО здесь: все фильтры импортируют эти константы.
-PHYSICAL_TYPES = frozenset({"printer", "storage", "router", "switch", "router-switch", "access-point"})
+PHYSICAL_TYPES = frozenset({"printer", "storage", "switch", "router-switch", "access-point"})
 # Типы, которые НЕ деплоятся по SSH: PHYSICAL_TYPES + phone (телефон — клиент Nebula).
 NO_DEPLOY_TYPES = PHYSICAL_TYPES | {"phone"}
 

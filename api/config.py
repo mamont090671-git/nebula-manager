@@ -305,7 +305,10 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         if node_type in PHYSICAL_TYPES:  # единый источник — config.generator.PHYSICAL_TYPES
             generated["hosts"].append(host_name + " (physical — no config)")
             continue
-        if host_data.get("_deployable") is False:
+        # Прямая проверка nebula_ip вместо устаревшего флага _deployable:
+        # _deployable — производный UI-флаг, может устареть до следующего сохранения карты.
+        nebula_ip = host_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             generated["hosts"].append(host_name + " (no nebula IP)")
             continue
         node_relays = relay_servers if host_data.get("use_relays", False) else []
@@ -346,7 +349,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         node_type = node_data.get("_node_type", "host")
         if node_type in NO_DEPLOY_TYPES:  # PHYSICAL_TYPES + phone — deploy.sh не нужен
             continue
-        if node_data.get("_deployable") is False:
+        nebula_ip = node_data.get("nebula_ip") or {}
+        if not nebula_ip.get("ipv4") and not nebula_ip.get("ipv6"):
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
