@@ -341,11 +341,18 @@ async function refreshPingStatus() {
   }
 }
 function applyPingStatus(results) {
-  pingResults = results || {};
+  results = results || {};
+  const prev = pingResults;
+  pingResults = results;
   document.querySelectorAll('.node-card [data-ip]').forEach(el => {
     const ip = el.getAttribute('data-ip');
     el.classList.toggle('ip-alive', results[ip] === 'up');
   });
+  // Связи перерисовываем только если снимок пинга реально изменился —
+  // иначе полная перерисовка каждые 60 с давала бы мерцание и гасила hover ✕
+  const changed = Object.keys(results).length !== Object.keys(prev).length
+    || Object.keys(results).some(ip => results[ip] !== prev[ip]);
+  if (changed) renderAccessLinks();
 }
 
 // Узел считается недоступным: есть nebula-адреса, но ни один не 'up' в
