@@ -3,6 +3,8 @@ Tests for config generator.
 Tests template rendering, static_host_map, relay, firewall.
 """
 
+import subprocess
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -537,6 +539,60 @@ class TestPkiRemoteDir:
         assert "lighthouse" in parsed
         assert "advertise_addrs" in parsed["lighthouse"]
         assert "203.0.113.42:5555" in parsed["lighthouse"]["advertise_addrs"]
+
+
+class TestParallelSigning:
+    """Параллельная подпись сертификатов эквивалентна последовательной."""
+
+    def _config(self):
+        return {
+            "lighthouse": {
+                "lh-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.101/24"}},
+                "lh-2": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.102/24"}},
+            },
+            "hosts": {
+                "h-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.103/24"}},
+                "h-2": {"groups": "home", "nebula_ip": {"ipv6": "fd00::104/64"}},
+                "printer-1": {"_node_type": "printer", "nebula_ip": {"ipv4": "192.168.10.105/24"}},
+                "no-ip": {"groups": "home"},
+            },
+        }
+
+    @staticmethod
+    def _fake_cert_tool(cmd, **kwargs):
+        # Эмуляция nebula-cert: создаём файлы из -out-crt / -out-key
+        cmd = [str(c) for c in cmd]
+        for i, arg in enumerate(cmd):
+            if arg in ("-out-crt", "-out-key") and i + 1 < len(cmd):
+                p = Path(cmd[i + 1])
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("FAKE CERT\n", encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    def test_parallel_signing_matches_sequential(self, tmp_path, monkeypatch):
+        import config.generator as gen_mod
+
+        gen = ConfigGenerator()
+        results = {}
+        for workers in (1, 8):
+            run_out = tmp_path / f"out-{workers}"
+            (run_out / "ca").mkdir(parents=True)
+            (run_out / "ca" / "ca.crt").write_text("FAKE CA", encoding="utf-8")
+            (run_out / "ca" / "ca.key").write_text("FAKE KEY\n", encoding="utf-8")
+            monkeypatch.setattr(gen_mod, "GENERATE_MAX_WORKERS", workers)
+            with patch("subprocess.run", side_effect=self._fake_cert_tool):
+                res = gen.generate_host_certs(
+                    self._config(),
+                    output_dir=run_out,
+                    find_nebula_cert=lambda: "/bin/true",
+                    output_dir_cls=type(run_out),
+                )
+            results[workers] = res
+        # последовательная (workers=1) и параллельная (workers=8) подпись дают
+        # идентичный результат: тот же порядок success, тот же failed
+        assert results[1] == results[8]
+        assert results[8]["success"] == ["lh-1", "lh-2", "h-1", "h-2"]
+        assert results[8]["failed"] == [("no-ip", "no nebula_ip")]
 
 
 if __name__ == "__main__":
