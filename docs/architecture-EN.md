@@ -169,7 +169,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 - Edit button on link line on hover
 - Minimap for navigation
 - **Node names:** ASCII-only (a-z, A-Z, 0-9, -, _)
-- **Physical devices** (printer/phone/storage): "IP only" badge, no deploy
+- Nodes without a nebula IP: yellow "Net device" badge on the card; card deploy unavailable without a nebula IP
 - **Internet Cloud** (type "Internet"): draggable cloud card with rename, delete, and 9 connection points
 
 ## UI

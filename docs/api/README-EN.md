@@ -131,7 +131,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 
 - Network name in path is validated: `[a-zA-Z0-9_-]+`, 1-15 chars (IFNAMSIZ=16 limit, tun.dev = <net-name>); otherwise 400.
 - Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
-- Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/tokens/*`.
+- Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (CA rotation), `/api/tokens/*`.
 - `GET /api/networks` is available to both roles (filtered by identity).
 - Storage: network `default` = `config-nebula.yaml`; each new network = `networks/<name>.yaml` (created via `POST /api/networks`).
 - **Lighthouse read-only for network admin:** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A network admin cannot modify the lighthouse `ssh_target` in any network. **Lighthouse am_relay forced:** lighthouse `am_relay` is ALWAYS `true` in every network — server-side enforcement at the single write point (`save_validated_config`); no write path (POST /api/config, POST /api/config/import, POST /api/map/import, any role) can disable the lighthouse relay. Host `am_relay` remains a choice (checkbox in the node modal).
@@ -141,6 +141,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - **HARD BAN on overlay-subnet overlap + unique names:** overlay subnets of DIFFERENT networks on one lighthouse must not overlap — checked with `ipaddress.ip_network.overlaps()` at `POST /api/networks` and on ANY config save (single write point `save_validated_config`: save_config, import_config, import_map); subnet source: `base_ipv4`/`base_ipv6`/`nebula_ip` of all nodes (lighthouse + hosts) of each network. Overlap → 400 «HARD BAN: overlay-subnet overlap — <mine> ↔ network '<name>': <theirs>» + a recommendation to choose a different subnet. `0.0.0.0`/`::` (the no-anchor fallback) does not count as an overlay subnet. Network names are unique case-insensitively: a duplicate → 409.
 - **Hard ban on duplicate ip_suffix:** `ip_suffix` is unique within a network — two nodes with the same suffix get the same nebula IP (base+suffix), breaking overlay routing. Checked at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): a duplicate → 400 «ip_suffix=N already used by node 'X'». UI: the IP Suffix field in the node creation form is prefilled with max(existing)+1; entering a taken suffix or overflowing 1-254 blocks the save with an error.
 - **Mandatory IP by node type class + duplicate local IP ban:** every node must carry an IP of its class: local class (`router`, `switch`, `firewall`, `ap`, `other`, `printer`, `storage`) → `ip_local` required; nebula class (`server`, `pc`, `phone` + legacy/unknown type) → `nebula_ip` required; type `internet` has no IP at all (the cloud is stored as `config["internet"]` x/y/name). Duplicate `ip_local` within a network is banned. Checked at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): a violation → 400 «node of type 'X' must have a Local IP» / «... Nebula IP» / «local IP Y already used by node 'Z' — duplicates are banned». UI: errors are shown INSIDE the node modal (the `#node-error` block + a red field border — the toolbar is covered by the modal overlay); an empty IP Suffix field is auto-filled with max(existing)+1 on save; with type `internet` the modal IP fields are hidden. Existing configs are NOT migrated: the rule fires on the next save of a network.
+- **Service and access-link port range:** `ports` in `services` and `access_links` — `any` or numbers 0-65535 (comma-separated list); a port out of range (e.g. `70000`) → 400 «port must be 0-65535» at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`). Otherwise an invalid Nebula firewall rule would be generated (silent breakage on the node side).
 - **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`, NOT `nebula-nebula-net`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. Dev names of existing networks are migrated at server start (idempotent, `[dev-migration]` log); POST /api/config forces dev on the server: dev is derived from the REQUEST-BODY net-name (on network rename dev follows the new net-name in the same save; the UI Dev field is readonly and mirrors Net Name). The network name is limited to 15 characters at creation (IFNAMSIZ=16: tun.dev = <net-name> = the TUN interface name).
 - **Lighthouse deploy — super-admin only:** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
@@ -505,6 +506,8 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-prepare
 **Response `404`:** `{"detail": "CA not found. Generate CA first."}`
 **Response `400`:** `{"detail": "CA v2 not found. Generate CA v2 first."}`
 
+**Access:** super-admin only (network admin — 403).
+
 **Result:** `output/ca/ca.crt` (bundle with 2 PEM blocks), `output/ca/ca.crt.v1.bak`, `output/<node>/<node>.crt.v2`, `output/<node>/<node>.key.v2`
 
 </details>
@@ -537,6 +540,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-deploy \
 ```
 **Response `400`:** `{"detail": "phase must be 'trust' or 'certs'"}`
 **Response `409`:** `{"detail": "Trust phase not completed. Run phase=trust first."}` (certs without trust)
+**Response `403`:** super-admin only (network admin — 403); and when `ALLOW_DEPLOY=false` in `.env` — bulk deploy gate: `{"detail": "Bulk deploy is disabled (ALLOW_DEPLOY=false). CA rotation deploy is blocked."}`
 
 **State:** `output/ca/rotation-state.json` tracks phase completion.
 
@@ -568,6 +572,8 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-finish
 ```
 **Response `409`:** `{"detail": "Rotation already finished"}` (bundle already has 1 block)
 **Response `409`:** `{"detail": "Certs phase not completed. Run phase=certs first."}`
+
+**Access:** super-admin only (network admin — 403).
 
 **Result:** `output/ca/ca.crt` (1 PEM block), `output/ca/ca.key` (v2 key), `output/ca/ca_v1.key.bak` (old key)
 
