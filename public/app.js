@@ -348,6 +348,19 @@ function applyPingStatus(results) {
   });
 }
 
+// Узел считается недоступным: есть nebula-адреса, но ни один не 'up' в
+// последнем снимке. Пинг считается только по nebula-адресам (IPv4/IPv6) —
+// VPN-связность; локальный и публичный адреса не учитываются. Узел без
+// nebula-адресов не «мёртвый» — данных nebula-пинга нет.
+function isNodeDown(node) {
+  if (!node) return false;
+  const ips = [node.ip_nebula, node.ipv6_nebula]
+    .filter(Boolean)
+    .map(ip => String(ip).split('/')[0]);
+  if (!ips.length) return false;
+  return !ips.some(ip => pingResults[ip] === 'up');
+}
+
 window.addEventListener('load', async () => {
   await loadServerRole();
   resizeCanvas();
