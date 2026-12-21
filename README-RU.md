@@ -24,7 +24,7 @@
   </tr>
   <tr>
     <td align="center"><b>Настройки сети</b><br><img src="screenshots/network-settings-modal.png" width="420"></td>
-    <td align="center"><b>41 REST-эндпоинт</b><br>Мульти-сеть · RBAC · Ротация CA · Сервисный доступ</td>
+    <td align="center"><b>Панель доступа</b><br><img src="screenshots/access-panel.png" width="420"></td>
   </tr>
 </table>
 
