@@ -1,7 +1,9 @@
 """Network registry tests: /api/networks CRUD, per-network storage.
 
 плана Multi-network + RBAC.
-Все файловые операции изолированы через monkeypatch (tmp_path) — боевые каталоги не трогаются.
+Хранилище — SQLite (единственное): изоляция через NEBULA_MANAGER_DATA_DIR в tmp;
+состояние сетей читается через repository.get_network_dict, боевые каталоги
+не трогаются.
 """
 
 import os
@@ -11,29 +13,26 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 import config.security as sec
-from api import shared
+from api import repository, shared
 from main import app
 
 
 @pytest.fixture
 def iso(tmp_path, monkeypatch):
-    """Изолированное окружение: networks/ и tokens.yaml в tmp, auth включена."""
-    networks_dir = tmp_path / "networks"
-    tokens_path = tmp_path / "tokens.yaml"
-    config_path = tmp_path / "config-nebula.yaml"
-    config_path.write_text(yaml.safe_dump({"net-name": "test", "hosts": {}, "lighthouse": {}}))
+    """Изолированное окружение: БД сетей в tmp, auth включена.
 
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks_dir)
-    monkeypatch.setattr(shared, "CONFIG_PATH", config_path)
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+    Сеть default сидируется в БД (net-name "test") — как раньше её создавал
+    YAML-артефакт конфиг-пути.
+    """
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", "super-secret-token")
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
-    return {"networks_dir": networks_dir, "tokens_path": tokens_path, "config_path": config_path}
+    repository.upsert_network("default", {"net-name": "test", "hosts": {}, "lighthouse": {}, "blocklist": []})
+    return {"data_dir": tmp_path}
 
 
 @pytest.fixture
@@ -75,19 +74,17 @@ def test_list_networks_net_names(client, iso):
     """net_names = ИМЯ СЕТИ (net-name), а не внутренний идентификатор.
 
     Кнопки переключения сетей в UI показывают net-name; «default» как надпись — нет.
-    БД — источник истины: переименование через БД (repository), YAML-артефакт —
-    зеркало, а не вход (правка YAML на диске на чтение не влияет).
+    БД — единственный источник истины: переименование через БД (repository)
+    сразу меняет отображаемое имя.
     """
-    from api import repository
-
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    # Меняем net-name в БД (источник истины) — вкладки должны показать новое имя
+    # Меняем net-name в БД (единственное хранилище) — вкладки должны показать новое имя
     cfg = repository.get_network_dict("office")
     assert cfg is not None  # сеть создана выше — в БД есть
     cfg["net-name"] = "MyOffice"
     repository.upsert_network("office", cfg)
     body = client.get("/api/networks", headers=SUPER).json()
-    assert body["net_names"]["default"] == "test"  # net-name из iso-конфига (фолбэк на YAML)
+    assert body["net_names"]["default"] == "test"  # net-name из сидинга фикстуры iso
     assert body["net_names"]["office"] == "MyOffice"
     # Админ сети видит свою сеть с её именем
     net_token = sec.issue_token("office")
@@ -98,33 +95,37 @@ def test_list_networks_net_names(client, iso):
 # ── Авто-адресация новых сетей (требование пользователя 2026-12-12) ──
 
 
-def _anchor_config(path, v4="192.168.10.0", v6="fd00:1234:5678:abcd::", suffix=101):
-    """Default-конфиг с якорем: base-поля маяка (как в боевом config-nebula.yaml)."""
-    path.write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "nebula-net",
-                "hosts": {},
-                "lighthouse": {
-                    "RU": {
-                        "am_lighthouse": True,
-                        "base_ipv4": v4,
-                        "base_ipv6": v6,
-                        "nebula_ip": {"ipv4": f"{v4.rsplit('.', 1)[0]}.{suffix}", "ipv6": f"{v6}{suffix}"},
-                        "ip_suffix": suffix,
-                        "public_ip": "203.0.113.9",
-                    }
-                },
-            }
-        )
+def _anchor_config(v4="192.168.10.0", v6="fd00:1234:5678:abcd::", suffix=101):
+    """Сидирует default-сеть в БД с якорем: base-поля маяка (как в боевом конфиге)."""
+    repository.upsert_network(
+        "default",
+        {
+            "net-name": "nebula-net",
+            "hosts": {},
+            "lighthouse": {
+                "RU": {
+                    "am_lighthouse": True,
+                    "base_ipv4": v4,
+                    "base_ipv6": v6,
+                    "nebula_ip": {"ipv4": f"{v4.rsplit('.', 1)[0]}.{suffix}", "ipv6": f"{v6}{suffix}"},
+                    "ip_suffix": suffix,
+                    "public_ip": "203.0.113.9",
+                }
+            },
+        },
     )
 
 
-def test_new_network_gets_derived_nebula_addresses(client, iso, monkeypatch):
+def _lh_net(name):
+    """Маяк-заглушка сети name из БД (единственное хранилище)."""
+    return repository.get_network_dict(name)["lighthouse"][name]
+
+
+def test_new_network_gets_derived_nebula_addresses(client, iso):
     """Якорь 192.168.10.0/24 + fd00:1234:5678:abcd:: → новая сеть 192.168.11.0/24 + fd00:1234:5678:abce::."""
-    _anchor_config(iso["config_path"])
+    _anchor_config()
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    lh = _lh_net("office")
     assert lh["nebula_ip"]["ipv4"] == "192.168.11.101"
     assert lh["nebula_ip"]["ipv6"] == "fd00:1234:5678:abce::101"
     assert lh["base_ipv4"] == "192.168.11.0"
@@ -132,50 +133,48 @@ def test_new_network_gets_derived_nebula_addresses(client, iso, monkeypatch):
     assert lh["ip_suffix"] == 101
 
 
-def test_second_network_gets_next_free_subnet(client, iso, monkeypatch):
+def test_second_network_gets_next_free_subnet(client, iso):
     """Вторая сеть — следующая свободная подсеть (192.168.12.0/24), без коллизий."""
-    _anchor_config(iso["config_path"])
+    _anchor_config()
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/networks", headers=SUPER, json={"name": "guest"}).status_code == 200
-    office = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
-    guest = yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())["lighthouse"]["guest"]
+    office = _lh_net("office")
+    guest = _lh_net("guest")
     assert office["nebula_ip"]["ipv4"] == "192.168.11.101"
     assert guest["nebula_ip"]["ipv4"] == "192.168.12.101"
     assert office["nebula_ip"]["ipv6"] == "fd00:1234:5678:abce::101"
     assert guest["nebula_ip"]["ipv6"] == "fd00:1234:5678:abcf::101"
 
 
-def test_existing_subnet_collision_is_skipped(client, iso, monkeypatch):
+def test_existing_subnet_collision_is_skipped(client, iso):
     """Занятая вручную подсеть 192.168.11.0 пропускается: новая сеть получает 192.168.12.0."""
-    _anchor_config(iso["config_path"])
-    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
-    occupied = iso["networks_dir"] / "occupied.yaml"
-    occupied.write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "occupied",
-                "lighthouse": {
-                    "lh": {
-                        "am_lighthouse": True,
-                        "base_ipv4": "192.168.11.0",
-                        "ip_suffix": 101,
-                        "nebula_ip": {"ipv4": "192.168.11.101"},
-                    }
-                },
-            }
-        )
+    _anchor_config()
+    # Занятая подсеть сидуется в БД как отдельная сеть
+    repository.upsert_network(
+        "occupied",
+        {
+            "net-name": "occupied",
+            "lighthouse": {
+                "lh": {
+                    "am_lighthouse": True,
+                    "base_ipv4": "192.168.11.0",
+                    "ip_suffix": 101,
+                    "nebula_ip": {"ipv4": "192.168.11.101"},
+                }
+            },
+        },
     )
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    lh = _lh_net("office")
     assert lh["nebula_ip"]["ipv4"] == "192.168.12.101"
     assert lh["base_ipv4"] == "192.168.12.0"
 
 
 def test_no_anchor_falls_back_to_placeholder(client, iso):
     """Без якоря (пустой lighthouse в default) — фолбэк 0.0.0.0/32, как раньше."""
-    # фикстура iso уже пишет lighthouse: {} в default
+    # фикстура iso уже сидирует default с lighthouse: {}
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    lh = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["lighthouse"]["office"]
+    lh = _lh_net("office")
     assert lh["nebula_ip"]["ipv4"] == "0.0.0.0/32"
     assert "base_ipv4" not in lh
 
@@ -183,105 +182,52 @@ def test_no_anchor_falls_back_to_placeholder(client, iso):
 # ── Уникальные порты сетей ─────────────────────────
 
 
-def _lh_port(iso, name):
-    cfg = yaml.safe_load((iso["networks_dir"] / f"{name}.yaml").read_text())
-    return cfg["lighthouse"][name]["port"]
+def _lh_port(name):
+    return _lh_net(name)["port"]
 
 
-def test_new_networks_get_unique_ports(client, iso, monkeypatch):
+def test_new_networks_get_unique_ports(client, iso):
     """default держит 4242; каждая новая сеть получает следующий свободный порт."""
-    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
-    iso["config_path"].write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "n",
-                "hosts": {},
-                "lighthouse": {
-                    "RU": {
-                        "am_lighthouse": True,
-                        "port": "4242",
-                        "nebula_ip": {"ipv4": "192.168.10.101"},
-                        "base_ipv4": "192.168.10.0",
-                        "ip_suffix": 101,
-                    }
-                },
-            }
-        )
+    repository.upsert_network(
+        "default",
+        {
+            "net-name": "n",
+            "hosts": {},
+            "lighthouse": {
+                "RU": {
+                    "am_lighthouse": True,
+                    "port": "4242",
+                    "nebula_ip": {"ipv4": "192.168.10.101"},
+                    "base_ipv4": "192.168.10.0",
+                    "ip_suffix": 101,
+                }
+            },
+        },
     )
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/networks", headers=SUPER, json={"name": "guest"}).status_code == 200
-    assert (_lh_port(iso, "office"), _lh_port(iso, "guest")) == ("4243", "4244")
+    assert (_lh_port("office"), _lh_port("guest")) == ("4243", "4244")
 
 
-def test_manual_port_respected_by_allocator(client, iso, monkeypatch):
+def test_manual_port_respected_by_allocator(client, iso):
     """Ручной порт существующей сети уважается: новая сеть его не занимает."""
-    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
-    iso["config_path"].write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "n",
-                "hosts": {},
-                "lighthouse": {"RU": {"am_lighthouse": True, "port": "4242"}},
-            }
-        )
+    repository.upsert_network(
+        "default",
+        {"net-name": "n", "hosts": {}, "lighthouse": {"RU": {"am_lighthouse": True, "port": "4242"}}},
     )
-    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
-    (iso["networks_dir"] / "manual.yaml").write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "manual",
-                "hosts": {},
-                "lighthouse": {"manual": {"am_lighthouse": True, "port": "4243"}},
-            }
-        )
+    repository.upsert_network(
+        "manual",
+        {"net-name": "manual", "hosts": {}, "lighthouse": {"manual": {"am_lighthouse": True, "port": "4243"}}},
     )
     assert client.post("/api/networks", headers=SUPER, json={"name": "newnet"}).status_code == 200
     # 4242 занят default, 4243 — ручной сетью → новая сеть получает 4244
-    assert _lh_port(iso, "newnet") == "4244"
+    assert _lh_port("newnet") == "4244"
 
 
 def test_no_anchor_port_fallback_4242(client, iso):
     """Без якоря (пустой lighthouse в default) порт новой сети = 4242 (конвенция)."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    assert _lh_port(iso, "office") == "4242"
-
-
-def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
-    """Миграция дублей портов: default не трогается, дубли расходятся,
-    бэкапы создаются, повторный запуск — no-op."""
-    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
-    iso["config_path"].write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "d",
-                "hosts": {},
-                "lighthouse": {"RU": {"am_lighthouse": True, "port": "4242"}},
-            }
-        )
-    )
-    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
-    for name in ("office", "guest"):
-        (iso["networks_dir"] / f"{name}.yaml").write_text(
-            yaml.safe_dump(
-                {
-                    "net-name": name,
-                    "hosts": {},
-                    "lighthouse": {name: {"am_lighthouse": True, "port": "4242"}},
-                }
-            )
-        )
-    lines = shared.migrate_duplicate_network_ports()
-    assert len(lines) == 2
-    # Порт сети супер-админа не тронут
-    default_cfg = yaml.safe_load(iso["config_path"].read_text())
-    assert default_cfg["lighthouse"]["RU"]["port"] == "4242"
-    # Дубли между сетями разошлись
-    assert {_lh_port(iso, "office"), _lh_port(iso, "guest")} == {"4243", "4244"}
-    # Бэкапы созданы
-    assert (iso["networks_dir"] / "office.yaml.bak").exists()
-    assert (iso["networks_dir"] / "guest.yaml.bak").exists()
-    # Идемпотентно: повторный запуск ничего не меняет
-    assert shared.migrate_duplicate_network_ports() == []
+    assert _lh_port("office") == "4242"
 
 
 # ── dev = <net-name> ─────────────────────────────
@@ -290,13 +236,12 @@ def test_migrate_duplicate_network_ports(client, iso, monkeypatch):
 def test_new_network_gets_dev_name(client, iso):
     """У новой сети dev = <net-name> (= имени сети; у новой net-name == внутреннему имени)."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    cfg = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    cfg = repository.get_network_dict("office")
     assert cfg["dev"] == "office"
 
 
 def test_save_config_forces_dev_name(client, iso):
     """POST /api/config принуждает dev = <net-name> независимо от payload."""
-    iso["config_path"].write_text(yaml.safe_dump({"net-name": "n", "hosts": {}, "lighthouse": {}}))
     payload = {
         "net-name": "n",
         "dev": "nebula1",
@@ -307,17 +252,16 @@ def test_save_config_forces_dev_name(client, iso):
         "blocklist": [],
     }
     assert client.post("/api/config", headers=SUPER, json=payload).status_code == 200
-    saved = yaml.safe_load(iso["config_path"].read_text())
+    saved = repository.get_network_dict("default")
     assert saved["dev"] == "n"
 
 
 def test_save_config_dev_follows_incoming_net_name(client, iso):
     """dev выводится из net-name ТЕЛА запроса.
 
-    Без фикса dev брался из current_net_name() (СОХРАНЁННЫЙ файл) → при
+    Без фикса dev брался из current_net_name() (СОХРАНЁННОГО хранилища) → при
     переименовании сети в этом же POST dev оставался старым до рестарта.
     """
-    iso["config_path"].write_text(yaml.safe_dump({"net-name": "old", "hosts": {}, "lighthouse": {}}))
     payload = {
         "net-name": "renamed",
         "dev": "whatever",
@@ -328,15 +272,13 @@ def test_save_config_dev_follows_incoming_net_name(client, iso):
         "blocklist": [],
     }
     assert client.post("/api/config", headers=SUPER, json=payload).status_code == 200
-    saved = yaml.safe_load(iso["config_path"].read_text())
-    assert saved["dev"] == "renamed", "dev должен следовать за incoming net-name, а не за сохранённым файлом"
+    saved = repository.get_network_dict("default")
+    assert saved["dev"] == "renamed", "dev должен следовать за incoming net-name, а не за сохранённым хранилищем"
     assert saved["net-name"] == "renamed"
 
 
-def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
+def test_map_import_boot_dev_no_prefix(client, iso):
     """boot-конфиг map/import пишет dev = <net-name> БЕЗ префикса "nebula-"."""
-    missing = tmp_path / "missing-config.yaml"
-    monkeypatch.setattr(shared, "CONFIG_PATH", missing)
     payload = {
         "nodes": [
             {
@@ -351,21 +293,19 @@ def test_map_import_boot_dev_no_prefix(client, iso, monkeypatch, tmp_path):
         "links": [],
     }
     assert client.post("/api/map/import", headers=SUPER, json=payload).status_code == 200
-    data = yaml.safe_load(missing.read_text())
+    data = repository.get_network_dict("default")
     # dev == net-name (у default net-name = "nebula-net"), НЕ "nebula-default"
     assert data["dev"] == data["net-name"] == "nebula-net"
 
 
-def test_map_import_boot_named_network_dev(client, iso, monkeypatch):
-    """boot именованной сети (админский токен, файла ещё нет) → dev = <имя-сети>."""
-    monkeypatch.setattr(shared, "CONFIG_PATH", iso["networks_dir"] / "nonexistent-default.yaml")
+def test_map_import_boot_named_network_dev(client, iso):
+    """boot именованной сети (админский токен, сети ещё нет в БД) → dev = <имя-сети>."""
     admin_token = sec.issue_token("office")
     payload = {"nodes": [], "links": []}
     client.post("/api/map/import", headers={"x-api-token": admin_token}, json=payload)
-    # Валидация может отказать (пустая сеть без валидного маяка → 400), но boot-файл уже записан
-    office = iso["networks_dir"] / "office.yaml"
-    assert office.exists(), "boot-файл сети не создан"
-    data = yaml.safe_load(office.read_text())
+    # Валидация может отказать (пустая сеть без валидного маяка → 400), но boot-запись уже в БД
+    data = repository.get_network_dict("office")
+    assert data is not None, "boot-запись сети не создана"
     assert data["dev"] == "office"
     assert data["net-name"] == "office"
 
@@ -377,58 +317,33 @@ def test_long_network_name_rejected_400(client, iso):
     assert "15 символов" in r.json()["detail"]
 
 
-def test_migrate_network_dev_names(client, iso, monkeypatch):
-    """Миграция dev-имён: nebula1 → <net-name> у всех сетей; повторный запуск — no-op."""
-    monkeypatch.setattr(shared, "CONFIG_PATH", iso["config_path"])
-    iso["config_path"].write_text(yaml.safe_dump({"net-name": "d", "dev": "nebula1", "hosts": {}, "lighthouse": {}}))
-    iso["networks_dir"].mkdir(parents=True, exist_ok=True)
-    for name in ("office", "guest"):
-        (iso["networks_dir"] / f"{name}.yaml").write_text(
-            yaml.safe_dump({"net-name": name, "dev": "nebula1", "hosts": {}, "lighthouse": {}})
-        )
-    lines = shared.migrate_network_dev_names()
-    assert len(lines) == 3
-    assert yaml.safe_load(iso["config_path"].read_text())["dev"] == "d"
-    assert yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())["dev"] == "office"
-    assert yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())["dev"] == "guest"
-    # Идемпотентно
-    assert shared.migrate_network_dev_names() == []
-
-
 # ── POST /api/networks ──
 
 
-def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypatch):
+def test_placeholder_lighthouse_inherits_default_public_ip(client, iso):
     """Дизайн: маяк ОДИН — машина приложения. Публичный IP и ssh-хост
     во всех сетях одинаковы (копируются из default); сети отличаются только nebula IP
     и портом. Папка деплоя новой сети на маяке: /etc/nebula-<имя-сети>."""
     # В default-сети есть маяк с public_ip и ssh_target
-    monkeypatch.setattr(
-        shared,
-        "CONFIG_PATH",
-        iso["config_path"],
-    )
-    iso["config_path"].write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "nebula-net",
-                "hosts": {},
-                "lighthouse": {
-                    "RU": {
-                        "am_lighthouse": True,
-                        "public_ip": "203.0.113.9",
-                        "ssh_target": "root@203.0.113.9",
-                        "nebula_ip": {"ipv4": "192.168.10.101"},
-                        "port": "4242",
-                    }
-                },
-            }
-        )
+    repository.upsert_network(
+        "default",
+        {
+            "net-name": "nebula-net",
+            "hosts": {},
+            "lighthouse": {
+                "RU": {
+                    "am_lighthouse": True,
+                    "public_ip": "203.0.113.9",
+                    "ssh_target": "root@203.0.113.9",
+                    "nebula_ip": {"ipv4": "192.168.10.101"},
+                    "port": "4242",
+                }
+            },
+        },
     )
     r = client.post("/api/networks", headers=SUPER, json={"name": "office"})
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
-    lh = data["lighthouse"]["office"]
+    lh = _lh_net("office")
     # Публичный IP — единый для всех сетей (маяк один)
     assert lh["public_ip"] == "203.0.113.9"
     # ssh_target предзаполнен: тот же хост, только user@IP (путь убран по требованию
@@ -448,11 +363,10 @@ def test_placeholder_lighthouse_inherits_default_public_ip(client, iso, monkeypa
 
 def test_placeholder_lighthouse_empty_default_gives_empty_fields(client, iso):
     """Если в default нет маяка с public_ip — заглушка не выдумывает адрес."""
-    # фикстура iso уже пишет lighthouse: {} в default
+    # фикстура iso уже сидирует default с lighthouse: {}
     r = client.post("/api/networks", headers=SUPER, json={"name": "guest"})
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "guest.yaml").read_text())
-    lh = data["lighthouse"]["guest"]
+    lh = _lh_net("guest")
     assert lh["public_ip"] == ""
     assert lh["ssh_target"] == ""
 
@@ -461,9 +375,7 @@ def test_create_network_super(client, iso):
     r = client.post("/api/networks", headers=SUPER, json={"name": "office"})
     assert r.status_code == 200
     assert r.json() == {"ok": True, "name": "office"}
-    path = iso["networks_dir"] / "office.yaml"
-    assert path.exists()
-    data = yaml.safe_load(path.read_text())
+    data = repository.get_network_dict("office")
     assert data["net-name"] == "office"
     assert data["hosts"] == {}
     # маяк-заглушка появляется автоматически при создании сети
@@ -507,13 +419,13 @@ def test_create_network_duplicate_case_insensitive_409(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/networks", headers=SUPER, json={"name": "OFFICE"}).status_code == 409
     assert client.post("/api/networks", headers=SUPER, json={"name": "Office"}).status_code == 409
-    assert sorted(p.stem for p in iso["networks_dir"].glob("*.yaml")) == ["office"]
+    assert [n for n in repository.list_networks() if n.lower() == "office"] == ["office"]
 
 
 def test_create_network_concurrent_same_name_single_winner(client, iso):
-    """Конкурентное создание ОДНОЙ сети → ровно один 200, остальные 409, файл один.
+    """Конкурентное создание ОДНОЙ сети → ровно один 200, остальные 409, запись одна.
 
-    Якорь write_lock в create_network (check-then-write: glob дублей → запись).
+    Якорь write_lock в create_network (check-then-write: скан дублей в БД → запись).
     """
     results = []
     rlock = threading.Lock()
@@ -530,12 +442,12 @@ def test_create_network_concurrent_same_name_single_winner(client, iso):
         t.join()
     assert results.count(200) == 1, results
     assert all(c == 409 for c in results if c != 200), results
-    assert sorted(p.stem for p in iso["networks_dir"].glob("*.yaml")) == ["race"]
+    assert [n for n in repository.list_networks() if n.lower() == "race"] == ["race"]
 
 
 def test_save_config_overlay_overlap_400(client, iso):
     """ЖЁСТКИЙ ЗАПРЕТ: сохранение конфига с overlay-подсетью, пересекающей чужую сеть → 400 + рекомендация."""
-    _anchor_config(iso["config_path"])  # default: 192.168.10.0/24
+    _anchor_config()  # default: 192.168.10.0/24
     assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200  # → 192.168.11.0/24
     evil = {
         "net-name": "nebula-net",
@@ -560,7 +472,7 @@ def test_save_config_overlay_overlap_400(client, iso):
 
 def test_save_config_overlay_overlap_admin_400(client, iso):
     """ЖЁСТКИЙ ЗАПРЕТ: админ сети не сохранит конфиг с пересекающей подсетью (host base_ipv4 = подсеть default)."""
-    _anchor_config(iso["config_path"])  # default: 192.168.10.0/24
+    _anchor_config()  # default: 192.168.10.0/24
     assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200
     token = sec.issue_token("netq")
     evil = {
@@ -583,7 +495,7 @@ def test_save_config_overlay_overlap_admin_400(client, iso):
 
 def test_save_config_overlay_partial_overlap_400(client, iso):
     """Частичное пересечение (192.168.11.128/25 внутри 192.168.11.0/24) — тоже ЖЁСТКИЙ ЗАПРЕТ."""
-    _anchor_config(iso["config_path"])
+    _anchor_config()
     assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200  # 192.168.11.0/24
     evil = {
         "net-name": "n",
@@ -603,7 +515,7 @@ def test_save_config_overlay_partial_overlap_400(client, iso):
 
 def test_save_config_overlay_no_overlap_200(client, iso):
     """Нет пересечения → сохранение успешно (ЖЁСТКИЙ ЗАПРЕТ не блокирует законную подсеть)."""
-    _anchor_config(iso["config_path"])
+    _anchor_config()
     assert client.post("/api/networks", headers=SUPER, json={"name": "netq"}).status_code == 200
     good = {
         "net-name": "nebula-net",
@@ -626,12 +538,9 @@ def test_save_config_overlay_no_overlap_200(client, iso):
 
 def test_delete_network_super(client, iso):
     client.post("/api/networks", headers=SUPER, json={"name": "office"})
-    # сирота .bak (как создаёт migrate_duplicate_network_ports) удаляется вместе с сетью
-    (iso["networks_dir"] / "office.yaml.bak").write_text("stale")
     r = client.delete("/api/networks/office", headers=SUPER)
     assert r.status_code == 200
-    assert not (iso["networks_dir"] / "office.yaml").exists()
-    assert not (iso["networks_dir"] / "office.yaml.bak").exists()
+    assert repository.get_network_dict("office") is None
     # Повторное удаление → 404
     assert client.delete("/api/networks/office", headers=SUPER).status_code == 404
 
@@ -639,8 +548,8 @@ def test_delete_network_super(client, iso):
 def test_delete_network_default_409(client, iso):
     r = client.delete("/api/networks/default", headers=SUPER)
     assert r.status_code == 409
-    # Боевой конфиг не тронут
-    assert iso["config_path"].exists()
+    # Сеть default не тронута (она в БД)
+    assert repository.get_network_dict("default") is not None
 
 
 def test_delete_network_admin_forbidden(client, iso):
@@ -676,36 +585,24 @@ def test_delete_network_purges_its_tokens(client, iso):
     assert not any(r["network"] == "office" for r in rows)
 
 
-def test_delete_network_missing_artifact_still_deletes_db(client, iso):
-    """Артефакт сети потерян (ручное удаление файла) — сеть в БД остаётся
-    удаляемой, а не сетью-зомби.
+def test_delete_network_db_only_seed_deletes(client, iso):
+    """Сеть есть только в БД (сидинг напрямую, мимо API) — удаление работает.
 
-    Без фикса гейт удаления проверял наличие YAML-артефакта: при потерянном
-    артефакте delete давал 404, хотя строка БД видна в list_networks
-    (БД-приоритет) — строка БД и токены сети оставались бы вечными.
+    Гейт удаления проверяет БД (единственное хранилище), а не артефакты:
+    строка БД и токены сети удаляются, сеть не становится сетью-зомби.
     """
-    client.post("/api/networks", headers=SUPER, json={"name": "office"})
+    repository.upsert_network("office", {"net-name": "office", "hosts": {}, "lighthouse": {}, "blocklist": []})
     sec.issue_token("office")
-    # ручная потеря артефакта — строка в БД и токен остались
-    (iso["networks_dir"] / "office.yaml").unlink()
     r = client.delete("/api/networks/office", headers=SUPER)
     assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
     assert r.json()["tokens_purged"] == 1
     # строка сети в БД удалена
-    from api import repository
-
     assert repository.get_network_dict("office") is None
 
 
-def test_endpoints_serve_db_when_yaml_artifact_lost(client, iso):
-    """Сеть в БД, YAML-артефакт потерян (ручное удаление файла) — читающие
-    эндпоинты (map export, ansible inventory, deploy dry-run) отдают данные
-    из БД, а не 404.
-
-    Без фикса гейт артефакта проверял наличие YAML-файла ПЕРЕД load_config()
-    (БД-приоритет): при потерянном артефакте сеть видна в списке, но
-    export/inventory/dry-run → 404 — сеть нерабочая в UI.
-    """
+def test_endpoints_serve_db_config(client, iso):
+    """Читающие эндпоинты (map export, ansible inventory, deploy dry-run)
+    отдают данные из БД — единственного хранилища."""
     valid_cfg = {
         "net-name": "test",
         "dev": "test",
@@ -722,8 +619,6 @@ def test_endpoints_serve_db_when_yaml_artifact_lost(client, iso):
         "blocklist": [],
     }
     assert client.post("/api/config", headers=SUPER, json=valid_cfg).status_code == 200
-    # ручная потеря артефакта — строка в БД осталась
-    iso["config_path"].unlink()
     # эндпоинты отдают из БД, а не 404
     r = client.get("/api/map/export", headers=SUPER)
     assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
@@ -737,19 +632,11 @@ def test_delete_network_invalid_name_400(client, iso):
     assert r.status_code == 400
 
 
-# ── get_config_path / list_networks (юнит) ──
-
-
-def test_get_config_path_default_and_named(iso, monkeypatch):
-    assert shared.get_config_path("default") == iso["config_path"]
-    assert shared.get_config_path("office") == iso["networks_dir"] / "office.yaml"
-    with pytest.raises(ValueError):
-        shared.get_config_path("Bad Name")
+# ── list_networks (юнит) ──
 
 
 def test_list_networks_unit(iso):
     assert shared.list_networks() == ["default"]
-    (iso["networks_dir"]).mkdir(parents=True, exist_ok=True)
-    (iso["networks_dir"] / "zz.yaml").write_text("{}")
-    (iso["networks_dir"] / "aa.yaml").write_text("{}")
-    assert shared.list_networks() == ["default", "aa", "zz"]
+    repository.upsert_network("zz", {"net-name": "zz", "hosts": {}, "lighthouse": {}, "blocklist": []})
+    repository.upsert_network("aa", {"net-name": "aa", "hosts": {}, "lighthouse": {}, "blocklist": []})
+    assert shared.list_networks() == ["aa", "default", "zz"]

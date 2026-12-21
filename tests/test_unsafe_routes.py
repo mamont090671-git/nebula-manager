@@ -32,21 +32,19 @@ from main import app  # noqa: E402
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """TestClient с конфигом в tmp_path (CONFIG_PATH НЕ в PROJECT_DIR)."""
-    cfg = tmp_path / "config-nebula.yaml"
-    cfg.write_text(
-        yaml.dump(
-            {
-                "net-name": "test-net",
-                "dev": "nebula1",
-                "lighthouse": {},
-                "hosts": {},
-                "blocklist": [],
-            }
-        ),
-        encoding="utf-8",
+    """TestClient с сетью default в БД (единственное хранилище)."""
+    from api import repository
+
+    repository.upsert_network(
+        "default",
+        {
+            "net-name": "test-net",
+            "dev": "nebula1",
+            "lighthouse": {},
+            "hosts": {},
+            "blocklist": [],
+        },
     )
-    monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
     monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
     yield TestClient(app)
 
@@ -311,8 +309,11 @@ class TestRoundTrip:
         assert exported["cli-1"]["advertised_routes"] == []
 
     def test_yaml_file_roundtrip(self, client, tmp_path, monkeypatch):
-        """PyYAML dump/load сохраняет CIDR-строки (питфолл 10.0.0.1/24 → float)."""
-        cfg = api.shared.CONFIG_PATH
+        """PyYAML dump/load сохраняет CIDR-строки (питфолл 10.0.0.1/24 → float).
+
+        YAML больше не хранилище — round-trip идёт через БД: map/import пишет
+        в SQLite, GET /api/config/export рендерит YAML из БД на лету.
+        """
         nodes = [
             {
                 "id": "lh-1",
@@ -335,7 +336,9 @@ class TestRoundTrip:
         ]
         r = client.post("/api/map/import", json={"nodes": nodes, "links": []})
         assert r.status_code == 200
-        data = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+        r = client.get("/api/config/export")
+        assert r.status_code == 200
+        data = yaml.safe_load(r.text)
         stored = data["hosts"]["gw-1"]["advertised_routes"]
         assert stored == ["192.168.1.0/24", "10.0.0.0/8"]
         assert all(isinstance(s, str) for s in stored)
@@ -416,40 +419,38 @@ class TestRenderGatewaySetup:
 
 class TestGenerateIntegration:
     def _config(self, tmp_path):
-        cfg = tmp_path / "config-nebula.yaml"
-        cfg.write_text(
-            yaml.dump(
-                {
-                    "net-name": "test-net",
-                    "dev": "nebula1",
-                    "lighthouse": {
-                        "lh-1": {
-                            "groups": "home,admin",
-                            "nebula_ip": {"ipv4": "192.168.10.101/24"},
-                            "port": "4242",
-                            "am_lighthouse": True,
-                            "ip_suffix": 101,
-                            "advertised_routes": ["192.168.1.0/24"],
-                        }
-                    },
-                    "hosts": {
-                        "server-1": {
-                            "groups": "home",
-                            "nebula_ip": {"ipv4": "192.168.10.102/24"},
-                            "port": "1194",
-                            "ip_suffix": 102,
-                        }
-                    },
-                    "blocklist": [],
-                }
-            ),
-            encoding="utf-8",
+        """Сидирует конфиг сети default в БД (единственное хранилище)."""
+        from api import repository
+
+        repository.upsert_network(
+            "default",
+            {
+                "net-name": "test-net",
+                "dev": "nebula1",
+                "lighthouse": {
+                    "lh-1": {
+                        "groups": "home,admin",
+                        "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                        "port": "4242",
+                        "am_lighthouse": True,
+                        "ip_suffix": 101,
+                        "advertised_routes": ["192.168.1.0/24"],
+                    }
+                },
+                "hosts": {
+                    "server-1": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                        "port": "1194",
+                        "ip_suffix": 102,
+                    }
+                },
+                "blocklist": [],
+            },
         )
-        return cfg
 
     def test_generate_creates_gateway_setup_only_for_gateways(self, client, tmp_path, monkeypatch):
-        cfg = self._config(tmp_path)
-        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         out = tmp_path / "output"
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
@@ -481,8 +482,7 @@ class TestGenerateIntegration:
     def test_tar_gz_contains_gateway_setup_only_for_gateways(self, client, tmp_path, monkeypatch):
         import tarfile
 
-        cfg = self._config(tmp_path)
-        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         out = tmp_path / "output"
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
@@ -510,54 +510,52 @@ class TestDeployShGeneration:
     только у узлов без ssh_target; device-типы (printer/phone/...) deploy.sh не получают."""
 
     def _config(self, tmp_path):
-        cfg = tmp_path / "config-nebula.yaml"
-        cfg.write_text(
-            yaml.dump(
-                {
-                    "net-name": "test-net",
-                    "dev": "nebula1",
-                    "lighthouse": {
-                        "lh-1": {
-                            "groups": "home",
-                            "nebula_ip": {"ipv4": "192.168.10.100/24"},
-                            "port": "4242",
-                            "am_lighthouse": True,
-                            "ip_suffix": 100,
-                        }
+        """Сидирует конфиг сети default в БД (единственное хранилище)."""
+        from api import repository
+
+        repository.upsert_network(
+            "default",
+            {
+                "net-name": "test-net",
+                "dev": "nebula1",
+                "lighthouse": {
+                    "lh-1": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.100/24"},
+                        "port": "4242",
+                        "am_lighthouse": True,
+                        "ip_suffix": 100,
+                    }
+                },
+                "hosts": {
+                    "no-ssh": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                        "port": "1194",
+                        "ip_suffix": 101,
                     },
-                    "hosts": {
-                        "no-ssh": {
-                            "groups": "home",
-                            "nebula_ip": {"ipv4": "192.168.10.101/24"},
-                            "port": "1194",
-                            "ip_suffix": 101,
-                        },
-                        "with-ssh": {
-                            "groups": "home",
-                            "nebula_ip": {"ipv4": "192.168.10.102/24"},
-                            "port": "1195",
-                            "ip_suffix": 102,
-                            "ssh_target": "root@10.0.0.5",
-                        },
-                        "phone-no-ssh": {
-                            "groups": "home",
-                            "_deployable": True,
-                            "nebula_ip": {"ipv4": "192.168.10.103/24"},
-                            "port": "1196",
-                            "ip_suffix": 103,
-                            "_node_type": "phone",
-                        },
+                    "with-ssh": {
+                        "groups": "home",
+                        "nebula_ip": {"ipv4": "192.168.10.102/24"},
+                        "port": "1195",
+                        "ip_suffix": 102,
+                        "ssh_target": "root@10.0.0.5",
                     },
-                    "blocklist": [],
-                }
-            ),
-            encoding="utf-8",
+                    "phone-no-ssh": {
+                        "groups": "home",
+                        "_deployable": True,
+                        "nebula_ip": {"ipv4": "192.168.10.103/24"},
+                        "port": "1196",
+                        "ip_suffix": 103,
+                        "_node_type": "phone",
+                    },
+                },
+                "blocklist": [],
+            },
         )
-        return cfg
 
     def _generate(self, client, tmp_path, monkeypatch):
-        cfg = self._config(tmp_path)
-        monkeypatch.setattr(api.shared, "CONFIG_PATH", cfg)
+        self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         out = tmp_path / "output"
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)

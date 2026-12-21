@@ -2,7 +2,8 @@
 
 Принуждение выполняется на бэкенде во ВСЕХ путях записи мастер-конфига
 (/api/map/import, POST /api/config, POST /api/config/import) — скрытие кнопок
-в UI не является защитой. Все файловые операции изолированы (tmp_path).
+в UI не является защитой. Хранилище — SQLite (единственное): изоляция через
+NEBULA_MANAGER_DATA_DIR в tmp; чтение состояния — через repository.
 """
 
 import os
@@ -15,25 +16,17 @@ import yaml
 from fastapi.testclient import TestClient
 
 import config.security as sec
-from api import shared
+from api import repository, shared
 from main import app
 
 
 @pytest.fixture
 def iso(tmp_path, monkeypatch):
-    """Изолированное окружение: networks/, tokens.yaml, CONFIG_PATH в tmp; auth включена."""
-    networks_dir = tmp_path / "networks"
-    tokens_path = tmp_path / "tokens.yaml"
-    config_path = tmp_path / "config-nebula.yaml"
-    config_path.write_text(yaml.safe_dump({"net-name": "default-net", "hosts": {}, "lighthouse": {}}))
-
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks_dir)
-    monkeypatch.setattr(shared, "CONFIG_PATH", config_path)
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+    """Изолированное окружение: БД сетей и токены в tmp; auth включена."""
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", _SUPER_TOKEN)
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
-    return {"networks_dir": networks_dir, "tokens_path": tokens_path, "config_path": config_path}
 
 
 @pytest.fixture
@@ -73,7 +66,7 @@ def _payload_with_lighthouse():
 
 def test_create_network_seeds_placeholder_lighthouse(client, iso):
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     lh = data["lighthouse"]
     assert list(lh) == ["office"]
     assert lh["office"]["am_lighthouse"] is True
@@ -90,7 +83,7 @@ def test_admin_map_import_lighthouse_enforced(client, iso):
     assert client.post("/api/networks", headers=H, json={"name": "office"}).status_code == 200
     r = client.post("/api/map/import", headers=H, json=_payload_with_lighthouse())
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     # Маяк из payload проигнорирован; в хранилище — сидинг-заглушка
     assert "evil-lh" not in data["lighthouse"]
     assert list(data["lighthouse"]) == ["office"]
@@ -118,7 +111,7 @@ def test_admin_map_import_keeps_super_lighthouse(client, iso):
     assert client.post("/api/net/office/config", headers=SUPER, json=super_cfg).status_code == 200
     r = client.post("/api/map/import", headers=_admin_headers(), json=_payload_with_lighthouse())
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert list(data["lighthouse"]) == ["real-lh"]
     assert "evil-lh" not in data["lighthouse"]
 
@@ -136,7 +129,7 @@ def test_admin_save_config_enforced(client, iso):
     }
     r = client.post("/api/config", headers=H, json=evil)
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert "evil" not in data["lighthouse"]
     assert list(data["lighthouse"]) == ["office"]
 
@@ -156,7 +149,7 @@ def test_admin_import_config_multipart_enforced(client, iso):
     )
     r = client.post("/api/config/import", headers=H, files={"file": ("c.yaml", evil_yaml, "application/yaml")})
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert "evil" not in data["lighthouse"]
     assert list(data["lighthouse"]) == ["office"]
 
@@ -173,7 +166,7 @@ def test_admin_first_write_seeds_placeholder(client, iso):
     }
     r = client.post("/api/config", headers=_admin_headers(), json=evil)
     assert r.status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert list(data["lighthouse"]) == ["office"]
 
 
@@ -181,7 +174,7 @@ def test_super_map_import_not_enforced(client, iso):
     # Регресс: супер-админ — lighthouse из payload сохраняется как есть
     r = client.post("/api/map/import", headers=SUPER, json=_payload_with_lighthouse())
     assert r.status_code == 200
-    data = yaml.safe_load(iso["config_path"].read_text())
+    data = repository.get_network_dict("default")
     assert "evil-lh" in data["lighthouse"]
     assert data["lighthouse"]["evil-lh"]["am_lighthouse"] is True
 
@@ -197,7 +190,7 @@ def test_lighthouse_am_relay_forced_true_via_map_import(client, iso):
     payload["nodes"][0]["label"] = "office"
     payload["nodes"][0]["is_relay"] = False  # попытка выключить relay маяка
     assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert data["lighthouse"]["office"]["am_relay"] is True
 
 
@@ -211,7 +204,7 @@ def test_lighthouse_am_relay_forced_true_other_fields_readonly(client, iso):
     payload["nodes"][0]["ip_nebula"] = "10.6.6.6"  # попытка подменить IP маяка
     payload["nodes"][0]["ssh_target"] = "root@evil:/tmp"  # попытка подменить ssh_target
     assert client.post("/api/map/import", headers=H, json=payload).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     lh = data["lighthouse"]["office"]
     assert lh["am_relay"] is True
     assert lh["nebula_ip"]["ipv4"] != "10.6.6.6"
@@ -238,12 +231,12 @@ def test_superadmin_cannot_disable_lighthouse_relay_via_post_config(client, iso)
         "blocklist": [],
     }
     assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert data["lighthouse"]["office"]["am_relay"] is True
     # Чужой lighthouse-ключ из payload по-прежнему отбрасывается
     cfg["lighthouse"]["evil"] = {"groups": "home", "nebula_ip": {"ipv4": "10.9.9.9"}, "ip_suffix": 9}
     assert client.post("/api/config", headers=H, json=cfg).status_code == 200
-    data = yaml.safe_load((iso["networks_dir"] / "office.yaml").read_text())
+    data = repository.get_network_dict("office")
     assert "evil" not in data["lighthouse"]
 
 

@@ -10,7 +10,7 @@
 flowchart LR
     A[Веб-редактор топологии] -->|POST /api/map/import| B[(nebula.db — SQLite, источник)]
     B --> C{Валидатор & Генератор}
-    B -.->|пересоздаётся при сохранении| G[config-nebula.yaml · networks/*.yaml — экспортный артефакт]
+    B -->|GET /api/config/export — рендер на лету| G[YAML-экспорт — файл на диске не создаётся]
     C -->|nebula-cert| D[CA + Сертификаты узлов]
     C -->|Шаблоны| E[Конфиги узлов + systemd]
     D & E -->|SSH / Dry-run| F[Удалённые хосты Nebula]
@@ -34,13 +34,12 @@ nebula-manager/
 │   ├── tokens.py              # Токены админов сетей (супер-админ)
 │   ├── networks.py            # Реестр сетей (CRUD, SQLite)
 │   ├── db.py                  # SQLite: соединение + PRAGMA + инициализация схемы
-│   ├── db_import.py           # Импортёр YAML → SQLite (хук lifespan, идемпотентно)
 │   ├── repository.py          # Репозиторий: сети/узлы/связи/токены (CRUD, retry на lock)
 │   └── migrations/            # SQL-схема БД (001_init.sql)
 ├── config/
 │   ├── __init__.py
 │   ├── generator.py           # Генерация конфига
-│   ├── validator.py           # Валидация config-nebula.yaml
+│   ├── validator.py           # Валидация конфига сети (БД)
 │   ├── inventory.py           # Динамический инвентарь Ansible
 │   ├── deployer.py            # Логика SSH-деплоя
 │   ├── security.py            # API-аутентификация + права файлов
@@ -78,11 +77,9 @@ nebula-manager/
 ├── screenshots/               # Скриншоты для README
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
-├── nebula.db                  # SQLite — единственный источник истины (не в репо)
-├── config-nebula.yaml         # Экспортный артефакт сети default (не в репо)
-├── networks/                  # Экспортные артефакты доп. сетей: networks/<имя-сети>.yaml (не в репо)
-├── data/                      # состояние в Docker-раскладке (не в репо): nebula.db/конфиг/.env/networks
-├── tokens.yaml                # Хэши токенов админов сетей — читается один раз импортёром (не в репо)
+├── nebula.db                  # SQLite — единственное хранилище сетей/узлов/связей/токенов (не в репо)
+├── data/                      # состояние в Docker-раскладке (не в репо): nebula.db (+ -wal/-shm), .env, .write.lock
+├── tokens.yaml                # Legacy-файл хэшей токенов — больше не читается (токены в nebula.db; не в репо)
 ├── enable-auth.sh             # Управление API-токеном
 ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
 ├── run.sh                     # Запуск с source .env + activate venv
@@ -95,8 +92,8 @@ nebula-manager/
 ├── .github/workflows/         # CI (pytest-матрица 3.11–3.14) + docker publish
 ├── pyproject.toml             # зависимости + ruff + pytest
 ├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
-├── README.md
-├── README.md           # English (primary)
+├── README.md                # English (primary)
+├── README-RU.md             # Русский
 └── LICENSE
 ```
 
@@ -114,7 +111,7 @@ nebula-manager/
 | `ALLOW_SHUTDOWN` | `true` | Разрешить POST `/api/shutdown` |
 | `ALLOW_DEPLOY` | `false` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
 | `ALLOW_NETWORKS` | `false` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
-| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (nebula.db, config-nebula.yaml, tokens.yaml, .env, networks/, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
+| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (nebula.db + -wal/-shm, .env, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
 
 Значения `ALLOW_*` в колонке «По умолчанию» — из генерируемого `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. Если ключа нет в `.env`, фолбэк кода (`_load_bool`) — `false` для всех четырёх флагов (fail-closed).
 
@@ -134,7 +131,7 @@ nebula-manager/
 - **API-токен:** `NEBULA_MANAGER_API_TOKEN` env → Bearer/X-API-Token
 - **Права файлов:** `output/` → 0700, `*.key` → 0600, конфиги → 0644
 - **Шифрование CA:** `NEBULA_CA_PASSPHRASE` env или `passphrase` в теле запроса → `nebula-cert ca -encrypt`
-- **Бэкап конфига:** автобэкап перед каждой записью, автовосстановление при старте
+- **Хранилище состояния:** SQLite `nebula.db` (WAL) — единственное хранилище сетей/узлов/связей/токенов; транзакционная запись; бэкап `POST /api/backup/create`
 - **Защитные флаги:** `ALLOW_ENV_EDIT=false` — запретить POST `/api/env/set` (только SSH); `ALLOW_SHUTDOWN=false` — запретить POST `/api/shutdown` (только SSH)
 - **Опциональные кнопки тулбара:** `ALLOW_DEPLOY=false` — запретить массовый деплой POST `/api/deploy/push` (кнопка Deploy скрыта; индивидуальный деплой с карточки узла НЕ гейтится); `ALLOW_NETWORKS=false` — запретить создание сетей POST `/api/networks` (кнопка Networks скрыта; удаление сетей НЕ гейтится). Дефолт обоих — `false`. Состояние: GET `/api/flags-status`.
 
@@ -165,7 +162,7 @@ nebula-manager/
 
 ## Редактор топологии
 
-- Холст 100000×100000px, перетаскивание и масштабирование
+- Холст 100000x100000px, перетаскивание и масштабирование
 - Перетаскиваемые узлы (в том числе отрицательные координаты)
 - Связи с автоопределением ближайшего края/угла карточки (9 точек подключения)
 - Динамический размер карточек (читает DOM offsetWidth/Height)
@@ -197,13 +194,12 @@ nebula-manager/
 
 ## Генерация конфига Nebula и деплой
 
-- Мастер-конфиг сети (SQLite `nebula.db`) из топологии; YAML — экспортный артефакт
+- Мастер-конфиг сети хранится в SQLite `nebula.db` (единственное хранилище); YAML-экспорт рендерится на лету из БД, файл на диске не создаётся
 - Валидация конфига (CIDR, порт, ssh_target, blocklist)
 - Генерация CA-сертификата с шифрованием ключа (v2)
 - Генерация сертификатов узлов (node.crt/node.key)
 - Деплой конфига на серверы (SSH): fire-and-forget — менеджер создаёт приватный staging-каталог `/tmp/nebula-stage-<node>/` (0700) на узле, кладёт туда архив+скрипт и запускает detached (каталог не удаляется, перезаписывается при каждом деплое); архитектуру и бинарники v1.12.0 ставит сам узел; узел проверяет версию бинарников (`nebula -version`) и пропускает скачивание, если уже стоит нужная
 - Создание systemd сервиса (`nebula-<имя-сети>.service`; у сети default — `nebula-default.service`)
-- Автобэкап конфига перед записью
 - Деплой на все узлы (`POST /api/deploy`) или на один узел
 - Удаление Nebula с узла (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Динамический инвентарь Ansible
@@ -267,11 +263,11 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 | Volume | Назначение |
 |--------|-----------|
-| `./data/` | Всё изменяемое состояние: `nebula.db` (источник истины), `config-nebula.yaml`, `tokens.yaml`, `.env`, `networks/`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
+| `./data/` | Всё изменяемое состояние: `nebula.db` (единственное хранилище, + `-wal`/`-shm`), `.env`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
 | `output/` | Сертификаты + сгенерированные конфиги (0700) |
 | `for-all/` | Бинарники nebula/nebula-cert |
 
-Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Миграция со старого расклада (состояние в корне): `mkdir -p data && mv config-nebula.yaml tokens.yaml .env networks data/`.
+Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Если состояние лежало в корне проекта (старый расклад) — перенесите его в `data/`: `mkdir -p data && mv nebula.db* .env data/`.
 
 ### Права на папки (ВАЖНО)
 
@@ -292,7 +288,7 @@ sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
 
 **Почему 999:** в образе создан системный пользователь `nebula` (`useradd -r`), которому назначается первый свободный системный UID — 999. Проверить: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
 
-**Если папки принадлежат другому UID** — контейнер не сможет создать `.env` и `config-nebula.yaml`. В логах будет: `[entrypoint] ВНИМАНИЕ: нет прав на запись`. Данные уйдут в `/tmp` внутри контейнера и пропадут при перезапуске.
+**Если папки принадлежат другому UID** — контейнер не сможет создать `.env` и `nebula.db`. В логах будет: `[entrypoint] ВНИМАНИЕ: нет прав на запись`. Данные уйдут в `/tmp` внутри контейнера и пропадут при перезапуске.
 
 ### Запуск через Docker (терминал)
 
@@ -310,8 +306,9 @@ docker run -d \
 
 При первом запуске контейнер автоматически:
 - Создаст `.env` с API-токеном в `/opt/nebula-manager-data/.env`
-- Создаст дефолтный `config-nebula.yaml` в `/opt/nebula-manager-data/`
 - Создаст `/opt/nebula-manager-output/ca/` и `/opt/nebula-manager-output/<узел>/` для сертификатов и конфигов
+
+Состояние сети (SQLite `nebula.db`) создаётся при первом сохранении.
 
 **Токен API** — в файле `/opt/nebula-manager-data/.env` (строка `NEBULA_MANAGER_API_TOKEN=***
 
@@ -376,7 +373,7 @@ docker logs nebula-manager
 
 # Файлы на хосте
 sudo ls -la /opt/nebula-manager-data/
-# Ожидаемый вывод: .env, nebula.db, config-nebula.yaml, .write.lock, networks/
+# Ожидаемый вывод: .env, nebula.db (+ -wal/-shm), .write.lock
 
 sudo ls -la /opt/nebula-manager-output/
 # Ожидаемый вывод: ca/, <имя-узла>/
@@ -398,7 +395,7 @@ sudo ls -la /opt/nebula-manager-output/
 
 1. **CA-ключ** (`/opt/nebula-manager-output/ca/ca.key`) — закрытый ключ сертификата authority. Если скомпрометирован — можно подписать сертификат на любой узел mesh-сети и получить доступ ко всему трафику.
 2. **API-токен** (`/opt/nebula-manager-data/.env`) — доступ к веб-интерфейсу и REST API.
-3. **Конфигурация сети** (`/opt/nebula-manager-data/config-nebula.yaml`) — топология, IP-адреса, порты всех узлов.
+3. **Состояние сети** (`/opt/nebula-manager-data/nebula.db`) — топология, IP-адреса, порты всех узлов.
 
 При хранении на хосте:
 - Контейнер можно удалить/пересоздать — данные остаются
@@ -453,7 +450,6 @@ volumes:
   - Shutdown и ротация токена (`api/misc.py`)
 - Ошибки валидации конфигурации (`config/validator.py`)
 - Ошибки сохранения конфигурации (`api/shared.py`)
-- Миграции при старте приложения (`main.py`)
 
 ### Что НЕ логируется
 

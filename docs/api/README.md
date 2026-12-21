@@ -67,9 +67,9 @@ Server: `http://127.0.0.1:3000`
 | 3 | POST | `/api/config/validate` | Валидация конфига |
 | 4 | GET | `/api/config/template` | Получить шаблон конфига |
 | 5 | POST | `/api/config/generate` | Сгенерировать конфиги + сертификаты + tar.gz (packed_no_ssh) |
-| 6 | GET | `/api/config/export` | Скачать config-nebula.yaml |
+| 6 | GET | `/api/config/export` | Скачать YAML конфига сети (рендер из БД) |
 | 7 | GET | `/api/config/export-node/{node_name}` | Скачать tar.gz архив узла |
-| 8 | POST | `/api/config/import` | Загрузить config-nebula.yaml |
+| 8 | POST | `/api/config/import` | Загрузить YAML конфига сети |
 | 9 | POST | `/api/certs/generate-ca` | Сгенерировать CA |
 | 10 | POST | `/api/certs/generate-ca-v2` | Сгенерировать CA v2 (для ротации) |
 | 11 | POST | `/api/certs/generate-host-certs` | Сгенерировать сертификаты |
@@ -100,7 +100,7 @@ Server: `http://127.0.0.1:3000`
 | 36 | POST | `/api/tokens` | Выдать токен админу сети (только супер-админ) |
 | 37 | DELETE | `/api/tokens/{hash8}` | Отозвать токен (только супер-админ) |
 | 38 | GET | `/api/networks` | Список сетей (супер-админ: все; админ сети: своя) |
-| 39 | POST | `/api/networks` | Создать сеть `networks/<имя>.yaml` |
+| 39 | POST | `/api/networks` | Создать сеть (строка в `nebula.db`) |
 | 40 | DELETE | `/api/networks/{name}` | Удалить сеть (только супер-админ) |
 | 41 | GET | `/api/flags-status` | Состояние опциональных кнопок (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
@@ -133,16 +133,16 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
 - Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (ротация CA), `/api/tokens/*`.
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
-- Хранилище: источник истины — SQLite `nebula.db`; YAML (`config-nebula.yaml`, `networks/<имя>.yaml`) — экспортный артефакт (пересоздаётся при сохранении, ручная правка не является входом). Сети создаются через `POST /api/networks`.
+- Хранилище: единственное хранилище — SQLite `nebula.db` (сети, узлы, связи, токены); YAML-файлы больше не создаются — YAML-экспорт рендерится на лету из БД (`GET /api/config/export`, файла на диске нет). Сети создаются через `POST /api/networks`.
 - **Маяк read-only для админа сети:** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. Админ сети не может изменить `ssh_target` маяка ни в одной сети. **am_relay маяка принудителен:** `am_relay` маяка ВСЕГДА `true` во всех сетях — принуждение сервера в единой точке записи (`save_validated_config`); ни один путь записи (POST /api/config, POST /api/config/import, POST /api/map/import, любая роль) не может выключить relay на маяке. `am_relay` хостов остаётся выбором (чекбокс в модалке узла).
 - **Единый маяк:** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка с предзаполненными `public_ip`/`ssh_target` из сети default; папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (выводится из имени сети; `ssh_target` содержит только `user@IP`).
 - **Авто-адресация новых сетей:** маяк-заглушка новой сети получает nebula-адресацию, производную от якоря (сети супер-админа): следующая СВОБОДНАЯ подсеть того же префикса (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; коллизии с уже существующими сетями пропускаются. Хост маяка новой сети = base + `ip_suffix` якоря (тот же хост-номер, другая подсеть). Заглушка дополнительно несёт `base_ipv4`/`base_ipv6`. Без якоря — фолбэк `0.0.0.0/32`.
-- **Уникальные порты сетей + именованные сервисы:** listen-порт маяка уникален для каждой сети (две сети на одной машине не делят один UDP-порт). Порт сети супер-админа (default) остаётся 4242; каждая новая сеть автоматически получает первый свободный (4243, 4244, …), ручные порты других сетей уважаются. Дубли портов между существующими сетями мигрируют автоматически при старте сервера (идемпотентно; бэкап `networks/<имя>.yaml.bak`; лог `[ports-migration]`). Systemd-сервис каждой сети именуется `nebula-<имя-сети>.service` (рендер `deploy.sh`; legacy-юнит `nebula.service` удаляется миграцией в `deploy.sh` при следующем деплое; `POST /api/deploy/remove` останавливает именованный сервис текущей сети).
+- **Уникальные порты сетей + именованные сервисы:** listen-порт маяка уникален для каждой сети (две сети на одной машине не делят один UDP-порт). Порт сети супер-админа (default) остаётся 4242; каждая новая сеть автоматически получает первый свободный (4243, 4244, …), ручные порты других сетей уважаются. Systemd-сервис каждой сети именуется `nebula-<имя-сети>.service` (рендер `deploy.sh`; legacy-юнит `nebula.service` удаляется миграцией в `deploy.sh` при следующем деплое; `POST /api/deploy/remove` останавливает именованный сервис текущей сети).
 - **ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей + уникальность имён:** overlay-подсети РАЗНЫХ сетей на одном маяке не пересекаются — проверка `ipaddress.ip_network.overlaps()` при `POST /api/networks` и при ЛЮБОМ сохранении конфига (единая точка записи `save_validated_config`: save_config, import_config, import_map); источник подсетей — `base_ipv4`/`base_ipv6`/`nebula_ip` всех узлов (lighthouse + hosts) каждой сети. Пересечение → 400 «ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — <моя> ↔ сеть '<имя>': <чужая>» + рекомендация выбрать другую подсеть. `0.0.0.0`/`::` (фолбэк без якоря) overlay-подсетью не считается. Имена сетей уникальны без учёта регистра: дубль → 409.
 - **Жёсткий блок дублей ip_suffix:** `ip_suffix` уникален внутри сети — два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix), что ломает маршрутизацию overlay. Проверка на единой точке записи (единая точка валидации `ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): дубль → 400 «ip_suffix=N уже занят узлом 'X'». UI: префилл поля IP Suffix в форме создания узла = max(существующих)+1; при вводе занятого suffix или переполнении 1-254 сохранение блокируется с ошибкой.
 - **Обязательный IP по классу типа + блок дублей local IP:** узел обязан иметь IP своего класса: локальный класс (`router`, `switch`, `firewall`, `ap`, `other`, `printer`, `storage`) → обязателен `ip_local`; небула-класс (`server`, `pc`, `phone` + legacy/неизвестный тип) → обязателен `nebula_ip`; тип `internet` — IP нет вовсе (облако хранится как `config["internet"]` x/y/name). Дубли `ip_local` внутри сети запрещены. Проверка на единой точке валидации (`ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): нарушение → 400 «узел типа 'X' обязан иметь Local IP» / «... Nebula IP» / «local IP Y уже занят узлом 'Z' — дубли запрещены». UI: ошибки выводятся ВНУТРИ модалки узла (блок `#node-error` + красная рамка поля — тулбар перекрыт оверлеем модалки); пустое поле IP Suffix при сохранении автозаполняется значением max(существующих)+1; при типе `internet` IP-поля модалки скрыты. Существующие конфиги НЕ мигрируются: правило срабатывает при следующем сохранении сети.
 - **Диапазон портов сервисов и связей-доступа:** `ports` в `services` и `access_links` — `any` или числа 0-65535 (список через запятую); порт вне диапазона (напр. `70000`) → 400 «порт должен быть 0-65535» на единой точке валидации (`ConfigValidator.validate`, покрывает `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`). Иначе сгенерировалось бы невалидное firewall-правило Nebula (тихая поломка на стороне узла).
-- **dev = <net-name>:** имя TUN-интерфейса (tun.dev) = ОТОБРАЖАЕМОЕ имя сети (net-name), БЕЗ префикса `nebula-`. У сети default net-name = `nebula-net` → dev = `nebula-net` (НЕ `nebula-default`, НЕ `nebula-nebula-net`); у net-x/net-y net-name совпадает с внутренним именем → dev = `net-x`/`net-y`. Dev существующих сетей мигрирует при старте сервера (идемпотентно, лог `[dev-migration]`); POST /api/config принуждает dev на сервере: dev выводится из net-name ТЕЛА запроса (при переименовании сети dev следует за новым net-name в этом же сохранении; поле Dev в UI readonly и синхронизируется из Net Name). Имя сети ограничено 15 символами при создании (IFNAMSIZ=16: tun.dev = <net-name> = имя TUN-интерфейса).
+- **dev = <net-name>:** имя TUN-интерфейса (tun.dev) = ОТОБРАЖАЕМОЕ имя сети (net-name), БЕЗ префикса `nebula-`. У сети default net-name = `nebula-net` → dev = `nebula-net` (НЕ `nebula-default`, НЕ `nebula-nebula-net`); у net-x/net-y net-name совпадает с внутренним именем → dev = `net-x`/`net-y`. Dev принуждается на сервере при каждом сохранении: POST /api/config выводит dev из net-name ТЕЛА запроса (при переименовании сети dev следует за новым net-name в этом же сохранении; поле Dev в UI readonly и синхронизируется из Net Name). Имя сети ограничено 15 символами при создании (IFNAMSIZ=16: tun.dev = <net-name> = имя TUN-интерфейса).
 - **Деплой маяка — только супер-админ:** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
 - **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
 - **Output per-network:** выходные артефакты изолированы по сетям — именованная сеть пишет `output/<имя-сети>/<узел>/` и свой CA `output/<имя-сети>/ca/`; сеть `default` сохраняет плоскую раскладку `output/<узел>/` (боевые данные не мигрируют). Имя сети «ca» зарезервировано (400); имя, коллидирующее с существующим каталогом `output/<имя>`, отклоняется (409).
@@ -153,7 +153,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 <details id="get-apiconfig">
 <summary>GET `/api/config`</summary>
 
-Получить master-конфиг `config-nebula.yaml`.
+Получить мастер-конфиг сети (из БД).
 
 ```bash
 curl http://127.0.0.1:3000/api/config
@@ -189,7 +189,7 @@ curl http://127.0.0.1:3000/api/config
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 </details>
 
@@ -214,9 +214,9 @@ curl -X POST http://127.0.0.1:3000/api/config \
 <details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
 
-Валидация конфига. Если тело опущено — читает `config-nebula.yaml`.
+Валидация конфига. Если тело опущено — читает конфиг сети из БД.
 
-**Body:** опционально — JSON-объект конфига. Если опущено — читает с диска.
+**Body:** опционально — JSON-объект конфига. Если опущено — читает из хранилища (БД).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/validate \
@@ -248,7 +248,7 @@ curl http://127.0.0.1:3000/api/config/template
 Генерация конфигов + сертификатов для всех узлов.
 
 **Шаги:**
-1. Загрузка `config-nebula.yaml`
+1. Загрузка конфига сети из БД
 2. Назначение IP через `IPAllocator` (если есть `ip_suffix`)
 3. Скачивание `nebula-cert` v1.12.0 с GitHub, если нет в `for-all/`
 4. Генерация CA, если отсутствует `output/ca/ca.crt`
@@ -281,18 +281,20 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-Скачать master-конфиг сети как YAML — рендерится из SQLite `nebula.db` (источник истины; YAML-файл — экспортный артефакт).
+Скачать мастер-конфиг сети как YAML — рендерится на лету из SQLite `nebula.db` (единственное хранилище; файл на диске НЕ создаётся).
 
 **Заголовки ответа:**
 
 | Заголовок | Значение |
 |--------|-------|
-| `Content-Type` | `application/x-yaml` |
+| `Content-Type` | `text/yaml` |
 | `Content-Disposition` | `attachment; filename="config-nebula.yaml"` |
 
 ```bash
 curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
+
+**Response `404`:** `{"detail": "Network config not found"}` (сети нет в БД)
 
 </details>
 
@@ -305,7 +307,7 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 
 | Параметр | Описание |
 |-------|-------------|
-| `node_name` | Имя узла (должно совпадать с ключом hosts в config-nebula.yaml) |
+| `node_name` | Имя узла (должно совпадать с ключом hosts в конфиге сети) |
 
 ```bash
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
@@ -320,7 +322,7 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 <details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
 
-Загрузить `config-nebula.yaml` (multipart/form-data).
+Загрузить YAML-конфиг сети (multipart/form-data); данные валидируются и сохраняются в БД.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yaml'
@@ -668,7 +670,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
-Экспорт `config-nebula.yaml` как карта топологии (nodes/access_links/cloud).
+Экспорт конфига сети (из БД) как карта топологии (nodes/access_links/cloud).
 
 ```bash
 curl http://127.0.0.1:3000/api/map/export
@@ -685,14 +687,14 @@ curl http://127.0.0.1:3000/api/map/export
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 </details>
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
 
-Импорт данных карты топологии в `config-nebula.yaml`.
+Импорт данных карты топологии в конфиг сети (БД — единственное хранилище).
 
 **Body:** `{"nodes": [...], "access_links": [...], "cloud": {...}}`
 
@@ -711,7 +713,6 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `400`:** `{"detail": "... _map_id '...': допустимы только [a-zA-Z0-9_-]"}` — `_map_id` уходит в onclick-атрибуты UI сырой интерполяцией, id с кавычками/спецсимволами отклоняется валидатором (единая точка всех путей записи).
 **Response `400`:** `{"detail": "Validation error: host 'X': узел типа 'router' обязан иметь Local IP"}` / `"... обязан иметь Nebula IP"` / `"... local IP Y уже занят узлом 'Z' — дубли запрещены"` — узел обязан иметь IP своего класса (локальный класс router/switch/firewall/ap/other/printer/storage → ip_local; небула-класс server/pc/phone → nebula_ip; internet — IP нет вовсе), дубли local IP внутри сети запрещены.
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 </details>
 
@@ -781,7 +782,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-Создать бэкап `output/` + `config-nebula.yaml` + согласованного снапшота SQLite `nebula.db` (backup API, WAL-safe) как **tar.gz-файл**.
+Создать бэкап: консистентный снимок SQLite `nebula.db` (backup API, WAL-safe) + `output/` как **tar.gz-файл** (YAML-конфиг в архив не входит — он не хранится на диске).
 
 **Response:**
 
@@ -814,7 +815,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 </details>
 
@@ -833,7 +834,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 ```bash
 curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 </details>
 
@@ -980,7 +981,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Создать сеть: запись в `nebula.db` + YAML-артефакт `networks/<имя>.yaml` (уникальное имя `[a-zA-Z0-9_-]+`).
+Создать сеть: строка в `nebula.db` (уникальное имя `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
@@ -998,7 +999,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Удалить сеть (только супер-админ): запись в `nebula.db` (узлы/связи — FK-каскад) + артефакт `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`). Токены, привязанные к сети, вычищаются (таблица `tokens` в `nebula.db`) — счётчик в ответе.
+Удалить сеть (только супер-админ): строка в `nebula.db` (узлы/связи — FK-каскад) + каталог `output/<name>/`. Сеть `default` не удаляется (`409`). Токены, привязанные к сети, вычищаются (таблица `tokens` в `nebula.db`) — счётчик в ответе.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office

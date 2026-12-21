@@ -67,9 +67,9 @@ Server: `http://127.0.0.1:3000`
 | 3 | POST | `/api/config/validate` | Validate config |
 | 4 | GET | `/api/config/template` | Get config template |
 | 5 | POST | `/api/config/generate` | Generate configs + certs + tar.gz (packed_no_ssh) |
-| 6 | GET | `/api/config/export` | Download config-nebula.yaml |
+| 6 | GET | `/api/config/export` | Download the network config YAML (rendered from the DB) |
 | 7 | GET | `/api/config/export-node/{node_name}` | Download node tar.gz archive |
-| 8 | POST | `/api/config/import` | Upload config-nebula.yaml |
+| 8 | POST | `/api/config/import` | Upload the network config YAML |
 | 9 | POST | `/api/certs/generate-ca` | Generate CA |
 | 10 | POST | `/api/certs/generate-ca-v2` | Generate CA v2 (for rotation) |
 | 11 | POST | `/api/certs/generate-host-certs` | Generate host certs |
@@ -100,7 +100,7 @@ Server: `http://127.0.0.1:3000`
 | 32 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
 | 33 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
 | 34 | GET | `/api/networks` | List networks (super: all; network admin: own) |
-| 35 | POST | `/api/networks` | Create network `networks/<name>.yaml` |
+| 35 | POST | `/api/networks` | Create network (a row in `nebula.db`) |
 | 36 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
 | 37 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 
@@ -133,16 +133,16 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
 - Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (CA rotation), `/api/tokens/*`.
 - `GET /api/networks` is available to both roles (filtered by identity).
-- Storage: the source of truth is SQLite `nebula.db`; the YAML files (`config-nebula.yaml`, `networks/<name>.yaml`) are export artifacts (regenerated on save; hand-editing them is not an input). Networks are created via `POST /api/networks`.
+- Storage: the single storage is SQLite `nebula.db` (networks, nodes, links, tokens); YAML files are no longer created — the YAML export is rendered on the fly from the DB (`GET /api/config/export`, no file on disk). Networks are created via `POST /api/networks`.
 - **Lighthouse read-only for network admin:** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A network admin cannot modify the lighthouse `ssh_target` in any network. **Lighthouse am_relay forced:** lighthouse `am_relay` is ALWAYS `true` in every network — server-side enforcement at the single write point (`save_validated_config`); no write path (POST /api/config, POST /api/config/import, POST /api/map/import, any role) can disable the lighthouse relay. Host `am_relay` remains a choice (checkbox in the node modal).
 - **Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse is seeded automatically with `public_ip`/`ssh_target` pre-filled from the default network; the deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (derived from the network name; `ssh_target` holds only `user@IP`).
 - **Auto-addressing of new networks:** the placeholder lighthouse of a new network gets nebula addressing derived from the anchor (the super-admin network): the next FREE subnet of the same prefix (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; collisions with existing networks are skipped. The new network's lighthouse host = base + anchor `ip_suffix` (same host number, different subnet). The placeholder also carries `base_ipv4`/`base_ipv6`. Without an anchor — `0.0.0.0/32` fallback.
-- **Unique network ports + named services:** each network's lighthouse listen port is unique (two networks on one machine cannot share one UDP port). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports of other networks are respected. Duplicate ports across existing networks are migrated automatically at server start (idempotent; backup `networks/<name>.yaml.bak`; `[ports-migration]` log). Each network's systemd service is named `nebula-<network-name>.service` (deploy.sh rendering; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy; `POST /api/deploy/remove` stops the named service of the current network).
+- **Unique network ports + named services:** each network's lighthouse listen port is unique (two networks on one machine cannot share one UDP port). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports of other networks are respected. Each network's systemd service is named `nebula-<network-name>.service` (deploy.sh rendering; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy; `POST /api/deploy/remove` stops the named service of the current network).
 - **HARD BAN on overlay-subnet overlap + unique names:** overlay subnets of DIFFERENT networks on one lighthouse must not overlap — checked with `ipaddress.ip_network.overlaps()` at `POST /api/networks` and on ANY config save (single write point `save_validated_config`: save_config, import_config, import_map); subnet source: `base_ipv4`/`base_ipv6`/`nebula_ip` of all nodes (lighthouse + hosts) of each network. Overlap → 400 «HARD BAN: overlay-subnet overlap — <mine> ↔ network '<name>': <theirs>» + a recommendation to choose a different subnet. `0.0.0.0`/`::` (the no-anchor fallback) does not count as an overlay subnet. Network names are unique case-insensitively: a duplicate → 409.
 - **Hard ban on duplicate ip_suffix:** `ip_suffix` is unique within a network — two nodes with the same suffix get the same nebula IP (base+suffix), breaking overlay routing. Checked at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): a duplicate → 400 «ip_suffix=N already used by node 'X'». UI: the IP Suffix field in the node creation form is prefilled with max(existing)+1; entering a taken suffix or overflowing 1-254 blocks the save with an error.
 - **Mandatory IP by node type class + duplicate local IP ban:** every node must carry an IP of its class: local class (`router`, `switch`, `firewall`, `ap`, `other`, `printer`, `storage`) → `ip_local` required; nebula class (`server`, `pc`, `phone` + legacy/unknown type) → `nebula_ip` required; type `internet` has no IP at all (the cloud is stored as `config["internet"]` x/y/name). Duplicate `ip_local` within a network is banned. Checked at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`): a violation → 400 «node of type 'X' must have a Local IP» / «... Nebula IP» / «local IP Y already used by node 'Z' — duplicates are banned». UI: errors are shown INSIDE the node modal (the `#node-error` block + a red field border — the toolbar is covered by the modal overlay); an empty IP Suffix field is auto-filled with max(existing)+1 on save; with type `internet` the modal IP fields are hidden. Existing configs are NOT migrated: the rule fires on the next save of a network.
 - **Service and access-link port range:** `ports` in `services` and `access_links` — `any` or numbers 0-65535 (comma-separated list); a port out of range (e.g. `70000`) → 400 «port must be 0-65535» at the single validation point (`ConfigValidator.validate`, covers `POST /api/config`, `POST /api/config/import`, `POST /api/map/import`). Otherwise an invalid Nebula firewall rule would be generated (silent breakage on the node side).
-- **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`, NOT `nebula-nebula-net`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. Dev names of existing networks are migrated at server start (idempotent, `[dev-migration]` log); POST /api/config forces dev on the server: dev is derived from the REQUEST-BODY net-name (on network rename dev follows the new net-name in the same save; the UI Dev field is readonly and mirrors Net Name). The network name is limited to 15 characters at creation (IFNAMSIZ=16: tun.dev = <net-name> = the TUN interface name).
+- **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`, NOT `nebula-nebula-net`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. Dev is enforced server-side on every save: POST /api/config derives dev from the REQUEST-BODY net-name (on network rename dev follows the new net-name in the same save; the UI Dev field is readonly and mirrors Net Name). The network name is limited to 15 characters at creation (IFNAMSIZ=16: tun.dev = <net-name> = the TUN interface name).
 - **Lighthouse deploy — super-admin only:** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
 - **Per-network output:** artifacts are isolated per network — a named network writes `output/<network-name>/<node>/` and its own CA at `output/<network-name>/ca/`; network `default` keeps the flat layout `output/<node>/` (live data is not migrated). The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
@@ -153,7 +153,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 <details id="get-apiconfig">
 <summary>GET `/api/config`</summary>
 
-Get master config `config-nebula.yaml`.
+Get the network master config (from the DB).
 
 ```bash
 curl http://127.0.0.1:3000/api/config
@@ -189,7 +189,7 @@ curl http://127.0.0.1:3000/api/config
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 </details>
 
@@ -214,9 +214,9 @@ curl -X POST http://127.0.0.1:3000/api/config \
 <details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
 
-Validate config. If body omitted, reads `config-nebula.yaml`.
+Validate config. If body omitted, reads the network config from the DB.
 
-**Body:** optional — JSON config object. If omitted, reads from disk.
+**Body:** optional — JSON config object. If omitted, reads from storage (DB).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/validate \
@@ -248,7 +248,7 @@ curl http://127.0.0.1:3000/api/config/template
 Generate configs + certificates for all nodes.
 
 **Steps:**
-1. Load `config-nebula.yaml`
+1. Load the network config from the DB
 2. Assign IPs via `IPAllocator` (if `ip_suffix` present)
 3. Download `nebula-cert` v1.12.0 from GitHub if not in `for-all/`
 4. Generate CA if `output/ca/ca.crt` missing
@@ -281,18 +281,20 @@ Note: `packed_no_ssh` now lists all nodes for which an archive was built (the ke
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-Download the network master config as YAML — rendered from SQLite `nebula.db` (the source of truth; the YAML file is an export artifact).
+Download the network master config as YAML — rendered on the fly from SQLite `nebula.db` (the single storage; NO file is created on disk).
 
 **Response headers:**
 
 | Header | Value |
 |--------|-------|
-| `Content-Type` | `application/x-yaml` |
+| `Content-Type` | `text/yaml` |
 | `Content-Disposition` | `attachment; filename="config-nebula.yaml"` |
 
 ```bash
 curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 ```
+
+**Response `404`:** `{"detail": "Network config not found"}` (network not in the DB)
 
 </details>
 
@@ -305,7 +307,7 @@ Download deployment archive for a node without SSH target.
 
 | Param | Description |
 |-------|-------------|
-| `node_name` | Node name (must match config-nebula.yaml host key) |
+| `node_name` | Node name (must match a hosts key of the network config) |
 
 ```bash
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
@@ -320,7 +322,7 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 <details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
 
-Upload `config-nebula.yaml` (multipart/form-data).
+Upload the network config YAML (multipart/form-data); the data is validated and saved to the DB.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yaml'
@@ -668,7 +670,7 @@ Logs to server console: `print(f"Remove: node={node} result={ok} msg={msg[:100]}
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
-Export `config-nebula.yaml` as topology map (nodes/access_links/cloud).
+Export the network config (from the DB) as topology map (nodes/access_links/cloud).
 
 ```bash
 curl http://127.0.0.1:3000/api/map/export
@@ -685,14 +687,14 @@ curl http://127.0.0.1:3000/api/map/export
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 </details>
 
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
 
-Import topology map data into `config-nebula.yaml`.
+Import topology map data into the network config (DB — the single storage).
 
 **Body:** `{"nodes": [...], "access_links": [...], "cloud": {...}}`
 
@@ -711,7 +713,6 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 **Response `400`:** `{"detail": "Validation error: ..."}`
 **Response `400`:** `{"detail": "... _map_id '...': only [a-zA-Z0-9_-] allowed"}` — `_map_id` is interpolated raw into onclick attributes in the UI; ids with quotes/special chars are rejected by the validator (single choke point for all write paths).
 **Response `400`:** `{"detail": "Validation error: host 'X': node of type 'router' must have a Local IP"}` / `"... must have a Nebula IP"` / `"... local IP Y already used by node 'Z' — duplicates are banned"` — a node must carry an IP of its class (local class router/switch/firewall/ap/other/printer/storage → ip_local; nebula class server/pc/phone → nebula_ip; internet has no IP at all), duplicate local IPs within a network are banned.
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
 
 </details>
 
@@ -783,7 +784,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-Create backup of `output/` + `config-nebula.yaml` + a consistent SQLite `nebula.db` snapshot (backup API, WAL-safe) as **tar.gz file**.
+Create backup: a consistent SQLite `nebula.db` snapshot (backup API, WAL-safe) + `output/` as **tar.gz file** (the YAML config is NOT in the archive — it is not stored on disk).
 
 **Response:**
 
@@ -817,7 +818,7 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 }
 ```
 
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 </details>
 
 
@@ -836,7 +837,7 @@ Download Ansible inventory as `ansible_inventory.json` file.
 ```bash
 curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/download
 ```
-**Response `404`:** `{"detail": "config-nebula.yaml not found"}`
+**Response `404`:** `{"detail": "Network config not found"}`
 
 
 </details>
@@ -984,7 +985,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Create a network: a `nebula.db` record + the `networks/<name>.yaml` YAML artifact (unique name `[a-zA-Z0-9_-]+`).
+Create a network: a row in `nebula.db` (unique name `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
@@ -1002,7 +1003,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Delete a network (super-admin only): the `nebula.db` record (nodes/links — FK cascade) + the `networks/<name>.yaml` artifact + `output/<name>/`. The `default` network cannot be deleted (`409`). Tokens bound to the network are purged (the `tokens` table in `nebula.db`) — count in the response.
+Delete a network (super-admin only): the row in `nebula.db` (nodes/links — FK cascade) + the `output/<name>/` directory. The `default` network cannot be deleted (`409`). Tokens bound to the network are purged (the `tokens` table in `nebula.db`) — count in the response.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office

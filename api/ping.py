@@ -66,11 +66,9 @@ def parse_ping_output(stdout: str) -> dict[str, str]:
 
 
 def _load_config() -> dict | None:
-    """Конфиг сети: SQLite (источник истины) → YAML-артефакт (фолбэк).
+    """Конфиг сети: SQLite — единый источник истины.
 
-    None, если сети нет нигде (нет в БД и нет YAML-артефакта). Читает через
-    shared._read_network_config — БД-приоритет + YAML-фолбэк (тесты без
-    lifespan/импортёра, первый запуск до импорта).
+    None, если сети нет в БД. Читает через shared._read_network_config (DB-only).
     """
     data = shared._read_network_config(shared.current_network())
     return data or None

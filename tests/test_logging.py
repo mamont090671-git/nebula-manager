@@ -13,55 +13,8 @@ from main import app
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """Test client с конфигом в tmp_path — НЕ трогает PROJECT_DIR."""
-    config = {
-        "net-name": "test-net",
-        "dev": "nebula1",
-        "lighthouse": {
-            "lh-1": {
-                "groups": "home,admin",
-                "nebula_ip": {"ipv4": "192.168.10.101/24", "ipv6": "fd00:1234:5678:a::101/64"},
-                "ip_suffix": 101,
-                "port": "4242",
-                "public_ip": "203.0.113.1",
-                "am_lighthouse": True,
-                "am_relay": False,
-            }
-        },
-        "hosts": {
-            "server-1": {
-                "groups": "home,ssh",
-                "nebula_ip": {"ipv4": "192.168.10.100/24"},
-                "ip_suffix": 100,
-                "port": "1194",
-                "public_ip": "203.0.113.2",
-                "ssh_target": "root@192.168.1.10",
-            }
-        },
-        "blocklist": [],
-    }
-    test_cfg = tmp_path / "config-nebula.yaml"
-    import yaml
-
-    with open(test_cfg, "w") as f:
-        yaml.dump(config, f)
-
-    monkeypatch.setenv("NEBULA_CONFIG_PATH", str(test_cfg))
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "tokens.yaml"))
-    monkeypatch.setenv("NEBULA_MANAGER_NETWORKS_DIR", str(tmp_path / "networks"))
-
-    # Создаём директории
-    (tmp_path / "networks").mkdir(exist_ok=True)
-
-    # Перегружаем модули с новыми путями
-    import importlib
-
-    import api.shared
-    import config.validator
-
-    importlib.reload(api.shared)
-    importlib.reload(config.validator)
-
+    """Test client — БД сетей изолирована autouse-фикстурой _hermetic_env
+    (NEBULA_MANAGER_DATA_DIR не ставится → data_dir() = tmp_path/data)."""
     return TestClient(app)
 
 

@@ -6,7 +6,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from main import app
@@ -14,7 +13,7 @@ from main import app
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """TestClient с конфигом в tmp_path и подменённым множеством локальных IP."""
+    """TestClient с сетью default в БД и подменённым множеством локальных IP."""
     config = {
         "net-name": "test-net",
         "dev": "nebula1",
@@ -48,10 +47,9 @@ def client(tmp_path, monkeypatch):
         },
         "blocklist": [],
     }
-    test_cfg = tmp_path / "config-nebula.yaml"
-    with open(test_cfg, "w") as f:
-        yaml.dump(config, f)
-    monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+    from api import repository
+
+    repository.upsert_network("default", config)
     # Машина менеджера имеет IP 192.168.10.111
     monkeypatch.setattr("api.map._local_ipv4_set", lambda: {"192.168.10.111"})
     return TestClient(app)
@@ -115,10 +113,9 @@ class TestMapExportIsLocal:
             },
             "blocklist": [],
         }
-        test_cfg = tmp_path / "config-nebula.yaml"
-        with open(test_cfg, "w") as f:
-            yaml.dump(config, f)
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        from api import repository
+
+        repository.upsert_network("default", config)
         monkeypatch.setattr("api.map._local_ipv4_set", lambda: {"192.168.10.111"})
         resp = client.get("/api/map/export")
         assert resp.status_code == 200
@@ -158,10 +155,9 @@ class TestMapExportIsLocal:
             "hosts": {},
             "blocklist": [],
         }
-        test_cfg = tmp_path / "config-nebula.yaml"
-        with open(test_cfg, "w") as f:
-            yaml.dump(config, f)
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        from api import repository
+
+        repository.upsert_network("default", config)
         resp = client.get("/api/map/export")
         assert resp.status_code == 200
         nodes = {n["label"]: n for n in resp.json()["nodes"]}
@@ -192,10 +188,9 @@ class TestMapExportNodeIdFallback:
             "hosts": {},
             "blocklist": [],
         }
-        test_cfg = tmp_path / "config-nebula.yaml"
-        with open(test_cfg, "w") as f:
-            yaml.dump(config, f)
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        from api import repository
+
+        repository.upsert_network("default", config)
         resp = client.get("/api/map/export")
         assert resp.status_code == 200
         nodes = {n["label"]: n for n in resp.json()["nodes"]}
@@ -217,10 +212,9 @@ class TestMapExportNodeIdFallback:
             "hosts": {},
             "blocklist": [],
         }
-        test_cfg = tmp_path / "config-nebula.yaml"
-        with open(test_cfg, "w") as f:
-            yaml.dump(config, f)
-        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        from api import repository
+
+        repository.upsert_network("default", config)
         resp = client.get("/api/map/export")
         assert resp.status_code == 200
         nodes = {n["label"]: n for n in resp.json()["nodes"]}

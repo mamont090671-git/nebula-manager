@@ -1,4 +1,4 @@
-"""RBAC tests: resolve_identity, tokens.yaml storage, /api/tokens endpoints.
+"""RBAC tests: resolve_identity, token storage (DB), /api/tokens endpoints.
 
 плана Multi-network + RBAC.
 """
@@ -18,14 +18,11 @@ from main import app
 
 
 @pytest.fixture
-def tokens_env(tmp_path, monkeypatch):
-    """Изолированный tokens.yaml + включённая аутентификация (TEST_MODE выключен)."""
-    tokens_path = tmp_path / "tokens.yaml"
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+def tokens_env(monkeypatch):
+    """Включённая аутентификация (TEST_MODE выключен); изоляция БД — через autouse-фикстуру."""
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", "super-secret-token")
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
-    return tokens_path
 
 
 @pytest.fixture
@@ -41,13 +38,16 @@ def test_validate_network_name_ok(name):
     assert sec.validate_network_name(name) == name
 
 
-@pytest.mark.parametrize("name", ["", "   ", "сеть", "my net", "a.b", "x" * 16, "cyrilлица123"])
+@pytest.mark.parametrize(
+    "name",
+    ["", "   ", "сеть", "my net", "a.b", "x" * 16, "cyril" + "лица123"],
+)
 def test_validate_network_name_rejects(name):
     with pytest.raises(ValueError):
         sec.validate_network_name(name)
 
 
-# ── tokens.yaml storage ──
+# ── token storage (DB) ──
 
 
 def test_issue_token_stores_hash_not_plaintext(tokens_env):
@@ -94,8 +94,7 @@ def test_identity_test_mode(tokens_env, monkeypatch):
     assert ident == {"role": "super", "network": None}
 
 
-def test_identity_no_auth_configured(monkeypatch, tmp_path):
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "none.yaml"))
+def test_identity_no_auth_configured(monkeypatch):
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", None)
     # Аутентификация не настроена вообще → текущее поведение: пропускаем всё
@@ -341,6 +340,7 @@ def test_api_tokens_default_network_rejected(client, tokens_env):
     for name in ("default", " default "):
         r = client.post("/api/tokens", headers=headers, json={"network": name})
         assert r.status_code == 400, name
-    # 'DEFAULT' — отдельное case-sensitive имя сети (как в get_config_path), выдача легитимна
+    # 'DEFAULT' — отдельное case-sensitive имя сети (имена сетей в БД регистрозависимы,
+    # дубли отсекает create_network регистронезависимым сравнением), выдача легитимна
     r = client.post("/api/tokens", headers=headers, json={"network": "DEFAULT"})
     assert r.status_code == 200

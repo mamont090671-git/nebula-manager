@@ -6,7 +6,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from config.validator import ConfigValidator
@@ -33,19 +32,18 @@ def _base_config():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    test_cfg = tmp_path / "config-nebula.yaml"
-    with open(test_cfg, "w") as f:
-        yaml.dump(_base_config(), f)
-    monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+    from api import repository
+
+    repository.upsert_network("default", _base_config())
     return TestClient(app)
 
 
 def _write_cfg(tmp_path, monkeypatch, cfg):
-    p = tmp_path / "cfg.yaml"
-    with open(p, "w") as f:
-        yaml.dump(cfg, f)
-    monkeypatch.setattr("api.shared.CONFIG_PATH", p)
-    return p
+    """Сидирует конфиг сети default в БД (единственное хранилище)."""
+    from api import repository
+
+    repository.upsert_network("default", cfg)
+    return cfg
 
 
 class TestAccessLinksExport:

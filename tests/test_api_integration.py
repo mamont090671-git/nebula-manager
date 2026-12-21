@@ -52,20 +52,14 @@ def valid_config(tmp_path):
 
 @pytest.fixture
 def client(test_config_for_integration, monkeypatch):
-    """Интеграционные тесты — конфиг в tmp_path, НЕ трогает PROJECT_DIR."""
-    monkeypatch.setenv("NEBULA_CONFIG_PATH", str(test_config_for_integration))
-    # Перезагрузим модули чтобы подхватили NEBULA_CONFIG_PATH
-    import importlib
+    """Интеграционные тесты — конфиг сети default сидируется в БД (единственное
+    хранилище); БД изолирована autouse-фикстурой _hermetic_env (tmp_path/data)."""
+    import yaml
 
-    import api.shared
+    from api import repository
 
-    importlib.reload(api.shared)
-    import config.validator
-
-    importlib.reload(config.validator)
-    import config.inventory
-
-    importlib.reload(config.inventory)
+    cfg = yaml.safe_load(test_config_for_integration.read_text())
+    repository.upsert_network("default", cfg)
     yield TestClient(app)
 
 
@@ -265,8 +259,6 @@ class TestDeployDryRun:
     def test_b4_dry_run_skips_physical(self, client, tmp_path, monkeypatch):
         """printer/storage с ssh_target пропускаются в dry-run И в push
         (единый фильтр deploy_configs) — раньше push их деплоил."""
-        import yaml
-
         config = {
             "net-name": "test-net",
             "lighthouse": {"lh-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.101/24"}, "port": "4242"}},
@@ -276,9 +268,9 @@ class TestDeployDryRun:
                 "ok-1": {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.108/24"}, "ssh_target": "root@10.0.0.8"},
             },
         }
-        cfg = tmp_path / "config-nebula.yaml"
-        cfg.write_text(yaml.safe_dump(config))
-        monkeypatch.setattr("api.shared.CONFIG_PATH", cfg)
+        from api import repository
+
+        repository.upsert_network("default", config)
         output_dir = tmp_path / "output"
         (output_dir / "ok-1").mkdir(parents=True)
         (output_dir / "ok-1" / "ok-1.tar.gz").write_text("fake")
@@ -381,25 +373,3 @@ class TestAnsibleInventory:
             body = resp.json()
             assert "all" in body
             assert "children" in body["all"]
-
-
-class TestLifespanPaths:
-    """lifespan использует shared.CONFIG_PATH (учитывает NEBULA_CONFIG_PATH), а не хардкод main.py."""
-
-    async def test_lifespan_restores_backup_into_override_path(self, tmp_path, monkeypatch):
-        from fastapi import FastAPI
-
-        from main import lifespan
-
-        cfg = tmp_path / "config-nebula.yaml"
-        bak = tmp_path / "config-nebula.yaml.bak"
-        cfg.write_text("")  # пустой конфиг → триггер восстановления
-        bak.write_text("net-name: restored-net\n")
-        monkeypatch.setattr("api.shared.CONFIG_PATH", cfg)
-
-        async with lifespan(FastAPI()):
-            pass
-
-        # Суть восстановление из .bak прошло В OVERRIDE-путь (monkeypatched CONFIG_PATH).
-        # Миграция dev-имён дополнительно добавляет строку dev — не предмет этого теста.
-        assert "net-name: restored-net" in cfg.read_text()

@@ -29,7 +29,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
   </tr>
 </table>
 
-> **Topology Editor** — visual editor for Nebula networks with a 100000×100000px canvas, draggable nodes and connections.
+> **Topology Editor** — visual editor for Nebula networks with a 100000x100000px canvas, draggable nodes and connections.
 > **Deploy** — config/cert generation and automatic deployment to remote hosts.
 > **No runtime control plane** — unlike Tailscale/NetBird, Nebula runs on certificates and P2P tunnels; your lighthouse is just another node, and nebula-manager is a design/deploy tool, not a runtime dependency.
 
@@ -95,7 +95,7 @@ sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
 docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest
 ```
 
-On first start the container automatically creates `.env` with the API token and a default `config-nebula.yaml` in `/opt/nebula-manager-data/`. The token is in the `.env` file (line `NEBULA_MANAGER_API_TOKEN=***
+On first start the container automatically creates `.env` with the API token in `/opt/nebula-manager-data/`; the network state (SQLite `nebula.db`) is created on the first save. The token is in the `.env` file (line `NEBULA_MANAGER_API_TOKEN=***
 
 > **IMPORTANT:** the `--cap-add NET_RAW` flag is required for node ping. Without it `fast_ping` cannot create ICMP sockets and all nodes will show as OFFLINE. When running via Cockpit, add capability `NET_RAW` in the Capabilities/Advanced section.
 
@@ -106,7 +106,7 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 ## Basic Scenario
 
 1. Open the web UI, enter the API token (login modal).
-2. `+ Node` → first node (Lighthouse): Name, Type=Server, Nebula Port, IP Suffix, Groups, SSH target. Saving the first node creates `config-nebula.yaml`.
+2. `+ Node` → first node (Lighthouse): Name, Type=Server, Nebula Port, IP Suffix, Groups, SSH target. Saving the first node writes the network state to SQLite (`nebula.db`) — the single source of truth.
 3. Other nodes: IPs are auto-filled from the lighthouse (Base IPv4/IPv6, IP Suffix = suffix_lh+1, Nebula IP).
 4. Config/cert generation, deploy — via UI or REST API (details: [docs/usage-EN.md](docs/usage-EN.md)).
 
@@ -122,7 +122,7 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 
 ## Backups, Restore and Migrations
 
-Network state lives in a SQLite database — `nebula.db` in the state directory (`data/` in Docker, the project root for native runs) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are export artifacts: they are regenerated on every save and are NOT an input, so editing them by hand no longer changes state (edit through the UI/API instead). `.env` holds the API token, CA passphrase, and flags.
+Network state lives in a SQLite database — `nebula.db` in the state directory (`data/` in Docker, the project root for native runs) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are no longer created: the DB is the only storage and input, and the YAML export (`GET /api/config/export`) is rendered on the fly from the DB (no file on disk), so editing YAML by hand has no effect — edit through the UI/API. `.env` holds the API token, CA passphrase, and flags.
 
 **What to back up:**
 
@@ -131,15 +131,14 @@ Network state lives in a SQLite database — `nebula.db` in the state directory 
 | `nebula.db` | **Source of truth** — networks, nodes, links, network admin tokens (SQLite, WAL) |
 | `.env` | API token, CA passphrase, flags |
 | `output/` | Generated configs + CA + node certificates |
-| `config-nebula.yaml`, `networks/*.yaml` | Export artifacts (regenerable from `nebula.db`) |
 
 **Automation:**
-- Every config write gets a `.bak` backup first; on server start a corrupted/empty config is restored from `.bak` automatically
-- Atomic writes (tmp + fsync + rename): a crash never leaves a truncated file
+- Network state writes are transactional (SQLite, WAL): a crash never leaves a truncated database
+- Atomic writes (tmp + fsync + rename) for `.env` and output files: a crash never leaves a truncated file
 
-**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with a consistent `nebula.db` snapshot (SQLite backup API, WAL-safe) + `config-nebula.yaml` + the whole `output/`. Restore: unpack the archive, put the files back, restart the server.
+**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with a consistent `nebula.db` snapshot (SQLite backup API, WAL-safe) + the whole `output/` (no YAML config: it is not stored on disk). Restore: unpack the archive, put the files back, restart the server.
 
-**Migrations on version updates:** idempotent migrations run at server start (logs to stdout, a backup of every edited `networks/<name>.yaml` is `.bak`): unique network listen ports, `dev`/`net-name`, `am_relay` on lighthouses, stripping the path from `ssh_target`, removing the legacy `nebula.service` unit. No manual steps are required on update; saving a copy of the state directory before updating is recommended.
+**Migrations on version updates:** the DB schema is applied idempotently at start (the first connection creates/updates the tables per `api/migrations/001_init.sql`). No manual steps are required on update; saving a copy of the state directory before updating is recommended.
 
 ## Tests
 

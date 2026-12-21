@@ -22,14 +22,12 @@ router = APIRouter(prefix="/api", tags=["misc"])
 
 @router.post("/backup/create")
 def create_backup():
-    """Create backup of output/ + config-nebula.yaml + SQLite DB as tar.gz."""
+    """Create backup of output/ + SQLite DB as tar.gz."""
     import sqlite3
     import tempfile
 
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        if shared.active_config_path().exists():
-            tar.add(shared.active_config_path(), arcname="config/config-nebula.yaml")
         # SQLite БД — консистентный снимок через backup API (WAL-safe):
         # src.backup(dst) копирует БД даже при активных читателях.
         from api import db
@@ -72,7 +70,7 @@ def ansible_inventory():
     """Get Ansible dynamic inventory as JSON."""
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     inventory = shared.inv.build_inventory(config)
     return inventory
@@ -83,7 +81,7 @@ def ansible_inventory_download():
     """Download Ansible inventory as JSON file."""
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     inventory = shared.inv.build_inventory(config)
     # per-network изоляция — файл сети пишется в её output-каталог,

@@ -1,9 +1,9 @@
-"""Якорь атомарной записи конфигов: конкурентные записи не обнуляют файлы,
+"""Якорь атомарной записи состояния: конкурентные записи не обнуляют хранилище,
 read-modify-write не теряет обновления, сбой записи оставляет исходный файл целым.
 
 Покрывает: config/server_config.atomic_write_text (tmp + fsync + os.replace),
-threading.RLock в RMW-последовательностях (.env, tokens.yaml, мастер-конфиг),
-startup-restore из .bak (main.py lifespan).
+threading.RLock в RMW-последовательностях (.env, SQLite-БД сетей),
+чистку осиротевших .tmp-хвостов на старте (main.py lifespan).
 """
 
 import asyncio
@@ -13,7 +13,7 @@ import threading
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
-import yaml
+import pytest
 
 import config.security as sec
 import config.server_config as sc
@@ -68,11 +68,9 @@ def test_atomic_write_text_failure_keeps_original(tmp_path, monkeypatch):
 
 
 def test_concurrent_save_validated_config_stays_valid(tmp_path, monkeypatch):
-    """16 потоков × 10 записей мастер-конфига → файл валидный, без .tmp-хвостов."""
-    cfg = tmp_path / "config-nebula.yaml"
-    networks = tmp_path / "networks"
-    monkeypatch.setattr(shared, "CONFIG_PATH", cfg)
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks)
+    """16 потоков по 10 записей мастер-конфига → хранилище (SQLite) валидно,
+    конкурентные записи не обнуляют его и не оставляют .tmp-хвостов."""
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     errors = []
 
     def writer(i):
@@ -94,9 +92,12 @@ def test_concurrent_save_validated_config_stays_valid(tmp_path, monkeypatch):
     for t in threads:
         t.join()
     assert not errors
-    # Файл валиден и без .tmp-хвостов
-    data = yaml.safe_load(cfg.read_text())
-    assert isinstance(data, dict)
+    # Хранилище валидно: default-сеть читается, последняя запись выжила
+    from api import repository
+
+    data = repository.get_network_dict("default")
+    assert isinstance(data, dict) and data.get("net-name", "").startswith("net-")
+    # ни одного .tmp-хвоста в каталоге состояния
     assert not list(tmp_path.glob("*.tmp.*"))
 
 
@@ -197,61 +198,20 @@ def test_write_lock_flock_interprocess(tmp_path, monkeypatch):
     assert r.returncode == 0, f"после освобождения лок должен браться: {r.stderr.decode()[:200]}"
 
 
-def test_startup_restore_from_bak(tmp_path, monkeypatch):
-    """Битый мастер-конфиг + валидный .bak → настоящий lifespan main.py восстанавливает."""
-    import main
-
-    cfg = tmp_path / "config-nebula.yaml"
-    bak = tmp_path / "config-nebula.yaml.bak"
-    good = _valid_config("restored-net")
-    bak.write_text(yaml.safe_dump(good))
-    cfg.write_text("net-name: [broken")  # битый YAML
-
-    monkeypatch.setattr(shared, "CONFIG_PATH", cfg)
-    networks = tmp_path / "networks"
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks)
-    output = tmp_path / "output"
-    monkeypatch.setattr(shared, "OUTPUT_DIR", output)
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "tokens.yaml"))
-    # вся токен-логика (ensure_initial_token → .env) изолируется в tmp
-    monkeypatch.setattr(sec, "_get_project_dir", lambda: tmp_path)
-    saved_env = {k: os.environ.get(k) for k in ("NEBULA_MANAGER_API_TOKEN", "NEBULA_MANAGER_TOKEN_EXPIRES_AT")}
-
-    async def run():
-        async with main.lifespan(main.app):
-            pass
-
-    asyncio.run(run())
-
-    for k, v in saved_env.items():
-        if v is None:
-            os.environ.pop(k, None)
-        else:
-            os.environ[k] = v
-    data = yaml.safe_load(cfg.read_text())
-    assert data["net-name"] == "restored-net"
-
-
 def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
     """Осиротевшие .tmp-хвосты после краша убираются на старте (main.py lifespan)."""
     import main
 
-    cfg = tmp_path / "config-nebula.yaml"
-    networks = tmp_path / "networks"
-    networks.mkdir()
-    cfg.write_text(yaml.safe_dump(_valid_config("cleanup-net")))
-    # хвосты: в директории конфига и в networks/
-    (tmp_path / "config-nebula.yaml.tmp.999.1").write_text("junk")
-    (tmp_path / "networks" / "office.yaml.tmp.999.2").write_text("junk")
-    # не .tmp-файлы не трогаем
-    (tmp_path / "keep.yaml").write_text("keep: 1")
-
-    monkeypatch.setattr(shared, "CONFIG_PATH", cfg)
-    monkeypatch.setattr(shared, "NETWORKS_DIR", networks)
-    monkeypatch.setattr(shared, "OUTPUT_DIR", tmp_path / "output")
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "tokens.yaml"))
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     monkeypatch.setattr(sec, "_get_project_dir", lambda: tmp_path)
+    # lifespan зовёт secure_output_dir(shared.OUTPUT_DIR) — патчим на tmp,
+    # чтобы боевой output/ проекта не трогать
+    monkeypatch.setattr(shared, "OUTPUT_DIR", tmp_path / "output")
     saved_env = {k: os.environ.get(k) for k in ("NEBULA_MANAGER_API_TOKEN", "NEBULA_MANAGER_TOKEN_EXPIRES_AT")}
+
+    # хвосты в каталоге состояния; не .tmp-файлы не трогаем
+    (tmp_path / "state.tmp.999.1").write_text("junk")
+    (tmp_path / "keep.yaml").write_text("keep: 1")
 
     async def run():
         async with main.lifespan(main.app):
@@ -265,7 +225,6 @@ def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
         else:
             os.environ[k] = v
     assert not list(tmp_path.glob("*.tmp.*"))
-    assert not list(networks.glob("*.tmp.*"))
     assert (tmp_path / "keep.yaml").exists()
 
 
@@ -302,7 +261,6 @@ def test_ebusy_fallback_only_ebusy(tmp_path, monkeypatch):
         raise OSError(errno.EROFS, "Read-only file system")
 
     monkeypatch.setattr(sc.os, "replace", fake_replace)
-    import pytest
 
     with pytest.raises(OSError):
         atomic_write_text(target, "x")
@@ -310,12 +268,11 @@ def test_ebusy_fallback_only_ebusy(tmp_path, monkeypatch):
 
 def test_data_dir_env_override(tmp_path, monkeypatch):
     """NEBULA_MANAGER_DATA_DIR перенаправляет весь резолв состояния:
-    data_dir(), .write.lock, load_env_file()-дефолт, _get_project_dir(), _tokens_path()."""
+    data_dir(), .write.lock, load_env_file()-дефолт, _get_project_dir()."""
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     assert sc.data_dir() == tmp_path
     assert sc._lock_file_path() == str(tmp_path / ".write.lock")
     assert sec._get_project_dir() == tmp_path
-    assert sec._tokens_path() == tmp_path / "tokens.yaml"
     # load_env_file()-дефолт читает .env из data_dir (нейтральный ключ —
     # secret-паттерны в литералах тестов маскируются окружением)
     (tmp_path / ".env").write_text("TEST_DATA_DIR_KEY=abc123\n")

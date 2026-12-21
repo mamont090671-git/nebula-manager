@@ -16,7 +16,6 @@ from unittest.mock import MagicMock
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 from api import shared
@@ -29,34 +28,34 @@ def _pem(body: str) -> str:
 
 @pytest.fixture
 def rotation_env(tmp_path, monkeypatch):
-    """Изолированный output-каталог с валидным конфигом; деплой и подпись замоканы."""
+    """Изолированный output-каталог; конфиг сети default сидируется в БД;
+    деплой и подпись замоканы."""
     output_dir = tmp_path / "output"
     ca_dir = output_dir / "ca"
     ca_dir.mkdir(parents=True)
-    config_path = tmp_path / "config-nebula.yaml"
-    config_path.write_text(
-        yaml.safe_dump(
-            {
-                "net-name": "test-net",
-                "dev": "nebula1",
-                "lighthouse": {
-                    "lh-1": {
-                        "groups": "home",
-                        "nebula_ip": {"ipv4": "10.0.0.1"},
-                        "ip_suffix": 1,
-                        "port": "4242",
-                        "am_lighthouse": True,
-                    }
-                },
-                "hosts": {},
-                "blocklist": [],
-            }
-        )
+
+    from api import repository
+
+    repository.upsert_network(
+        "default",
+        {
+            "net-name": "test-net",
+            "dev": "nebula1",
+            "lighthouse": {
+                "lh-1": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "10.0.0.1"},
+                    "ip_suffix": 1,
+                    "port": "4242",
+                    "am_lighthouse": True,
+                }
+            },
+            "hosts": {},
+            "blocklist": [],
+        },
     )
 
-    monkeypatch.setattr(shared, "CONFIG_PATH", config_path)
     monkeypatch.setattr(shared, "OUTPUT_DIR", output_dir)
-    monkeypatch.setattr(shared, "NETWORKS_DIR", tmp_path / "networks")
 
     # Узлы, на которых мок-деплой «падает» (тест наполняет при необходимости)
     fail_nodes = []

@@ -26,7 +26,7 @@ def deploy_dry_run(request: Request):
     """
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
@@ -70,7 +70,7 @@ def deploy_push(request: Request):
         raise HTTPException(status_code=403, detail="Bulk deploy is disabled. Set ALLOW_DEPLOY=true in .env")
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     is_admin = shared.is_network_admin(request)
     lighthouses = config.get("lighthouse", {})
@@ -107,7 +107,7 @@ async def deploy_remove(request: Request):
 
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     all_nodes = {**config.get("lighthouse", {}), **config.get("hosts", {})}
     node_data = all_nodes.get(node_name)
@@ -155,7 +155,7 @@ async def deploy_single(request: Request):
 
     config = shared.val.load_config()
     if config is None:
-        raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
+        raise HTTPException(status_code=404, detail="Network config not found")
 
     all_nodes = {**config.get("lighthouse", {}), **config.get("hosts", {})}
     node_data = all_nodes.get(node_name)

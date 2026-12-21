@@ -2,6 +2,8 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
+.ruff_cache/
 dist/
 build/
 .eggs/
@@ -12,7 +14,6 @@ venv/
 .venv/
 
 # Nebula-manager
-config-nebula.yaml
 output/
 output/ca/
 for-all/
@@ -37,17 +38,11 @@ Thumbs.db
 # Secrets
 .env
 tokens.yaml
-networks/
 .write.lock
 /data/
 
 # Agent workspace files
 AGENTS.md
-config-nebula.yaml.orig
-config-nebula.yaml.bak
-# Бэкапы боевого конфига с суффиксами (.bak.<timestamp>, .pre-<имя>) — не коммитить
-config-nebula.yaml.bak.*
-config-nebula.yaml.pre-*
 /task_plan.md
 /findings.md
 /progress.md
@@ -59,6 +54,3 @@ config-nebula.yaml.pre-*
 
 # uv.lock — uv не используется (CI/Docker/run.sh на pip)
 uv.lock
-
-# .config-protected — рантайм-сентинел защиты конфига (api/shared.py)
-.config-protected

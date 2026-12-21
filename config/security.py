@@ -14,7 +14,7 @@ import sys
 import time
 from pathlib import Path
 
-from config.server_config import ENV_FILENAME, TOKENS_FILENAME, atomic_write_text, data_dir, load_env_file, write_lock
+from config.server_config import ENV_FILENAME, atomic_write_text, data_dir, load_env_file, write_lock
 
 # ─────────────────────────────────────────────
 # API Authentication
@@ -102,7 +102,7 @@ def ensure_initial_token() -> None:
 
 
 def _get_project_dir() -> Path:
-    # Каталог изменяемого состояния (.env, tokens.yaml) — через data_dir():
+    # Каталог изменяемого состояния (.env, nebula.db) — через data_dir():
     # NEBULA_MANAGER_DATA_DIR override (Docker directory-mounts), иначе PROJECT_DIR.
     return data_dir()
 
@@ -176,12 +176,6 @@ NODE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 RESERVED_NETWORK_NAMES = frozenset({"ca"})
 
 
-def _tokens_path() -> Path:
-    """Путь к tokens.yaml. Override через NEBULA_MANAGER_TOKENS_PATH (тесты)."""
-    p = os.environ.get("NEBULA_MANAGER_TOKENS_PATH")
-    return Path(p) if p else _get_project_dir() / TOKENS_FILENAME
-
-
 def validate_network_name(name: str) -> str:
     """Имя сети: [a-zA-Z0-9_-]+ (латиница в любом регистре, цифры, -, _), 1-15 символов.
 
@@ -195,20 +189,6 @@ def validate_network_name(name: str) -> str:
     if name.lower() in RESERVED_NETWORK_NAMES:
         raise ValueError(f"Имя сети '{name}' зарезервировано")
     return name
-
-
-def _load_tokens() -> dict:
-    """{sha256hex: {network, expires_at, created}} — пустой dict если файла нет."""
-    path = _tokens_path()
-    if not path.exists():
-        return {}
-    try:
-        import yaml
-
-        data = yaml.safe_load(path.read_text()) or {}
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
 
 
 def issue_token(network: str, ttl_days: int = 30) -> str:

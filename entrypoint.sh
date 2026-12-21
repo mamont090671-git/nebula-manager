@@ -1,13 +1,12 @@
 #!/bin/sh
 # nebula-manager — entrypoint для контейнера
-# Автоматически создаёт дефолтные файлы при первом запуске.
+# Автоматически создаёт дефолтный .env при первом запуске.
 # Работает из коробки: с монтированием и без.
 
 set -e
 
 DATA_DIR="${NEBULA_MANAGER_DATA_DIR:-/app/data}"
 ENV_FILE="$DATA_DIR/.env"
-CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
 
 # Создать директории если их нет
 mkdir -p "$DATA_DIR" 2>/dev/null || true
@@ -31,7 +30,6 @@ if [ ! -w "$DATA_DIR" ]; then
     echo "[entrypoint]   sudo chown -R $(id -u):$(id -g) /opt/nebula-manager-data"
     DATA_DIR="/tmp/nebula-data"
     ENV_FILE="$DATA_DIR/.env"
-    CONFIG_FILE="$DATA_DIR/config-nebula.yaml"
     mkdir -p "$DATA_DIR"
 fi
 
@@ -68,43 +66,6 @@ EOF
     # Токен в .env (0600); разовый показ — в UI-модалке ротации.
 else
     echo "[entrypoint] .env уже существует — пропускаю"
-fi
-
-# Создать дефолтный config-nebula.yaml если его нет
-if [ ! -f "$CONFIG_FILE" ]; then
-    echo "[entrypoint] Создание дефолтного config-nebula.yaml..."
-    cat > "$CONFIG_FILE" <<EOF
-# nebula-manager — конфигурация Nebula VPN сети
-# Отредактируй этот файл под свою сеть
-
-net-name: nebula-net
-dev: nebula1
-
-# Lighthouse (маяк) — узел который помогает другим узлам находить друг друга
-lighthouse:
-  lh-1:
-    groups: home,admin
-    nebula_ip:
-      ipv4: 192.168.10.101/24
-      ipv6: fd00:1234:5678:a::101/64
-    ip_suffix: 101
-    port: "4242"
-    public_ip: 203.0.113.1
-    am_lighthouse: true
-    am_relay: true
-
-# Hosts (узлы) — добавляй свои узлы сюда
-hosts: {}
-
-# Blocklist — отпечатки сертификатов для блокировки
-blocklist: []
-
-# access_links — связи-доступа (заполняются через UI)
-access_links: []
-EOF
-    echo "[entrypoint] config-nebula.yaml создан: $CONFIG_FILE"
-else
-    echo "[entrypoint] config-nebula.yaml уже существует — пропускаю"
 fi
 
 # Запустить приложение

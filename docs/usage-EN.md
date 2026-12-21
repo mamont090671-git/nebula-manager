@@ -47,7 +47,7 @@ Click `+ Node` → fill:
 
 Click `Save`.
 
-> **Note:** config-nebula.yaml is created automatically when saving the first node.
+> **Note:** the network state is saved to SQLite (`nebula.db`) — the single storage; no YAML files are created.
 
 ### Step 2: Other nodes (auto-fill)
 
@@ -59,7 +59,7 @@ Click `+ Node` → fill:
 4. **Lighthouse** → ✓ (if also lighthouse)
 5. **Relay** → ✓ (if relay)
 
-**Auto from config-nebula.yaml:**
+**Auto-filled from the network state (DB):**
 
 | Auto | From |
 |------|------|
@@ -70,7 +70,7 @@ Click `+ Node` → fill:
 | IPv6 Nebula | Base IPv6 + Suffix |
 | Nebula Port | lighthouse port |
 
-### 2. Export to config-nebula.yaml
+### 2. Map import (topology → network config in DB)
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
