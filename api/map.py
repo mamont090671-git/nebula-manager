@@ -64,7 +64,7 @@ def _local_ipv4_set() -> set[str]:
 
 @router.post("/import")
 def import_map(data: dict, request: Request):
-    """Import map data (nodes/links from network-map) into config-nebula.yaml."""
+    """Import map data (nodes/access_links from network-map) into config-nebula.yaml."""
     is_net_admin = shared.is_network_admin(request)
     if not shared.active_config_path().exists():
         shared._backup_config()
@@ -84,7 +84,6 @@ def import_map(data: dict, request: Request):
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
     nodes = data.get("nodes", [])
-    links = data.get("links", [])
     access_links = data.get("access_links", [])
 
     # Дубли имён узлов → 400: label — ключ конфига (new_hosts/new_lighthouse),
@@ -225,8 +224,6 @@ def import_map(data: dict, request: Request):
     if not config.get("net-name"):
         config["net-name"] = "nebula-net"
 
-    if links is not None:
-        config["_links"] = links
     if access_links is not None:
         config["access_links"] = access_links
 
@@ -241,7 +238,7 @@ def import_map(data: dict, request: Request):
 
 @router.get("/export")
 def export_map():
-    """Export config-nebula.yaml as map data (nodes/links)."""
+    """Export config-nebula.yaml as map data (nodes/access_links)."""
     if not shared.active_config_path().exists():
         raise HTTPException(status_code=404, detail="config-nebula.yaml not found")
 
@@ -250,7 +247,6 @@ def export_map():
         config = {}
 
     nodes = []
-    links = list(config.get("_links", []) or [])
     access_links = list(config.get("access_links", []) or [])
     local_ips = _local_ipv4_set()
 
@@ -318,12 +314,8 @@ def export_map():
     for name, data in config.get("hosts", {}).items():
         nodes.append(_node_entry(name, data, is_lh=False))
 
-    if not links:
-        links = []
-
     return {
         "nodes": nodes,
-        "links": links,
         "access_links": access_links,
         "cloud": cloud,
         "routines": config.get("routines", 4),
