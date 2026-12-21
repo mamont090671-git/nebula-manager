@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [v0.1.8] - 2026-12-22
 
 ### Features
 - feat(db): SQLite (WAL) — единый источник истины о состоянии сетей. Сети, узлы, связи и токены админов сетей хранятся в `nebula.db` (каталог состояния). Бэкап `POST /api/backup/create` включает консистентный снимок БД (SQLite backup API); экспорт `GET /api/config/export` рендерит из БД. Конкурентные записи: busy_timeout + retry на «database is locked»
