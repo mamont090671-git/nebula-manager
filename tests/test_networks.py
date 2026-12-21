@@ -676,6 +676,27 @@ def test_delete_network_purges_its_tokens(client, iso):
     assert not any(r["network"] == "office" for r in rows)
 
 
+def test_delete_network_missing_artifact_still_deletes_db(client, iso):
+    """Артефакт сети потерян (ручное удаление файла) — сеть в БД остаётся
+    удаляемой, а не сетью-зомби.
+
+    Без фикса гейт удаления проверял наличие YAML-артефакта: при потерянном
+    артефакте delete давал 404, хотя строка БД видна в list_networks
+    (БД-приоритет) — строка БД и токены сети оставались бы вечными.
+    """
+    client.post("/api/networks", headers=SUPER, json={"name": "office"})
+    sec.issue_token("office")
+    # ручная потеря артефакта — строка в БД и токен остались
+    (iso["networks_dir"] / "office.yaml").unlink()
+    r = client.delete("/api/networks/office", headers=SUPER)
+    assert r.status_code == 200, f"ожидалось 200 (сеть в БД), получен {r.status_code}"
+    assert r.json()["tokens_purged"] == 1
+    # строка сети в БД удалена
+    from api import repository
+
+    assert repository.get_network_dict("office") is None
+
+
 def test_delete_network_invalid_name_400(client, iso):
     r = client.delete("/api/networks/Net.1", headers=SUPER)
     assert r.status_code == 400

@@ -8,6 +8,8 @@ YAML (config-nebula.yaml, networks/*.yaml) — экспортный артефа
 используется для Docker (./data:/app/data) и тестов (tmp-каталоги).
 """
 
+import contextlib
+import os
 import sqlite3
 from pathlib import Path
 
@@ -37,6 +39,21 @@ def db_path() -> Path:
     return data_dir() / "nebula.db"
 
 
+def _harden_db_files(path: Path) -> None:
+    """Best-effort 0600 на файлы БД (db + wal + shm).
+
+    umask обычно даёт 0644 (world-readable); БД содержит топологию сети
+    (узлы, IP, ssh_target) + хэши токенов админов — класс данных уже, чем
+    публичные артефакты, но читателям на хосте быть не должно. Паттерн
+    _chmod_quiet (config/security.py): bind-монтирования с хоста могут
+    принадлежать другому uid — на ошибке chmod не падаем. wal/shm создаются
+    SQLite при первой записи и харднятся на последующих соединениях.
+    """
+    for p in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+        with contextlib.suppress(OSError):
+            os.chmod(p, 0o600)
+
+
 def connect(path: Path | None = None) -> sqlite3.Connection:
     """Соединение с обязательными PRAGMA и Row-фабрикой строк.
 
@@ -50,6 +67,7 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     for pragma in _PRAGMAS:
         conn.execute(pragma)
+    _harden_db_files(p)
     return conn
 
 

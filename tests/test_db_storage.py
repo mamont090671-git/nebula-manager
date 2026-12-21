@@ -178,3 +178,16 @@ def test_concurrent_writes_no_database_locked(storage_env):
     for i in range(8):
         cfg = repository.get_network_dict(f"net-{i}")
         assert cfg is not None and cfg["net-name"] == f"net-{i}"
+
+
+def test_db_file_permissions_0600(storage_env):
+    """Созданная БД имеет 0600, а не umask-0644: в ней топология сети (узлы,
+    IP, ssh_target) + хэши токенов админов — world-readable на хосте недопустим.
+    """
+    from api import db, repository
+
+    repository.upsert_network("perm", _full_config("perm"))
+    db_file = db.db_path()
+    assert db_file.exists()
+    mode = db_file.stat().st_mode & 0o777
+    assert mode == 0o600, f"права БД {oct(mode)}, ожидалось 0600"

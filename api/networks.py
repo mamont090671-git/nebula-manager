@@ -165,7 +165,13 @@ def delete_network(request: Request, name: str):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     path = shared.NETWORKS_DIR / f"{name}.yaml"
-    if not path.exists():
+    # Источник истины — БД; артефакт мог быть потерян (ручное удаление файла).
+    # 404 — только если сети нет НИ в БД, НИ в артефакте. Иначе сеть-зомби:
+    # строка в БД видна в list_networks (БД-приоритет), но при гейте на
+    # артефакте удаление давало 404 — строка БД и токены вечны. Гейт «БД или
+    # артефакт» закрывает и симметричный случай (строку удалили, артефакт висит).
+    in_db = repository.get_network_dict(name) is not None
+    if not in_db and not path.exists():
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
     # БД — источник истины: удалить сеть (каскад nodes/access_links) + её токены —
     # иначе токен бывшего админа продолжает аутентифицировать и позволяет
@@ -173,7 +179,7 @@ def delete_network(request: Request, name: str):
     tokens_purged = repository.delete_network(name)
     # сирота migrate_duplicate_network_ports (shared.py) — .bak сети удаляем вместе с ней
     path.with_name(path.name + ".bak").unlink(missing_ok=True)
-    path.unlink()
+    path.unlink(missing_ok=True)  # артефакт мог отсутствовать (потерян вручную)
     out = shared.OUTPUT_DIR / name
     if out.exists():
         shutil.rmtree(out)
