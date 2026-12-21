@@ -944,26 +944,47 @@ function renderAccessLinks() {
   nodes.forEach(n => { nodeByLabel[n.label] = n; });
 
   accessLinks.forEach(link => {
-    const srcNode = nodeByLabel[link.from];
-    const tgtNode = nodeByLabel[link.to];
-    if (!srcNode || !tgtNode) return; // висячая связь (узел удалён) — не рисуем
-    const { sourceSide, targetSide } = getClosestSides(srcNode.id, tgtNode.id);
-    const src = getConnPoint(srcNode.id, sourceSide);
-    const tgt = getConnPoint(tgtNode.id, targetSide);
+    // Резолв источника/цели: узел по label или облако '__cloud__'
+    const srcId = link.from === '__cloud__' ? '__cloud__' : nodeByLabel[link.from] ? nodeByLabel[link.from].id : null;
+    const tgtId = link.to === '__cloud__' ? '__cloud__' : nodeByLabel[link.to] ? nodeByLabel[link.to].id : null;
+    if (!srcId || !tgtId) return; // висячая связь (узел удалён) — не рисуем
+    const { sourceSide, targetSide } = getClosestSides(srcId, tgtId);
+    const src = getConnPoint(srcId, sourceSide);
+    const tgt = getConnPoint(tgtId, targetSide);
     const action = link.action === 'deny' ? 'deny' : 'allow';
     const color = ACCESS_COLORS[action];
 
-    const line = document.createElementNS(NS, 'line');
-    line.setAttribute('x1', src.x);
-    line.setAttribute('y1', src.y);
-    line.setAttribute('x2', tgt.x);
-    line.setAttribute('y2', tgt.y);
-    line.setAttribute('stroke', color);
-    line.setAttribute('stroke-width', action === 'deny' ? '2' : '2.5');
-    if (action === 'deny') line.setAttribute('stroke-dasharray', '6,4');
-    line.setAttribute('opacity', '0.85');
-    line.setAttribute('marker-end', 'url(#arrow-' + action + ')');
-    svgLayer.appendChild(line);
+    // Кривая Безье — та же математика контрольных точек, что в старой топологии
+    const dx = tgt.x - src.x, dy = tgt.y - src.y;
+    const absDx = Math.abs(dx), absDy = Math.abs(dy);
+    let cp1x = src.x, cp1y = src.y, cp2x = tgt.x, cp2y = tgt.y;
+    if (absDx > absDy) {
+      const offset = Math.max(40, absDy * 0.3);
+      cp1x = src.x + dx * 0.4;
+      if (sourceSide === 'tl' || sourceSide === 'bl') cp1y = src.y + (sourceSide === 'bl' ? offset : -offset);
+      else cp1y = src.y + (sourceSide === 'top' ? -offset : sourceSide === 'bottom' ? offset : 0);
+      cp2x = tgt.x - dx * 0.4;
+      if (targetSide === 'tl' || targetSide === 'bl') cp2y = tgt.y + (targetSide === 'bl' ? offset : -offset);
+      else cp2y = tgt.y + (targetSide === 'top' ? -offset : targetSide === 'bottom' ? offset : 0);
+    } else {
+      const offset = Math.max(40, absDx * 0.3);
+      if (sourceSide === 'tl' || sourceSide === 'tr') cp1x = src.x + (sourceSide === 'tr' ? offset : -offset);
+      else cp1x = src.x + (sourceSide === 'left' ? -offset : sourceSide === 'right' ? offset : 0);
+      cp1y = src.y + dy * 0.4;
+      cp2x = tgt.x + (targetSide === 'left' ? -offset : targetSide === 'right' ? offset : 0);
+      cp2y = tgt.y - dx * 0.4;
+    }
+    const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
+
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', action === 'deny' ? '2' : '2.5');
+    path.setAttribute('fill', 'none');
+    if (action === 'deny') path.setAttribute('stroke-dasharray', '6,4');
+    path.setAttribute('opacity', '0.85');
+    path.setAttribute('marker-end', 'url(#arrow-' + action + ')');
+    svgLayer.appendChild(path);
 
     // Подпись портов на середине стрелки (any — без подписи)
     const ports = String(link.ports || 'any');
@@ -1423,22 +1444,23 @@ document.addEventListener('mousemove', e => {
 
 document.addEventListener('mouseup', e => {
   if (linkMode) {
-    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card');
+    const target = e.target.closest('.conn-dot') || e.target.closest('.node-card') || e.target.closest('.cloud-node');
     if (target) {
       const targetId = target.dataset.node || target.dataset.id;
       if (targetId && targetId !== linkSourceNode) {
-        // Связь-доступа: from/to = label узла (= ключ конфига для генерации)
-        const srcNode = nodes.find(n => n.id === linkSourceNode);
-        const tgtNode = nodes.find(n => n.id === targetId);
-        if (srcNode && tgtNode && srcNode.label !== tgtNode.label) {
-          const exists = accessLinks.some(l => l.from === srcNode.label && l.to === tgtNode.label);
+        // Связь-доступа: from/to = label узла (= ключ конфига) или '__cloud__'
+        const resolveLabel = (id) => (id === '__cloud__' ? '__cloud__' : (nodes.find(n => n.id === id) || {}).label || null);
+        const srcLabel = resolveLabel(linkSourceNode);
+        const tgtLabel = resolveLabel(targetId);
+        if (srcLabel && tgtLabel && srcLabel !== tgtLabel) {
+          const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
           if (exists) {
             showStatus('Access link already exists', false);
           } else {
             accessLinks.push({
               id: crypto.randomUUID(),
-              from: srcNode.label,
-              to: tgtNode.label,
+              from: srcLabel,
+              to: tgtLabel,
               action: 'allow',
               ports: 'any',
               proto: 'any',

@@ -263,7 +263,14 @@ class ConfigGenerator:
         port/proto — объединение группового авто-доступа и allow-связи ('any' доминирует).
         + local_cidr-правила для объявленных подсетей узла-шлюза (как в обычном режиме).
         """
-        incoming = [lnk for lnk in access_links if str(lnk.get("to", "") or "") == node_name]
+        # Связи с облаком ('__cloud__') — только визуальные: Nebula firewall между
+        # узлами, интернет-доступ через маршрутизацию, поэтому связь облако→узел
+        # не превращается в firewall-правило (узел→облако и так не входящая).
+        incoming = [
+            lnk
+            for lnk in access_links
+            if str(lnk.get("to", "") or "") == node_name and str(lnk.get("from", "") or "") != "__cloud__"
+        ]
         allow_links = {}
         deny_from = set()
         for lnk in incoming:
