@@ -976,7 +976,24 @@ function renderAccessLinks() {
     }
     const d = `M${src.x},${src.y} C${cp1x},${cp1y} ${cp2x},${cp2y} ${tgt.x},${tgt.y}`;
 
+    // Группа — переиспользую CSS топологии: .link-group:hover показывает кнопку ✕
+    const group = document.createElementNS(NS, 'g');
+    group.setAttribute('class', 'link-group');
+    group.dataset.linkId = link.id;
+
+    // Невидимый толстый hitPath — удобная цель ховера для тонкой стрелки
+    const hitPath = document.createElementNS(NS, 'path');
+    hitPath.setAttribute('d', d);
+    hitPath.setAttribute('stroke', 'transparent');
+    hitPath.setAttribute('stroke-width', '16');
+    hitPath.setAttribute('fill', 'none');
+    hitPath.setAttribute('pointer-events', 'stroke');
+    hitPath.style.cursor = 'pointer';
+    hitPath.addEventListener('mousedown', e => e.stopPropagation());
+    group.appendChild(hitPath);
+
     const path = document.createElementNS(NS, 'path');
+    path.setAttribute('class', 'link-path');
     path.setAttribute('d', d);
     path.setAttribute('stroke', color);
     path.setAttribute('stroke-width', action === 'deny' ? '2' : '2.5');
@@ -984,16 +1001,16 @@ function renderAccessLinks() {
     if (action === 'deny') path.setAttribute('stroke-dasharray', '6,4');
     path.setAttribute('opacity', '0.85');
     path.setAttribute('marker-end', 'url(#arrow-' + action + ')');
-    svgLayer.appendChild(path);
+    path.setAttribute('pointer-events', 'none');
+    group.appendChild(path);
 
     // Подпись портов на середине стрелки (any — без подписи)
     const ports = String(link.ports || 'any');
+    const midX = (src.x + tgt.x) / 2, midY = (src.y + tgt.y) / 2;
     if (ports !== 'any') {
-      const mx = (src.x + tgt.x) / 2;
-      const my = (src.y + tgt.y) / 2;
       const label = document.createElementNS(NS, 'text');
-      label.setAttribute('x', mx);
-      label.setAttribute('y', my - 5);
+      label.setAttribute('x', midX);
+      label.setAttribute('y', midY - 5);
       label.setAttribute('text-anchor', 'middle');
       label.setAttribute('fill', color);
       label.setAttribute('font-size', '10');
@@ -1001,9 +1018,53 @@ function renderAccessLinks() {
       label.setAttribute('paint-order', 'stroke');
       label.setAttribute('stroke', '#0d1117');
       label.setAttribute('stroke-width', '3');
+      label.setAttribute('pointer-events', 'none');
       label.textContent = ports;
-      svgLayer.appendChild(label);
+      group.appendChild(label);
     }
+
+    // Кнопка удаления ✕ — видна при ховере на .link-group (как в топологии)
+    const delGroup = document.createElementNS(NS, 'g');
+    delGroup.setAttribute('class', 'link-del-btn');
+    delGroup.style.cursor = 'pointer';
+    delGroup.style.transform = `translate(${midX + 14}px, ${midY - 10}px)`;
+    delGroup.setAttribute('data-tooltip', 'Delete access link');
+    const delBtn = document.createElementNS(NS, 'rect');
+    delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
+    delBtn.setAttribute('width', '20'); delBtn.setAttribute('height', '20');
+    delBtn.setAttribute('rx', '4');
+    delBtn.setAttribute('fill', cssVar('--surface'));
+    delBtn.setAttribute('stroke', cssVar('--border'));
+    delBtn.setAttribute('stroke-width', '1');
+    delBtn.setAttribute('pointer-events', 'all');
+    const delText = document.createElementNS(NS, 'text');
+    delText.setAttribute('x', '10'); delText.setAttribute('y', '14');
+    delText.setAttribute('text-anchor', 'middle');
+    delText.setAttribute('fill', cssVar('--text-dim'));
+    delText.setAttribute('font-size', '12');
+    delText.setAttribute('font-weight', '600');
+    delText.setAttribute('pointer-events', 'none');
+    delText.textContent = '✕';
+    delGroup.addEventListener('mouseenter', () => {
+      delBtn.setAttribute('fill', cssVar('--surface-hover'));
+      delBtn.setAttribute('stroke', cssVar('--border-light'));
+      delText.setAttribute('fill', cssVar('--red'));
+    });
+    delGroup.addEventListener('mouseleave', () => {
+      delBtn.setAttribute('fill', cssVar('--surface'));
+      delBtn.setAttribute('stroke', cssVar('--border'));
+      delText.setAttribute('fill', cssVar('--text-dim'));
+    });
+    delGroup.addEventListener('click', e => {
+      e.stopPropagation();
+      accessLinks = accessLinks.filter(l => l.id !== link.id);
+      saveMap(); renderAll(); showStatus('Access link deleted', true);
+    });
+    delGroup.appendChild(delBtn);
+    delGroup.appendChild(delText);
+    group.appendChild(delGroup);
+
+    svgLayer.appendChild(group);
   });
 }
 
