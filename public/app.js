@@ -24,6 +24,7 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутк
 // ═══════════════════════════════════════════
 let nodes = [];
 let links = [];
+let accessLinks = []; // связи-доступа (верхний уровень конфига config["access_links"])
 let cloud = { x: 0, y: 0, name: 'Internet', visible: false };
 let dragCloud = false, cloudDragOffX = 0, cloudDragOffY = 0;
 
@@ -789,6 +790,7 @@ async function loadMap() {
       label: toASCII(n.label || n.name || 'node'),
     }));
     links = data.links || [];
+    accessLinks = data.access_links || [];
     cloud = data.cloud || { x: 0, y: 0, name: 'Internet', visible: false };
     loadViewport();
     renderAll();
@@ -833,7 +835,7 @@ window.addEventListener('beforeunload', () => {
     xhr.setRequestHeader('Content-Type', 'application/json');
     const token = getToken();
     if (token) xhr.setRequestHeader('X-API-Token', token);
-    xhr.send(JSON.stringify({ nodes, links }));
+    xhr.send(JSON.stringify({ nodes, links, access_links: accessLinks }));
   } catch (e) {
     // best effort — nothing we can do on unload
   }
@@ -855,6 +857,7 @@ async function saveMap() {
   try {
     localStorage.setItem('nm-unsaved-nodes', JSON.stringify(nodes));
     localStorage.setItem('nm-unsaved-links', JSON.stringify(links));
+    localStorage.setItem('nm-unsaved-access', JSON.stringify(accessLinks));
   } catch {}
 
   _lastSaveAttempt = Date.now();
@@ -862,7 +865,7 @@ async function saveMap() {
     const res = await apiFetch('/api/map/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nodes, links, cloud }),
+      body: JSON.stringify({ nodes, links, access_links: accessLinks, cloud }),
     });
     if (res.ok) {
       _saveFailures = 0;
@@ -887,6 +890,7 @@ function restoreFromLocalStorage() {
     if (nodesStr && linksStr) {
       const localNodes = JSON.parse(nodesStr);
       const localLinks = JSON.parse(linksStr);
+      accessLinks = JSON.parse(localStorage.getItem('nm-unsaved-access') || '[]');
       if (localNodes.length > 0) {
         nodes = localNodes;
         links = localLinks;
