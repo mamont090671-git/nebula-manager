@@ -127,13 +127,13 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 | Кто | Старый путь `/api/config` | `/api/net/office/config` |
 |-----|---------------------------|---------------------------|
 | Супер-админ | сеть `default` | сеть `office` (или любое валидное имя) |
-| Админ сети (токен из tokens.yaml) | ПРИНУДИТЕЛЬНО его сеть | только своя сеть; чужая → 403 |
+| Админ сети (токен из БД) | ПРИНУДИТЕЛЬНО его сеть | только своя сеть; чужая → 403 |
 
 - Имя сети в пути валидируется: `[a-zA-Z0-9_-]+`, 1-15 символов (лимит IFNAMSIZ=16, tun.dev = <net-name>); иначе 400.
 - Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
 - Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (ротация CA), `/api/tokens/*`.
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
-- Хранилище: сеть `default` = `config-nebula.yaml`; каждая новая сеть = `networks/<имя>.yaml` (создаётся через `POST /api/networks`).
+- Хранилище: источник истины — SQLite `nebula.db`; YAML (`config-nebula.yaml`, `networks/<имя>.yaml`) — экспортный артефакт (пересоздаётся при сохранении, ручная правка не является входом). Сети создаются через `POST /api/networks`.
 - **Маяк read-only для админа сети:** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. Админ сети не может изменить `ssh_target` маяка ни в одной сети. **am_relay маяка принудителен:** `am_relay` маяка ВСЕГДА `true` во всех сетях — принуждение сервера в единой точке записи (`save_validated_config`); ни один путь записи (POST /api/config, POST /api/config/import, POST /api/map/import, любая роль) не может выключить relay на маяке. `am_relay` хостов остаётся выбором (чекбокс в модалке узла).
 - **Единый маяк:** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка с предзаполненными `public_ip`/`ssh_target` из сети default; папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (выводится из имени сети; `ssh_target` содержит только `user@IP`).
 - **Авто-адресация новых сетей:** маяк-заглушка новой сети получает nebula-адресацию, производную от якоря (сети супер-админа): следующая СВОБОДНАЯ подсеть того же префикса (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; коллизии с уже существующими сетями пропускаются. Хост маяка новой сети = base + `ip_suffix` якоря (тот же хост-номер, другая подсеть). Заглушка дополнительно несёт `base_ipv4`/`base_ipv6`. Без якоря — фолбэк `0.0.0.0/32`.
@@ -281,7 +281,7 @@ Note: `packed_no_ssh` now lists all nodes for which an archive was built (the ke
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-Download `config-nebula.yaml` as file.
+Download the network master config as YAML — rendered from SQLite `nebula.db` (the source of truth; the YAML file is an export artifact).
 
 **Response headers:**
 
@@ -781,7 +781,7 @@ curl http://127.0.0.1:3000/api/env/token-status
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-Create backup of `output/` + `config-nebula.yaml` as **tar.gz file**.
+Create backup of `output/` + `config-nebula.yaml` + a consistent SQLite `nebula.db` snapshot (backup API, WAL-safe) as **tar.gz file**.
 
 **Response:**
 
@@ -923,7 +923,7 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens
 <details id="post-apitokens">
 <summary>POST `/api/tokens`</summary>
 
-Выдать токен админу сети (только супер-админ). Открытый текст возвращается ОДИН раз — в этом ответе; в `tokens.yaml` хранится только его sha256-хэш.
+Выдать токен админу сети (только супер-админ). Открытый текст возвращается ОДИН раз — в этом ответе; хранится только его sha256-хэш (таблица `tokens` в `nebula.db`).
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
@@ -962,7 +962,7 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/tokens/
 <details id="get-apinetworks">
 <summary>GET `/api/networks`</summary>
 
-Список сетей. Супер-админ видит все (`default` + `networks/*.yaml`); админ сети — только свою.
+Список сетей. Супер-админ видит все (все сети в `nebula.db`); админ сети — только свою.
 
 ```bash
 curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
@@ -980,7 +980,7 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Создать сеть: `networks/<имя>.yaml` (уникальное имя `[a-zA-Z0-9_-]+`).
+Создать сеть: запись в `nebula.db` + YAML-артефакт `networks/<имя>.yaml` (уникальное имя `[a-zA-Z0-9_-]+`).
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
@@ -998,7 +998,7 @@ curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
 <details id="delete-apinetworksname">
 <summary>DELETE `/api/networks/{name}`</summary>
 
-Удалить сеть (только супер-админ): `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`). Токены, привязанные к сети, вычищаются из `tokens.yaml` — счётчик в ответе.
+Удалить сеть (только супер-админ): запись в `nebula.db` (узлы/связи — FK-каскад) + артефакт `networks/<name>.yaml` + `output/<name>/`. Сеть `default` не удаляется (`409`). Токены, привязанные к сети, вычищаются (таблица `tokens` в `nebula.db`) — счётчик в ответе.
 
 ```bash
 curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office

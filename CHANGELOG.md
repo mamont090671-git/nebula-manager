@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Features
+- feat(db): SQLite (WAL) — единый источник истины о состоянии сетей. Сети, узлы, связи и токены админов сетей хранятся в `nebula.db` (каталог состояния); YAML (`config-nebula.yaml`, `networks/*.yaml`) стал экспортным артефактом — пересоздаётся при сохранении, ручная правка больше не является входом. `tokens.yaml` читается один раз импортёром на старте (YAML → БД). Бэкап `POST /api/backup/create` включает консистентный снимок БД (SQLite backup API); экспорт `GET /api/config/export` рендерит из БД. Конкурентные записи: busy_timeout + retry на «database is locked»
 - feat(access): сервисная модель доступа — сервисы узла `services: [{group, ports, proto}]` (сервис-группа → порт → протокол) + флаг `admin_access`; firewall по сервисам (`group: G → порт`) вместо «все ко всем» через общие группы; авто-связь админа на карте (явная стрелка админ → узел); зеркало панели `groupReachable`/`effectiveAccess`
 - feat(access): связи-доступа — модель данных access_links (map import/export, валидатор), генерация firewall в явном режиме по связям, карта с драг-созданием связей, панель фокуса, счётчики на карточках
 - feat(auth): модалка ротации API-токена — показ нового токена с кнопкой Copy, автосохранение

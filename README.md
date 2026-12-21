@@ -122,23 +122,22 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 
 ## Backups, Restore and Migrations
 
-Network state is files in the state directory (`data/` in Docker, the project root for native runs): `config-nebula.yaml` (+ `networks/*.yaml` for named networks), `tokens.yaml`, `.env`.
+Network state lives in a SQLite database — `nebula.db` in the state directory (`data/` in Docker, the project root for native runs) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are export artifacts: they are regenerated on every save and are NOT an input, so editing them by hand no longer changes state (edit through the UI/API instead). `.env` holds the API token, CA passphrase, and flags.
 
 **What to back up:**
 
 | File | Contents |
 |------|----------|
-| `config-nebula.yaml` | Master config of the default network (nodes, groups, IPs) |
-| `networks/*.yaml` | Named-network configs |
-| `tokens.yaml` | Hashes of network admin tokens |
+| `nebula.db` | **Source of truth** — networks, nodes, links, network admin tokens (SQLite, WAL) |
 | `.env` | API token, CA passphrase, flags |
 | `output/` | Generated configs + CA + node certificates |
+| `config-nebula.yaml`, `networks/*.yaml` | Export artifacts (regenerable from `nebula.db`) |
 
 **Automation:**
 - Every config write gets a `.bak` backup first; on server start a corrupted/empty config is restored from `.bak` automatically
 - Atomic writes (tmp + fsync + rename): a crash never leaves a truncated file
 
-**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with `config-nebula.yaml` + the whole `output/`. Restore: unpack the archive, put `config-nebula.yaml` and `output/` back, restart the server.
+**Manual backup** (super-admin only): `POST /api/backup/create` — a tar.gz with a consistent `nebula.db` snapshot (SQLite backup API, WAL-safe) + `config-nebula.yaml` + the whole `output/`. Restore: unpack the archive, put the files back, restart the server.
 
 **Migrations on version updates:** idempotent migrations run at server start (logs to stdout, a backup of every edited `networks/<name>.yaml` is `.bak`): unique network listen ports, `dev`/`net-name`, `am_relay` on lighthouses, stripping the path from `ssh_target`, removing the legacy `nebula.service` unit. No manual steps are required on update; saving a copy of the state directory before updating is recommended.
 
