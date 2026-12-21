@@ -117,7 +117,7 @@ def resolve_identity(headers: dict) -> dict | None:
 
     Возвращает:
       {"role": "super", "network": None}       — супер-админ (или auth не настроен / TEST_MODE)
-      {"role": "network", "network": "<имя>"} — админ сети (токен из tokens.yaml)
+      {"role": "network", "network": "<имя>"} — админ сети (токен из SQLite)
     """
     if os.environ.get("NEBULA_MANAGER_TEST_MODE") == "1":
         return {"role": "super", "network": None}
@@ -129,10 +129,13 @@ def resolve_identity(headers: dict) -> dict | None:
     if not provided:
         provided = headers.get("x-api-token", "").strip()
 
-    tokens = _load_tokens()
+    # Ленивый импорт config→api (прецедент: validator.py — живая зависимость
+    # задокументирована): хранилище токенов сетей — SQLite (api.repository),
+    # супер-токен — .env (этот модуль).
+    from api.repository import has_network_tokens, verify_token
 
     # Текущее поведение: аутентификация не настроена вообще → пропускаем всё
-    if not API_TOKEN and not tokens:
+    if not API_TOKEN and not has_network_tokens():
         return {"role": "super", "network": None}
 
     if provided:
@@ -141,8 +144,8 @@ def resolve_identity(headers: dict) -> dict | None:
             expires_at = get_token_expires_at()
             if not expires_at or time.time() <= expires_at:
                 return {"role": "super", "network": None}
-        # Токен сети (sha256-хэш в tokens.yaml)
-        rec = tokens.get(hashlib.sha256(provided.encode()).hexdigest())
+        # Токен сети (sha256-хэш в SQLite)
+        rec = verify_token(hashlib.sha256(provided.encode()).hexdigest())
         if rec:
             # Токен, привязанный к 'default', = доступ к сети супер-админа.
             # Админ-токены привязываются только к именованным сетям —
@@ -157,7 +160,7 @@ def resolve_identity(headers: dict) -> dict | None:
 
 
 # ─────────────────────────────────────────────
-# Network admin tokens (tokens.yaml)
+# Network admin tokens (SQLite через api.repository)
 # ─────────────────────────────────────────────
 
 NETWORK_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,15}$")
@@ -208,57 +211,29 @@ def _load_tokens() -> dict:
         return {}
 
 
-def _save_tokens(tokens: dict) -> None:
-    import yaml
-
-    path = _tokens_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Атомарно + 0600 на tmp до replace (права tokens.yaml сохраняются)
-    atomic_write_text(path, yaml.safe_dump(tokens, default_flow_style=False, sort_keys=True), mode=0o600)
-
-
 def issue_token(network: str, ttl_days: int = 30) -> str:
-    """Выдать токен админу сети. Открытый текст возвращается ОДИН раз."""
-    network = validate_network_name(network)
-    ttl_days = max(1, min(int(ttl_days), 3650))
-    token = secrets.token_urlsafe(32)
-    with write_lock():
-        tokens = _load_tokens()
-        tokens[hashlib.sha256(token.encode()).hexdigest()] = {
-            "network": network,
-            "expires_at": int(time.time()) + ttl_days * 86400,
-            "created": int(time.time()),
-        }
-        _save_tokens(tokens)
-    return token
+    """Выдать токен админу сети. Открытый текст возвращается ОДИН раз.
+
+    Хранилище — SQLite (api.repository); функция сохранена как стабильная
+    точка входа для вызывающих (api/tokens.py, тесты).
+    """
+    from api.repository import issue_token as _issue
+
+    return _issue(network, ttl_days)
 
 
 def revoke_token(hash8: str) -> bool:
     """Отозвать токен по 8-символьному префиксу хэша. True если удалён ровно один."""
-    with write_lock():
-        tokens = _load_tokens()
-        matches = [h for h in tokens if h.startswith(str(hash8).lower())]
-        if len(matches) != 1:
-            return False
-        del tokens[matches[0]]
-        _save_tokens(tokens)
-    return True
+    from api.repository import revoke_token as _revoke
+
+    return _revoke(hash8)
 
 
 def list_tokens() -> list:
     """Список токенов сетей БЕЗ открытого текста."""
-    out = []
-    for h, rec in _load_tokens().items():
-        out.append(
-            {
-                "hash8": h[:8],
-                "network": rec.get("network"),
-                "expires_at": rec.get("expires_at", 0),
-                "created": rec.get("created", 0),
-            }
-        )
-    out.sort(key=lambda r: r["created"], reverse=True)
-    return out
+    from api.repository import list_tokens as _list
+
+    return _list()
 
 
 def rotate_token() -> str:
@@ -274,15 +249,11 @@ def purge_network_tokens(network: str) -> int:
     Вызывается из delete_network — иначе токен бывшего админа сети продолжает
     аутентифицировать (resolve_identity → role=network) и позволяет воскресить
     удалённую сеть через create_network/map-import. Возвращает число удалённых.
+    Хранилище — SQLite (api.repository).
     """
-    with write_lock():
-        tokens = _load_tokens()
-        doomed = [h for h, rec in tokens.items() if str(rec.get("network") or "").strip() == network]
-        for h in doomed:
-            del tokens[h]
-        if doomed:
-            _save_tokens(tokens)
-    return len(doomed)
+    from api.repository import purge_network_tokens as _purge
+
+    return _purge(network)
 
 
 # ─────────────────────────────────────────────

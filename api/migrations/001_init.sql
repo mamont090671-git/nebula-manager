@@ -38,13 +38,14 @@ CREATE TABLE IF NOT EXISTS access_links (
 
 CREATE TABLE IF NOT EXISTS tokens (
     hash       TEXT PRIMARY KEY,                -- sha256-хэш токена (открытый текст не храним)
-    network    TEXT NOT NULL REFERENCES networks(name) ON DELETE CASCADE,
+    network    TEXT NOT NULL,
     expires_at INTEGER NOT NULL,
     created    INTEGER NOT NULL
 );
--- Каскад FK заменяет ручной purge_network_tokens (config/security.py).
--- Токен-сирота (сети нет в networks) при импорте пропускается с предупреждением —
--- иначе FK уронил бы всю транзакцию импорта.
+-- БЕЗ FK на networks: токен выдаётся для сети ДО её создания (штатный поток —
+-- супер-админ выпускает токен, админ сети уже создаёт свою сеть по этому токену;
+-- issue_token не проверяет существование сети). Каскад при удалении сети —
+-- явный purge_network_tokens (repository.delete_network), а не FK CASCADE.
 
 -- Индексы для горячих сканов (подсети/порты вместо glob+парсинга всех YAML)
 CREATE INDEX IF NOT EXISTS idx_nodes_ipv4 ON nodes (json_extract(data, '$.nebula_ip.ipv4'));

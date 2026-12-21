@@ -24,6 +24,10 @@ _PRAGMAS = (
 )
 
 _SCHEMA_FILE = Path(__file__).resolve().parent / "migrations" / "001_init.sql"
+# Кэш текста схемы: init_schema вызывается на каждое соединение репозитория
+# (гарантия схемы без lifespan — тесты, прямые вызовы); чтение файла на каждый
+# вызов было бы лишним I/O в горячем пути.
+_SCHEMA_SQL = _SCHEMA_FILE.read_text(encoding="utf-8")
 
 
 def db_path() -> Path:
@@ -32,10 +36,15 @@ def db_path() -> Path:
 
 
 def connect(path: Path | None = None) -> sqlite3.Connection:
-    """Соединение с обязательными PRAGMA и Row-фабрикой строк."""
+    """Соединение с обязательными PRAGMA и Row-фабрикой строк.
+
+    isolation_level=None — чистый autocommit: транзакции управляются явно
+    (BEGIN IMMEDIATE / COMMIT в репозитории и импортёре), implicit-BEGIN
+    модуля sqlite3 не вмешивается в явные транзакции.
+    """
     p = Path(path) if path else db_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(p))
+    conn = sqlite3.connect(str(p), isolation_level=None)
     conn.row_factory = sqlite3.Row
     for pragma in _PRAGMAS:
         conn.execute(pragma)
@@ -44,4 +53,4 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 def init_schema(conn: sqlite3.Connection) -> None:
     """Создать таблицы/индексы при отсутствии (001_init.sql). Идемпотентно."""
-    conn.executescript(_SCHEMA_FILE.read_text(encoding="utf-8"))
+    conn.executescript(_SCHEMA_SQL)

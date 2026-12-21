@@ -11,7 +11,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import pytest
-import yaml
 from fastapi.testclient import TestClient
 
 import config.security as sec
@@ -52,13 +51,19 @@ def test_validate_network_name_rejects(name):
 
 
 def test_issue_token_stores_hash_not_plaintext(tokens_env):
+    from api import db
+
     plain = sec.issue_token("net1")
-    content = tokens_env.read_text()
-    assert content.find(plain) == -1  # открытого текста в файле НЕТ
-    assert hashlib.sha256(plain.encode()).hexdigest() in content
-    assert "net1" in content
-    # Права файла 0600
-    assert tokens_env.stat().st_mode & 0o777 == 0o600
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT hash, network FROM tokens").fetchall()
+    finally:
+        conn.close()
+    hashes = [r["hash"] for r in rows]
+    # открытого текста в хранилище НЕТ — только sha256-хэши
+    assert plain not in hashes
+    assert hashlib.sha256(plain.encode()).hexdigest() in hashes
+    assert any(r["network"] == "net1" for r in rows)
 
 
 def test_issue_token_revoke_list_roundtrip(tokens_env):
@@ -115,15 +120,16 @@ def test_identity_network_token(tokens_env):
 
 
 def test_identity_expired_network_token_rejected(tokens_env):
+    from api import db
+
     expired = "expired-token-value"
-    data = {
-        hashlib.sha256(expired.encode()).hexdigest(): {
-            "network": "net1",
-            "expires_at": int(time.time()) - 100,
-            "created": 0,
-        }
-    }
-    tokens_env.write_text(yaml.safe_dump(data))
+    conn = db.connect()
+    db.init_schema(conn)
+    conn.execute(
+        "INSERT INTO tokens (hash, network, expires_at, created) VALUES (?,?,?,?)",
+        (hashlib.sha256(expired.encode()).hexdigest(), "net1", int(time.time()) - 100, 0),
+    )
+    conn.close()
     assert sec.resolve_identity({"x-api-token": expired}) is None
 
 

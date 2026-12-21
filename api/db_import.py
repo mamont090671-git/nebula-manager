@@ -10,36 +10,21 @@ schema_version ВНУТРИ транзакции BEGIN IMMEDIATE (повторн
 импортёра), поэтому импортёр — чистый перенос YAML → БД.
 
 Токены: tokens.yaml → таблица tokens (супер-токен в .env не трогается).
-Токен-сирота (сети нет в БД) пропускается с предупреждением — иначе FK
-уронил бы всю транзакцию импорта.
+Токены импортируются ВСЕ, включая сети, которых нет среди импортируемых
+конфигов: токен выдаётся для сети до её создания (штатный поток), FK на
+tokens.network нет.
+
+Маппинг сети в строки (cfg → networks/nodes/access_links) — единый источник:
+repository.upsert_network (логика маппинга с репозиторием не дублируется).
 """
 
 import contextlib
-import json
-import logging
 import sqlite3
-import time
 
 import yaml
 
 from api import db
-
-logger = logging.getLogger(__name__)
-
-# Ключи верхнего уровня конфига сети, которые НЕ попадают в networks.extra:
-# известные колонки + секции узлов + список связей.
-_KNOWN_KEYS = {
-    "net-name",
-    "dev",
-    "routines",
-    "handshakes",
-    "relay_servers",
-    "blocklist",
-    "internet",
-    "lighthouse",
-    "hosts",
-    "access_links",
-}
+from api.repository import upsert_network
 
 
 def _as_int(value, default: int) -> int:
@@ -57,42 +42,6 @@ def _read_yaml(path) -> dict | None:
     except (OSError, yaml.YAMLError):
         return None
     return data if isinstance(data, dict) else None
-
-
-def _insert_network(conn: sqlite3.Connection, name: str, cfg: dict, now: int) -> None:
-    """Одна сеть: networks + nodes (lighthouse/hosts) + access_links в текущей транзакции."""
-    extra = {k: v for k, v in cfg.items() if k not in _KNOWN_KEYS}
-    internet = cfg.get("internet")
-    conn.execute(
-        """INSERT INTO networks (name, net_name, dev, routines, handshakes,
-                                 relay_servers, blocklist, internet, extra, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?)""",
-        (
-            name,
-            str(cfg.get("net-name") or name),
-            str(cfg.get("dev") or name),
-            _as_int(cfg.get("routines"), 4),
-            json.dumps(cfg.get("handshakes") or {}, ensure_ascii=False),
-            json.dumps(cfg.get("relay_servers") or [], ensure_ascii=False),
-            json.dumps(cfg.get("blocklist") or [], ensure_ascii=False),
-            json.dumps(internet, ensure_ascii=False) if internet else None,
-            json.dumps(extra, ensure_ascii=False),
-            now,
-        ),
-    )
-    for section in ("lighthouse", "hosts"):
-        for node_name, node_data in (cfg.get(section) or {}).items():
-            if not isinstance(node_data, dict):
-                continue
-            conn.execute(
-                "INSERT INTO nodes (network, name, section, data) VALUES (?,?,?,?)",
-                (name, node_name, section, json.dumps(node_data, ensure_ascii=False)),
-            )
-    for ord_idx, link in enumerate(cfg.get("access_links") or []):
-        conn.execute(
-            "INSERT INTO access_links (network, ord, data) VALUES (?,?,?)",
-            (name, ord_idx, json.dumps(link, ensure_ascii=False)),
-        )
 
 
 def migrate_yaml_to_sqlite(conn: sqlite3.Connection | None = None) -> list[str]:
@@ -141,24 +90,22 @@ def migrate_yaml_to_sqlite(conn: sqlite3.Connection | None = None) -> list[str]:
         if conn.execute("SELECT version FROM schema_version LIMIT 1").fetchone() is not None:
             conn.execute("ROLLBACK")
             return []
-        now = int(time.time())
         for name, cfg in configs.items():
-            _insert_network(conn, name, cfg, now)
-        skipped = 0
+            upsert_network(name, cfg, conn=conn)
         for token_hash, rec in tokens.items():
-            net = str((rec or {}).get("network") or "").strip()
-            if net not in configs:
-                skipped += 1
-                continue
+            rec = rec or {}
             conn.execute(
                 "INSERT OR REPLACE INTO tokens (hash, network, expires_at, created) VALUES (?,?,?,?)",
-                (token_hash, net, _as_int((rec or {}).get("expires_at"), 0), _as_int((rec or {}).get("created"), 0)),
+                (
+                    token_hash,
+                    str(rec.get("network") or "").strip(),
+                    _as_int(rec.get("expires_at"), 0),
+                    _as_int(rec.get("created"), 0),
+                ),
             )
-        if skipped:
-            lines.append(f"tokens: {skipped} сиротских записей пропущено (нет такой сети)")
         conn.execute("INSERT INTO schema_version (version) VALUES (1)")
         conn.execute("COMMIT")
-        lines.append(f"импорт: networks={len(configs)}, tokens={len(tokens) - skipped}")
+        lines.append(f"импорт: networks={len(configs)}, tokens={len(tokens)}")
         return lines
     except BaseException:
         with contextlib.suppress(sqlite3.Error):

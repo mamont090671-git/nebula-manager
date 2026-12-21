@@ -647,7 +647,7 @@ def test_delete_network_admin_forbidden(client, iso):
 
 
 def test_delete_network_purges_its_tokens(client, iso):
-    """удаление сети вычищает её токены из tokens.yaml.
+    """удаление сети вычищает её токены из хранилища токенов (SQLite).
 
     Без фикса токен бывшего админа сети продолжает аутентифицировать
     (resolve_identity → role=network) и позволяет воскресить сеть.
@@ -661,9 +661,15 @@ def test_delete_network_purges_its_tokens(client, iso):
     assert r.json()["tokens_purged"] == 1
     # Токен мёртв: 401 на аутентифицированный эндпоинт
     assert client.get("/api/networks", headers={"x-api-token": net_token}).status_code == 401
-    # В tokens.yaml записи сети нет
-    data = yaml.safe_load(iso["tokens_path"].read_text()) or {}
-    assert not any(str(rec.get("network") or "") == "office" for rec in data.values())
+    # В хранилище токенов (SQLite) записи сети нет
+    from api import db
+
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT network FROM tokens").fetchall()
+    finally:
+        conn.close()
+    assert not any(r["network"] == "office" for r in rows)
 
 
 def test_delete_network_invalid_name_400(client, iso):

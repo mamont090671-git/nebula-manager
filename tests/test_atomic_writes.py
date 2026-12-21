@@ -137,9 +137,10 @@ def test_env_rmw_no_lost_update(tmp_path, monkeypatch):
 
 
 def test_tokens_rmw_no_lost_update(tmp_path, monkeypatch):
-    """Конкурентная выдача токенов → tokens.yaml валиден, все токены на месте."""
-    tokens_path = tmp_path / "tokens.yaml"
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+    """Конкурентная выдача токенов → все токены в SQLite (busy_timeout сериализует писателей)."""
+    from api import db
+
+    monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     errors = []
     issued = []
     lock = threading.Lock()
@@ -160,11 +161,12 @@ def test_tokens_rmw_no_lost_update(tmp_path, monkeypatch):
         t.join()
     assert not errors
     assert len(issued) == 40
-    data = yaml.safe_load(tokens_path.read_text())
-    assert isinstance(data, dict)
-    assert len(data) == 40
-    # права 0600 сохранены (chmod до replace)
-    assert oct(tokens_path.stat().st_mode & 0o777) == "0o600"
+    conn = db.connect()
+    try:
+        rows = conn.execute("SELECT hash FROM tokens WHERE network = 'office'").fetchall()
+    finally:
+        conn.close()
+    assert len(rows) == 40
 
 
 def test_write_lock_nested_rlock():
