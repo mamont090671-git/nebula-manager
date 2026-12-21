@@ -166,3 +166,62 @@ class TestMapExportIsLocal:
         assert resp.status_code == 200
         nodes = {n["label"]: n for n in resp.json()["nodes"]}
         assert nodes["lh-1"]["groups"] == ["home", "admin"]
+
+
+class TestMapExportNodeIdFallback:
+    """id карты-узла: пустой _map_id → фолбэк на имя узла (иначе id='' ломает драг)."""
+
+    def test_empty_map_id_falls_back_to_node_name(self, client, tmp_path, monkeypatch):
+        """Маяк с _map_id: '' (заведён мимо UI) → id == имя узла, а не пустая строка.
+
+        Якорь дефекта: .get("_map_id", name) при существующем ключе со значением ''
+        возвращает '' — узел с пустым id нельзя потянуть драгом (targetId falsy в
+        mouseup), связь с таким узлом не создаётся. Фолбэк `or name` это чинит.
+        """
+        config = {
+            "net-name": "test-net",
+            "lighthouse": {
+                "RU": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "192.168.10.101/24"},
+                    "ip_suffix": 101,
+                    "_map_id": "",  # пустой _map_id — якорь дефекта
+                    "am_lighthouse": True,
+                },
+            },
+            "hosts": {},
+            "blocklist": [],
+        }
+        test_cfg = tmp_path / "config-nebula.yaml"
+        with open(test_cfg, "w") as f:
+            yaml.dump(config, f)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        resp = client.get("/api/map/export")
+        assert resp.status_code == 200
+        nodes = {n["label"]: n for n in resp.json()["nodes"]}
+        assert nodes["RU"]["id"] == "RU"  # фолбэк на имя, не ''
+
+    def test_nonempty_map_id_preserved(self, client, tmp_path, monkeypatch):
+        """Непустой _map_id (UUID) сохраняется как есть — регрессия фолбэка."""
+        config = {
+            "net-name": "test-net",
+            "lighthouse": {
+                "FL-new": {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": "192.168.10.107/24"},
+                    "ip_suffix": 107,
+                    "_map_id": "de578665-8200-45ac-bc94-697dfe56c658",
+                    "am_lighthouse": True,
+                },
+            },
+            "hosts": {},
+            "blocklist": [],
+        }
+        test_cfg = tmp_path / "config-nebula.yaml"
+        with open(test_cfg, "w") as f:
+            yaml.dump(config, f)
+        monkeypatch.setattr("api.shared.CONFIG_PATH", test_cfg)
+        resp = client.get("/api/map/export")
+        assert resp.status_code == 200
+        nodes = {n["label"]: n for n in resp.json()["nodes"]}
+        assert nodes["FL-new"]["id"] == "de578665-8200-45ac-bc94-697dfe56c658"

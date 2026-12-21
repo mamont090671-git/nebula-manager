@@ -279,7 +279,11 @@ def export_map():
         nebula_ip = data.get("nebula_ip", {}) or {}
         groups = data.get("groups", "")
         entry = {
-            "id": data.get("_map_id", name),
+            # _map_id может быть пустым (узлы, заведённые мимо UI) — фолбэк на имя
+            # узла. .get("_map_id", name) тут не годится: ключ существует со значением
+            # '' и вернёт пустую строку, а id='' ломает на фронте драг/селекты по
+            # data-id/data-node (узел с пустым id нельзя связать — targetId falsy).
+            "id": data.get("_map_id") or name,
             "label": data.get("name", name),
             # Тип маяка всегда server (единственный допустимый тип; legacy нормализуется)
             "type": "server" if is_lh else data.get("_node_type", "host"),
