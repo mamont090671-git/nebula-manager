@@ -13,14 +13,16 @@ from pathlib import Path
 
 from config.server_config import data_dir
 
-# Обязательные PRAGMA на КАЖДОМ соединении:
-# journal_mode=WAL постоянна в файле БД, но foreign_keys и busy_timeout —
-# настройки соединения, ставятся при каждом connect().
+# Обязательные PRAGMA на КАЖДОМ соединении — только connection-level
+# (busy_timeout, synchronous, foreign_keys). journal_mode здесь НЕТ: WAL —
+# постоянная настройка БД (хранится в файле, персистентна между соединениями),
+# ставится один раз в init_schema; per-connection journal_mode требует lock и
+# под контеншеном конкурентных писателей падает «database is locked» даже с
+# busy_timeout.
 _PRAGMAS = (
-    "PRAGMA journal_mode=WAL",
+    "PRAGMA busy_timeout=5000",
     "PRAGMA synchronous=NORMAL",
     "PRAGMA foreign_keys=ON",
-    "PRAGMA busy_timeout=5000",
 )
 
 _SCHEMA_FILE = Path(__file__).resolve().parent / "migrations" / "001_init.sql"
@@ -52,5 +54,13 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
-    """Создать таблицы/индексы при отсутствии (001_init.sql). Идемпотентно."""
+    """Создать таблицы/индексы при отсутствии (001_init.sql). Идемпотентно.
+
+    journal_mode=WAL ставится здесь (один раз на путь БД): WAL — постоянная
+    настройка БД, а per-connection journal_mode требует lock и падает под
+    контеншеном — в per-connection PRAGMA (_PRAGMAS) его нет. init_schema
+    вызывается один раз на путь (кэш _schema_ready репозитория под локом;
+    импортёр — на старте), поэтому на момент установки контеншена нет.
+    """
+    conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript(_SCHEMA_SQL)

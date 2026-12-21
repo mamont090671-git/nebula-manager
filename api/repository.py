@@ -18,6 +18,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
+import threading
 import time
 
 from api import db
@@ -40,24 +41,31 @@ _KNOWN_KEYS = {
 }
 
 
-# Кэш инициализации схемы: один раз на путь БД за процесс (см. _conn).
+# Кэш инициализации схемы: один раз на путь БД за процесс. _schema_lock —
+# double-checked locking: без блокировки первые _conn() нескольких потоков
+# попадают в конкурентный executescript (DDL-контеншеншн → «database is
+# locked» под нагрузкой). Блокировка сериализует инициализацию; поток,
+# держащий _schema_lock, не держит write-lock БД (BEGIN IMMEDIATE — после
+# _conn()), поэтому дедлока нет.
+_schema_lock = threading.Lock()
 _schema_ready: set[str] = set()
 
 
 def _conn() -> sqlite3.Connection:
     """Соединение с гарантированной схемой.
 
-    init_schema — один раз на путь БД за процесс (кэш _schema_ready):
-    читатели теперь на горячем пути (каждое сохранение → find_overlay_conflicts
-    → N читателей), повторный executescript на каждый коннект был бы лишним
-    DDL-контеншеном. Идемпотентность CREATE TABLE IF NOT EXISTS покрывает
-    гонку первого вызова (несколько потоков инициализируют одновременно).
+    init_schema — один раз на путь БД за процесс (кэш _schema_ready + лок
+    _schema_lock): читатели на горячем пути (каждое сохранение →
+    find_overlay_conflicts → N читателей), повторный executescript на каждый
+    коннект был бы лишним DDL-контеншеном.
     """
     conn = db.connect()
     key = str(db.db_path())
     if key not in _schema_ready:
-        db.init_schema(conn)
-        _schema_ready.add(key)
+        with _schema_lock:
+            if key not in _schema_ready:
+                db.init_schema(conn)
+                _schema_ready.add(key)
     return conn
 
 
@@ -66,6 +74,47 @@ def _as_int(value, default: int) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+# Retry на «database is locked»: busy_timeout сериализует писателей, но под
+# высокой нагрузкой ожидание может исчерпаться (поток вытеснен ОС) — повтор
+# транзакции. Транзакции короткие и невложенные → дедлоков нет, лишь контеншен.
+_LOCKED_ATTEMPTS = 6
+_LOCKED_BASE_DELAY = 0.02
+
+
+def _write_txn(body):
+    """Запись-транзакция (BEGIN IMMEDIATE...COMMIT) с retry на «database is locked».
+
+    body(conn) выполняет SQL-операторы и возвращает результат. При
+    OperationalError «database is locked» — ROLLBACK и повтор (экспоненциальный
+    backoff); прочие ошибки — ROLLBACK и проброс. Соединение открывается через
+    _conn() (схема гарантирована) и закрывается в finally.
+    """
+    for attempt in range(_LOCKED_ATTEMPTS):
+        conn = None
+        try:
+            conn = _conn()  # внутри try: сбой PRAGMA при коннекте тоже ловится retry
+            conn.execute("BEGIN IMMEDIATE")
+            result = body(conn)
+            conn.execute("COMMIT")
+            return result
+        except sqlite3.OperationalError as exc:
+            if conn is not None:
+                with contextlib.suppress(sqlite3.Error):
+                    conn.execute("ROLLBACK")
+            if "database is locked" in str(exc) and attempt < _LOCKED_ATTEMPTS - 1:
+                time.sleep(_LOCKED_BASE_DELAY * (2**attempt))
+                continue
+            raise
+        except BaseException:
+            if conn is not None:
+                with contextlib.suppress(sqlite3.Error):
+                    conn.execute("ROLLBACK")
+            raise
+        finally:
+            if conn is not None:
+                conn.close()
 
 
 # ── Сети ──
@@ -115,19 +164,16 @@ def upsert_network(name: str, cfg: dict, conn: sqlite3.Connection | None = None)
     """Записать конфиг сети в БД: networks + nodes + access_links.
 
     Узлы/связи заменяются полностью (DELETE + INSERT) — семантика сохранения
-    конфига. conn=None — собственное соединение + транзакция; conn=... —
-    транзакция вызывающего (импортёр: guard + вставка в одном BEGIN IMMEDIATE).
+    конфига. conn=None — собственное соединение + транзакция (с retry на
+    «database is locked»); conn=... — транзакция вызывающего (импортёр: guard
+    + вставка в одном BEGIN IMMEDIATE, без retry — однопоточный старт).
     """
-    own = conn is None
-    if own:
-        conn = _conn()
     now = int(time.time())
     extra = {k: v for k, v in cfg.items() if k not in _KNOWN_KEYS}
     internet = cfg.get("internet")
-    try:
-        if own:
-            conn.execute("BEGIN IMMEDIATE")
-        conn.execute(
+
+    def body(c):
+        c.execute(
             """INSERT INTO networks (name, net_name, dev, routines, handshakes,
                                      relay_servers, blocklist, internet, extra, updated_at)
                VALUES (?,?,?,?,?,?,?,?,?,?)
@@ -149,48 +195,37 @@ def upsert_network(name: str, cfg: dict, conn: sqlite3.Connection | None = None)
                 now,
             ),
         )
-        conn.execute("DELETE FROM nodes WHERE network = ?", (name,))
+        c.execute("DELETE FROM nodes WHERE network = ?", (name,))
         for section in ("lighthouse", "hosts"):
             for node_name, node_data in (cfg.get(section) or {}).items():
                 if not isinstance(node_data, dict):
                     continue
-                conn.execute(
+                c.execute(
                     "INSERT INTO nodes (network, name, section, data) VALUES (?,?,?,?)",
                     (name, node_name, section, json.dumps(node_data, ensure_ascii=False)),
                 )
-        conn.execute("DELETE FROM access_links WHERE network = ?", (name,))
+        c.execute("DELETE FROM access_links WHERE network = ?", (name,))
         for ord_idx, link in enumerate(cfg.get("access_links") or []):
-            conn.execute(
+            c.execute(
                 "INSERT INTO access_links (network, ord, data) VALUES (?,?,?)",
                 (name, ord_idx, json.dumps(link, ensure_ascii=False)),
             )
-        if own:
-            conn.execute("COMMIT")
-    except BaseException:
-        if own:
-            with contextlib.suppress(sqlite3.Error):
-                conn.execute("ROLLBACK")
-        raise
-    finally:
-        if own:
-            conn.close()
+
+    if conn is not None:
+        body(conn)  # транзакция вызывающего — без управления транзакцией/retry здесь
+    else:
+        _write_txn(body)
 
 
 def delete_network(name: str) -> int:
     """Удалить сеть: токены — явно, узлы/связи — FK-каскад. Возвращает число удалённых токенов."""
-    conn = _conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+
+    def body(conn):
         purged = conn.execute("DELETE FROM tokens WHERE network = ?", (name,)).rowcount
         conn.execute("DELETE FROM networks WHERE name = ?", (name,))
-        conn.execute("COMMIT")
         return purged
-    except BaseException:
-        with contextlib.suppress(sqlite3.Error):
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
+
+    return _write_txn(body)
 
 
 # ── Токены админов сетей ──
@@ -228,41 +263,33 @@ def issue_token(network: str, ttl_days: int = 30) -> str:
     ttl_days = max(1, min(int(ttl_days), 3650))
     token = secrets.token_urlsafe(32)
     now = int(time.time())
-    conn = _conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    token_hash = hashlib.sha256(token.encode()).hexdigest()
+
+    def body(conn):
         conn.execute(
             "INSERT INTO tokens (hash, network, expires_at, created) VALUES (?,?,?,?)",
-            (hashlib.sha256(token.encode()).hexdigest(), network, now + ttl_days * 86400, now),
+            (token_hash, network, now + ttl_days * 86400, now),
         )
-        conn.execute("COMMIT")
-    except BaseException:
-        with contextlib.suppress(sqlite3.Error):
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
+
+    _write_txn(body)
     return token
 
 
 def revoke_token(hash8: str) -> bool:
     """Отозвать токен по 8-символьному префиксу хэша. True если удалён ровно один."""
     prefix = str(hash8).lower()
-    conn = _conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+
+    def body(conn):
         # Префиксный поиск в Python (таблица мала): сохраняет семантику startswith
         # и исключает LIKE-инъекцию из пользовательского hash8.
         hash_rows = conn.execute("SELECT hash FROM tokens").fetchall()
         matches = [r["hash"] for r in hash_rows if r["hash"].startswith(prefix)]
         if len(matches) != 1:
-            conn.execute("ROLLBACK")
-            return False
+            return False  # COMMIT пустой транзакции — no-op, токен не удалён
         conn.execute("DELETE FROM tokens WHERE hash = ?", (matches[0],))
-        conn.execute("COMMIT")
         return True
-    finally:
-        conn.close()
+
+    return _write_txn(body)
 
 
 def list_tokens() -> list:
@@ -282,15 +309,8 @@ def list_tokens() -> list:
 
 def purge_network_tokens(network: str) -> int:
     """Удалить все токены, привязанные к сети. Возвращает число удалённых."""
-    conn = _conn()
-    try:
-        conn.execute("BEGIN IMMEDIATE")
-        count = conn.execute("DELETE FROM tokens WHERE network = ?", (network,)).rowcount
-        conn.execute("COMMIT")
-        return count
-    except BaseException:
-        with contextlib.suppress(sqlite3.Error):
-            conn.execute("ROLLBACK")
-        raise
-    finally:
-        conn.close()
+
+    def body(conn):
+        return conn.execute("DELETE FROM tokens WHERE network = ?", (network,)).rowcount
+
+    return _write_txn(body)
