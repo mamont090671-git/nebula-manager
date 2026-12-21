@@ -19,7 +19,6 @@ _PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 # ── Имена файлов — единый источник истины ──
 CONFIG_FILENAME = "config-nebula.yaml"
-TOKENS_FILENAME = "tokens.yaml"
 ENV_FILENAME = ".env"
 
 
@@ -128,7 +127,7 @@ class _WriteLock:
 
 
 def write_lock():
-    """Блокировка записи для read-modify-write (.env, tokens.yaml, мастер-конфиг).
+    """Блокировка записи для read-modify-write (.env, мастер-конфиг).
 
     Два уровня: threading.RLock — потоки одного процесса (anyio threadpool);
     fcntl.flock(LOCK_EX) на .write.lock — процессы (uvicorn --workers > 1 или
@@ -145,7 +144,7 @@ def atomic_write_text(path, text: str, mode: int | None = None) -> None:
     либо новый файл — никогда не обрезанный/смешанный. Краш, ENOSPC или конкурентная
     запись оставляют исходный файл целым (tmp удаляется, replace не состоялся).
     mode задаёт права на tmp ДО replace (иначе os.replace перенёс бы umask-права
-    и 0600 для .env/tokens.yaml потерялся бы).
+    и 0600 для .env потерялся бы).
 
     EBUSY-fallback: если path — ОДИНОЧНЫЙ bind-mount файла (docker -v file:file),
     ядро запрещает rename поверх mount point (EBUSY «Device or resource busy») →

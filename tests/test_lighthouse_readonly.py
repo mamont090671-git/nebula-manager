@@ -23,12 +23,10 @@ from main import app
 @pytest.fixture
 def iso(tmp_path, monkeypatch):
     """Изолированное окружение: БД сетей и токены в tmp; auth включена."""
-    tokens_path = tmp_path / "tokens.yaml"
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", _SUPER_TOKEN)
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
-    return {"tokens_path": tokens_path}
 
 
 @pytest.fixture

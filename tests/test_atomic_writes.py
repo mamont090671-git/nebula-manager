@@ -203,7 +203,6 @@ def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
     import main
 
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "tokens.yaml"))
     monkeypatch.setattr(sec, "_get_project_dir", lambda: tmp_path)
     # lifespan зовёт secure_output_dir(shared.OUTPUT_DIR) — патчим на tmp,
     # чтобы боевой output/ проекта не трогать
@@ -269,12 +268,11 @@ def test_ebusy_fallback_only_ebusy(tmp_path, monkeypatch):
 
 def test_data_dir_env_override(tmp_path, monkeypatch):
     """NEBULA_MANAGER_DATA_DIR перенаправляет весь резолв состояния:
-    data_dir(), .write.lock, load_env_file()-дефолт, _get_project_dir(), _tokens_path()."""
+    data_dir(), .write.lock, load_env_file()-дефолт, _get_project_dir()."""
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
     assert sc.data_dir() == tmp_path
     assert sc._lock_file_path() == str(tmp_path / ".write.lock")
     assert sec._get_project_dir() == tmp_path
-    assert sec._tokens_path() == tmp_path / "tokens.yaml"
     # load_env_file()-дефолт читает .env из data_dir (нейтральный ключ —
     # secret-паттерны в литералах тестов маскируются окружением)
     (tmp_path / ".env").write_text("TEST_DATA_DIR_KEY=abc123\n")

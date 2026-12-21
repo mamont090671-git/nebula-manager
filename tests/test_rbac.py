@@ -1,4 +1,4 @@
-"""RBAC tests: resolve_identity, tokens.yaml storage, /api/tokens endpoints.
+"""RBAC tests: resolve_identity, token storage (DB), /api/tokens endpoints.
 
 плана Multi-network + RBAC.
 """
@@ -18,14 +18,11 @@ from main import app
 
 
 @pytest.fixture
-def tokens_env(tmp_path, monkeypatch):
-    """Изолированный tokens.yaml + включённая аутентификация (TEST_MODE выключен)."""
-    tokens_path = tmp_path / "tokens.yaml"
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens_path))
+def tokens_env(monkeypatch):
+    """Включённая аутентификация (TEST_MODE выключен); изоляция БД — через autouse-фикстуру."""
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", "super-secret-token")
     monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
-    return tokens_path
 
 
 @pytest.fixture
@@ -50,7 +47,7 @@ def test_validate_network_name_rejects(name):
         sec.validate_network_name(name)
 
 
-# ── tokens.yaml storage ──
+# ── token storage (DB) ──
 
 
 def test_issue_token_stores_hash_not_plaintext(tokens_env):
@@ -97,8 +94,7 @@ def test_identity_test_mode(tokens_env, monkeypatch):
     assert ident == {"role": "super", "network": None}
 
 
-def test_identity_no_auth_configured(monkeypatch, tmp_path):
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tmp_path / "none.yaml"))
+def test_identity_no_auth_configured(monkeypatch):
     monkeypatch.delenv("NEBULA_MANAGER_TEST_MODE", raising=False)
     monkeypatch.setattr(sec, "API_TOKEN", None)
     # Аутентификация не настроена вообще → текущее поведение: пропускаем всё

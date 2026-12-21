@@ -20,10 +20,7 @@ def storage_env(tmp_path, monkeypatch):
     """Изолированное хранилище в tmp: БД сетей и токены — в tmp-каталоге."""
     from api import shared
 
-    tokens = tmp_path / "tokens.yaml"
-    tokens.write_text("{}")
     monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path))
-    monkeypatch.setenv("NEBULA_MANAGER_TOKENS_PATH", str(tokens))
     shared.set_current_network("default")
     return tmp_path
 
