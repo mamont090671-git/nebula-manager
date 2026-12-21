@@ -1004,13 +1004,18 @@ function renderAccessLinks() {
     path.setAttribute('pointer-events', 'none');
     group.appendChild(path);
 
-    // Подпись портов на середине стрелки (any — без подписи)
+    // Истинная середина кривой Безье (t=0.5), а не середина хорды: кривая
+    // выгибается в сторону от хорды, и ✕ по середине хорды висел бы ВНЕ линии —
+    // при наведении курсора на него она покидала зону hover (hitPath у кривой)
+    // и кнопка исчезала до клика.
+    const cmx = 0.125 * src.x + 0.375 * cp1x + 0.375 * cp2x + 0.125 * tgt.x;
+    const cmy = 0.125 * src.y + 0.375 * cp1y + 0.375 * cp2y + 0.125 * tgt.y;
+    // Подпись портов над кривой (any — без подписи)
     const ports = String(link.ports || 'any');
-    const midX = (src.x + tgt.x) / 2, midY = (src.y + tgt.y) / 2;
     if (ports !== 'any') {
       const label = document.createElementNS(NS, 'text');
-      label.setAttribute('x', midX);
-      label.setAttribute('y', midY - 5);
+      label.setAttribute('x', cmx);
+      label.setAttribute('y', cmy - 12);
       label.setAttribute('text-anchor', 'middle');
       label.setAttribute('fill', color);
       label.setAttribute('font-size', '10');
@@ -1023,11 +1028,12 @@ function renderAccessLinks() {
       group.appendChild(label);
     }
 
-    // Кнопка удаления ✕ — видна при ховере на .link-group (как в топологии)
+    // Кнопка удаления ✕ — по центру НА кривой (t=0.5), видна при ховере на
+    // .link-group; лежит поверх hitPath, поэтому курсор не теряет hover по пути
     const delGroup = document.createElementNS(NS, 'g');
     delGroup.setAttribute('class', 'link-del-btn');
     delGroup.style.cursor = 'pointer';
-    delGroup.style.transform = `translate(${midX + 14}px, ${midY - 10}px)`;
+    delGroup.style.transform = `translate(${cmx - 10}px, ${cmy - 10}px)`;
     delGroup.setAttribute('data-tooltip', 'Delete access link');
     const delBtn = document.createElementNS(NS, 'rect');
     delBtn.setAttribute('x', '0'); delBtn.setAttribute('y', '0');
