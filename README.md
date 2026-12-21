@@ -25,7 +25,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
   </tr>
   <tr>
     <td align="center"><b>Network Settings</b><br><img src="screenshots/network-settings-modal.png" width="420"></td>
-    <td align="center"><b>41 REST endpoints</b><br>Multi-network · RBAC · CA rotation · Service-based access</td>
+    <td align="center"><b>Access Panel</b><br><img src="screenshots/access-panel.png" width="420"></td>
   </tr>
 </table>
 
