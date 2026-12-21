@@ -17,7 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 - fix(generator): убраны firewall-правила 80/443 у маяка — веб-порты не являются протоколом Nebula (связь узел↔маяк идёт по UDP listen.port на публичном интерфейсе); не-админ узлам доступа к маяку нет; зеркало groupReachable на фронте и доки multi-network RU/EN приведены в соответствие
-- fix(ui): сохранение узлов типа router/switch/firewall/ap/other — вычисленный из base+suffix nebula IP утекал в узел при обнулённом ip_suffix, из-за чего валидатор отклонял сохранение («имеет IP, но без ip_suffix») при любом вводе suffix; теперь nebula для сетевых устройств отправляется только явная, с сохранением suffix
+- fix(ui): сохранение узлов типа router/switch/firewall/ap/other — nebula IPv4+IPv6 теперь вычисляется из Base+Suffix для ВСЕХ типов узлов наравне с остальными (старое правило «сетевым устройствам nebula не присваивается» отменено 2026-12-21), suffix сохраняется всегда; валидатор больше не отклоняет сохранение «имеет IP, но без ip_suffix»
 - fix(ping): IPv6-адреса карточек узлов теперь пингуются и подсвечиваются зелёным при доступности (отмена решения D2): collect_ping_targets собирает nebula_ip.ipv6, data-ip на строке v6; бинарник fast_ping IPv6 поддерживал изначально
 
 ## [v0.1.7] - 2026-12-19

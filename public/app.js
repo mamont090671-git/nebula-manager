@@ -2157,42 +2157,34 @@ function saveNodeModal() {
     return;
   }
 
-  // Сетевые устройства — Nebula ТОЛЬКО если пользователь явно заполнил nm-ip-nebula
-  const netDevices = new Set(['router', 'switch', 'firewall', 'ap', 'other']);
-  const explicitNebula = !!(document.getElementById('nm-ip-nebula').value.trim() || document.getElementById('nm-ipv6-nebula').value.trim());
-  // Вычисленный из base+suffix nebula НЕ отправляем для сетевых устройств без
-  // явной nebula: иначе import_map запишет nebula_ip без ip_suffix (suffix
-  // сетевых устройств обнуляется) и валидатор отклонит запись «имеет IP, но
-  // без ip_suffix». С явной nebula suffix сохраняем — валидатор его требует.
-  const keepNebula = !netDevices.has(type) || explicitNebula;
-  const nodeNebula4 = keepNebula ? ip_nebula : '';
-  const nodeNebula6 = keepNebula ? ipv6_nebula : '';
-  const nodeSuffix = keepNebula ? finalSuffix : null;
+  // Nebula-адреса (v4+v6) вычисляются из base+suffix для ВСЕХ типов узлов,
+  // включая сетевые устройства (решение пользователя 2026-12-21 — отмена
+  // правила «netDevices без nebula»): роутер с заполненными Base/Suffix
+  // получает адреса наравне с server/pc. Suffix сохраняется всегда —
+  // валидатор требует его при наличии nebula_ip.
 
   // ЖЁСТКИЙ БЛОК дублей ip_suffix + переполнения 1-254.
   // Два узла с одинаковым suffix получают одинаковый nebula IP (base+suffix) —
   // конфликт маршрутизации overlay. suffix уникален внутри сети (требование пользователя).
-  if (!netDevices.has(type) || explicitNebula) {
-    const suffixOwner = new Map();
-    for (const n of nodes) {
-      if (editingNode && n.id === editingNode.id) continue; // свой suffix при редактировании — не дубль
-      if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
-    }
-    if (suffixOwner.size >= 254) {
-      showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
-      return;
-    }
-    if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
-      showNodeError(`IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, 'nm-ip-suffix');
-      return;
-    }
+  const suffixOwner = new Map();
+  for (const n of nodes) {
+    if (editingNode && n.id === editingNode.id) continue; // свой suffix при редактировании — не дубль
+    if (typeof n.ip_suffix === 'number') suffixOwner.set(n.ip_suffix, n.label);
+  }
+  if (suffixOwner.size >= 254) {
+    showNodeError('Все IP Suffix (1-254) заняты — удалите или измените узел', 'nm-ip-suffix');
+    return;
+  }
+  if (finalSuffix != null && suffixOwner.has(finalSuffix)) {
+    showNodeError(`IP Suffix ${finalSuffix} уже занят узлом "${suffixOwner.get(finalSuffix)}"`, 'nm-ip-suffix');
+    return;
   }
 
   if (editingNode) {
     editingNode.label = label; editingNode.type = type;
-    editingNode.ip_nebula = nodeNebula4; editingNode.ipv6_nebula = nodeNebula6;
+    editingNode.ip_nebula = ip_nebula; editingNode.ipv6_nebula = ipv6_nebula;
     editingNode.base_ipv4 = base_ipv4; editingNode.base_ipv6 = base_ipv6;
-    editingNode.ip_suffix = nodeSuffix;
+    editingNode.ip_suffix = finalSuffix;
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.services = services; editingNode.admin_access = admin_access;
     editingNode.advertised_routes = adv_routes;
@@ -2202,7 +2194,7 @@ function saveNodeModal() {
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
     editingNode.advertise_addrs = advertise_addrs;
-    editingNode.has_nebula = keepNebula ? !!(ip_nebula || ipv6_nebula) : false;
+    editingNode.has_nebula = !!(ip_nebula || ipv6_nebula);
     showStatus('Node updated', true);
   } else {
     const wSize = wrap.getBoundingClientRect();
@@ -2210,10 +2202,10 @@ function saveNodeModal() {
     const cy = (wSize.height / 2 - panY) / zoom - 45;
     const newNode = {
       id: crypto.randomUUID(), label, type,
-      ip_nebula: nodeNebula4, ipv6_nebula: nodeNebula6,
+      ip_nebula, ipv6_nebula,
       base_ipv4, base_ipv6,
-      ip_suffix: nodeSuffix,
-      has_nebula: keepNebula ? !!(ip_nebula || ipv6_nebula) : false,
+      ip_suffix: finalSuffix,
+      has_nebula: !!(ip_nebula || ipv6_nebula),
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       services: services, admin_access: admin_access,
       advertised_routes: adv_routes,
