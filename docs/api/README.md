@@ -108,7 +108,7 @@ Server: `http://127.0.0.1:3000`
 
 ## Авторизация
 
-Все эндпоинты требуют API-токен (if enabled via `NEBULA_MANAGER_API_TOKEN`):
+Все эндпоинты требуют API-токен (если включён через `NEBULA_MANAGER_API_TOKEN`):
 
 Исключение: `GET /api/env/token-status` — публичный, не требует токена.
 
@@ -153,7 +153,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 <details id="get-apiconfig">
 <summary>GET `/api/config`</summary>
 
-Get master config `config-nebula.yaml`.
+Получить master-конфиг `config-nebula.yaml`.
 
 ```bash
 curl http://127.0.0.1:3000/api/config
@@ -196,7 +196,7 @@ curl http://127.0.0.1:3000/api/config
 <details id="post-apiconfig">
 <summary>POST `/api/config`</summary>
 
-Save master config. Auto-validates and creates backup.
+Сохранить master-конфиг. Автовалидация и создание бэкапа.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config \
@@ -214,9 +214,9 @@ curl -X POST http://127.0.0.1:3000/api/config \
 <details id="post-apiconfigvalidate">
 <summary>POST `/api/config/validate`</summary>
 
-Validate config. If body omitted, reads `config-nebula.yaml`.
+Валидация конфига. Если тело опущено — читает `config-nebula.yaml`.
 
-**Body:** optional — JSON config object. If omitted, reads from disk.
+**Body:** опционально — JSON-объект конфига. Если опущено — читает с диска.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/validate \
@@ -224,14 +224,14 @@ curl -X POST http://127.0.0.1:3000/api/config/validate \
   -d '{"net-name": "test"}'
 ```
 
-**Response:** `{"valid": true, "error": null}` or `{"valid": false, "error": "..."}`
+**Response:** `{"valid": true, "error": null}` или `{"valid": false, "error": "..."}`
 
 </details>
 
 <details id="get-apiconfigtemplate">
 <summary>GET `/api/config/template`</summary>
 
-Get config template (`templates/config.yaml`).
+Получить шаблон конфига (`templates/config.yaml`).
 
 ```bash
 curl http://127.0.0.1:3000/api/config/template
@@ -245,18 +245,18 @@ curl http://127.0.0.1:3000/api/config/template
 <details id="post-apiconfiggenerate">
 <summary>POST `/api/config/generate`</summary>
 
-Generate configs + certificates for all nodes.
+Генерация конфигов + сертификатов для всех узлов.
 
-**Steps:**
-1. Load `config-nebula.yaml`
-2. Assign IPs via `IPAllocator` (if `ip_suffix` present)
-3. Download `nebula-cert` v1.12.0 from GitHub if not in `for-all/`
-4. Generate CA if `output/ca/ca.crt` missing
-5. Sign host certificates
-6. Render `config.yaml` for each node via template
-7. Create `deploy.sh` for all deployable nodes (device types skipped; `NEBULA_DIR=/etc/nebula-<имя-сети>` — выводится из имени сети, одинаков для всех узлов сети)
-8. Copy `ca.crt` to nodes
-9. Pack `output/<node>/<node>.tar.gz` for all nodes (config.yaml, ca.crt, node.crt, node.key; + gateway-setup.sh for gateway nodes; + deploy.sh only for nodes without `ssh_target`)
+**Шаги:**
+1. Загрузка `config-nebula.yaml`
+2. Назначение IP через `IPAllocator` (если есть `ip_suffix`)
+3. Скачивание `nebula-cert` v1.12.0 с GitHub, если нет в `for-all/`
+4. Генерация CA, если отсутствует `output/ca/ca.crt`
+5. Подпись host-сертификатов
+6. Рендер `config.yaml` для каждого узла по шаблону
+7. Создание `deploy.sh` для всех деплоябельных узлов (типы устройств пропускаются; `NEBULA_DIR=/etc/nebula-<имя-сети>` — выводится из имени сети, одинаков для всех узлов сети)
+8. Копирование `ca.crt` на узлы
+9. Упаковка `output/<node>/<node>.tar.gz` для всех узлов (config.yaml, ca.crt, node.crt, node.key; + gateway-setup.sh для узлов-шлюзов; + deploy.sh только для узлов без `ssh_target`)
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/generate \
@@ -274,18 +274,18 @@ curl -X POST http://127.0.0.1:3000/api/config/generate \
 }
 ```
 
-Note: `packed_no_ssh` now lists all nodes for which an archive was built (the key is kept for backward compatibility).
+Примечание: `packed_no_ssh` теперь перечисляет все узлы, для которых собран архив (ключ сохранён для обратной совместимости).
 
 </details>
 
 <details id="get-apiconfigexport">
 <summary>GET `/api/config/export`</summary>
 
-Download the network master config as YAML — rendered from SQLite `nebula.db` (the source of truth; the YAML file is an export artifact).
+Скачать master-конфиг сети как YAML — рендерится из SQLite `nebula.db` (источник истины; YAML-файл — экспортный артефакт).
 
-**Response headers:**
+**Заголовки ответа:**
 
-| Header | Value |
+| Заголовок | Значение |
 |--------|-------|
 | `Content-Type` | `application/x-yaml` |
 | `Content-Disposition` | `attachment; filename="config-nebula.yaml"` |
@@ -299,19 +299,19 @@ curl -o config-nebula.yaml http://127.0.0.1:3000/api/config/export
 <details id="get-apiconfigexport-node-name">
 <summary>GET `/api/config/export-node/{node_name}`</summary>
 
-Download deployment archive for a node without SSH target.
+Скачать деплой-архив узла без SSH-таргета.
 
-**Path param:**
+**Параметр пути:**
 
-| Param | Description |
+| Параметр | Описание |
 |-------|-------------|
-| `node_name` | Node name (must match config-nebula.yaml host key) |
+| `node_name` | Имя узла (должно совпадать с ключом hosts в config-nebula.yaml) |
 
 ```bash
 curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 ```
 
-**Response:** archive `node_name-nebula.tar.gz` containing `config.yaml`, `ca.crt`, `node.crt`, `node.key` (+ `gateway-setup.sh` for gateway nodes, + `deploy.sh` for nodes without SSH target)
+**Response:** архив `node_name-nebula.tar.gz` с `config.yaml`, `ca.crt`, `node.crt`, `node.key` (+ `gateway-setup.sh` для узлов-шлюзов, + `deploy.sh` для узлов без SSH-таргета)
 
 **Response `404`:** `{"detail": "Archive for 'NODE_NAME' not found. Run /api/config/generate first."}`
 
@@ -320,67 +320,67 @@ curl -o RU-nebula.tar.gz http://127.0.0.1:3000/api/config/export-node/RU
 <details id="post-apiconfigimport">
 <summary>POST `/api/config/import`</summary>
 
-Upload `config-nebula.yaml` (multipart/form-data).
+Загрузить `config-nebula.yaml` (multipart/form-data).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/config/import -F 'file=@config-nebula.yaml'
 ```
 
 **Response `200 OK`:** `{"ok": true, "message": "Config imported"}`
-**Response `400`:** `{"detail": "Invalid YAML: ..."}` or `{"detail": "Validation error: ..."}`
+**Response `400`:** `{"detail": "Invalid YAML: ..."}` или `{"detail": "Validation error: ..."}`
 
 </details>
 
 <details id="post-apicertsgenerate-ca">
 <summary>POST `/api/certs/generate-ca`</summary>
 
-Generate CA certificate.
+Генерация сертификата CA.
 
-**Body:** `{"passphrase": "secret"}` (optional)
+**Body:** `{"passphrase": "secret"}` (опционально)
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca \
   -H 'Content-Type: application/json'
 ```
 
-**Response (new CA):**
+**Response (новый CA):**
 ```json
 {"ok": true, "ca_dir": "...", "encrypted": true}
 ```
-**Response (exists):** same + `"exists": true`
+**Response (уже существует):** то же + `"exists": true`
 **Response `500`:** `{"detail": "nebula-cert not found. Install in for-all/ or PATH."}`
 
-**Result:** `output/ca/ca.crt` and `output/ca/ca.key`
+**Результат:** `output/ca/ca.crt` и `output/ca/ca.key`
 
 </details>
 
 <details id="post-apicertsgenerate-ca-v2">
 <summary>POST `/api/certs/generate-ca-v2`</summary>
 
-Generate CA v2 certificate for rotation without downtime. Generates `ca_v2.crt`/`ca_v2.key` in the same directory, WITHOUT touching the current CA.
+Генерация сертификата CA v2 для ротации без даунтайма. Создаёт `ca_v2.crt`/`ca_v2.key` в том же каталоге, НЕ трогая текущий CA.
 
-**Body:** `{"passphrase": "secret"}` (optional)
+**Body:** `{"passphrase": "secret"}` (опционально)
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-ca-v2 \
   -H 'Content-Type: application/json'
 ```
 
-**Response (new CA v2):**
+**Response (новый CA v2):**
 ```json
 {"ok": true, "ca_dir": "...", "encrypted": true}
 ```
-**Response (exists):** same + `"exists": true` (idempotency guard)
+**Response (уже существует):** то же + `"exists": true` (идемпотентность)
 **Response `500`:** `{"detail": "nebula-cert not found. Install in for-all/ or PATH."}`
 
-**Result:** `output/ca/ca_v2.crt` and `output/ca/ca_v2.key` (current `ca.crt`/`ca.key` untouched)
+**Результат:** `output/ca/ca_v2.crt` и `output/ca/ca_v2.key` (текущие `ca.crt`/`ca.key` не тронуты)
 
 </details>
 
 <details id="post-apicertsgenerate-host-certs">
 <summary>POST `/api/certs/generate-host-certs`</summary>
 
-Sign certificates for all nodes (lighthouse + hosts).
+Подпись сертификатов для всех узлов (lighthouse + hosts).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
@@ -396,14 +396,14 @@ curl -X POST http://127.0.0.1:3000/api/certs/generate-host-certs \
 }
 ```
 
-**Result:** for each node — `output/<NODE>/node.crt` and `output/<NODE>/node.key`
+**Результат:** для каждого узла — `output/<NODE>/node.crt` и `output/<NODE>/node.key`
 
 </details>
 
 <details id="get-apicertsstatus">
 <summary>GET `/api/certs/status`</summary>
 
-Status of all certificates (CA + host).
+Статус всех сертификатов (CA + host).
 
 ```bash
 curl http://127.0.0.1:3000/api/certs/status
@@ -428,20 +428,20 @@ curl http://127.0.0.1:3000/api/certs/status
 <details id="get-apicertsca-key-status">
 <summary>GET `/api/certs/ca-key-status`</summary>
 
-Check if CA key is encrypted.
+Проверить, зашифрован ли CA key.
 
 ```bash
 curl http://127.0.0.1:3000/api/certs/ca-key-status
 ```
 
-**Response:** `{"exists": true, "encrypted": true}` or `{"exists": true, "encrypted": false}` or `{"exists": false}`
+**Response:** `{"exists": true, "encrypted": true}` или `{"exists": true, "encrypted": false}` или `{"exists": false}`
 
 </details>
 
 <details id="get-apicertsexpiring">
 <summary>GET `/api/certs/expiring`</summary>
 
-Certificates expiring within N days (default 30).
+Сертификаты с истечением в течение N дней (по умолчанию 30).
 
 ```bash
 curl 'http://127.0.0.1:3000/api/certs/expiring?days=30'
@@ -462,11 +462,11 @@ curl 'http://127.0.0.1:3000/api/certs/expiring?days=30'
 <details id="get-apicertsdownload-ca">
 <summary>GET `/api/certs/download-ca`</summary>
 
-Download CA certificate only (ca.key stays on server).
+Скачать только сертификат CA (ca.key остаётся на сервере).
 
-**Response headers:**
+**Заголовки ответа:**
 
-| Header | Value |
+| Заголовок | Значение |
 |--------|-------|
 | `Content-Type` | `application/gzip` |
 | `Content-Disposition` | `attachment; filename="ca-certs.tar.gz"` |
@@ -475,7 +475,7 @@ Download CA certificate only (ca.key stays on server).
 curl -o ca-certs.tar.gz http://127.0.0.1:3000/api/certs/download-ca
 ```
 
-**Archive contents:** `ca.crt`
+**Содержимое архива:** `ca.crt`
 
 </details>
 
@@ -582,7 +582,7 @@ curl -X POST http://127.0.0.1:3000/api/certs/rotate-finish
 <details id="post-apideploydry-run">
 <summary>POST `/api/deploy/dry-run`</summary>
 
-Dry-run deployment: show what would change without executing.
+Сухой деплой: показать, что изменится, без выполнения.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
@@ -607,9 +607,9 @@ curl -X POST http://127.0.0.1:3000/api/deploy/dry-run
 <details id="post-apideploypush">
 <summary>POST `/api/deploy/push`</summary>
 
-Deploy configs to all nodes with `ssh_target`. Wave deploy: wave 1 = regular nodes, wave 2 = lighthouses, wave 3 = admin nodes (`groups` contains `admin`). Waves are executed strictly sequentially, within a wave — in parallel. Nodes whose `_node_type` is a non-deploy type (`NO_DEPLOY_TYPES` = `PHYSICAL_TYPES` + `phone` in `config/generator.py`: printer, storage, switch, router-switch, access-point, phone) or have no Nebula IP (`nebula_ip` empty — checked directly from the node data, not via the derived `_deployable` flag, which can go stale until the next map save) are skipped (reason: `physical device — no nebula agent` / `no nebula IP`) — the same filter as `dry-run` (single source: `deploy_configs`). A `phone` node still gets `config.yaml`, `<node>.crt/.key`, `ca.crt` and its archive (it is a Nebula client) — only SSH deploy and `deploy.sh` are filtered out.
+Деплой конфигов на все узлы с `ssh_target`. Волновой деплой: волна 1 = обычные узлы, волна 2 = маяки, волна 3 = admin-узлы (`groups` содержит `admin`). Волны выполняются строго последовательно, внутри волны — параллельно. Узлы, чей `_node_type` относится к недеплоябльным типам (`NO_DEPLOY_TYPES` = `PHYSICAL_TYPES` + `phone` в `config/generator.py`: printer, storage, switch, router-switch, access-point, phone), или не имеющие Nebula IP (`nebula_ip` пуст — проверяется напрямую по данным узла, а не через производный флаг `_deployable`, который устаревает до следующего сохранения карты), пропускаются (причина: `physical device — no nebula agent` / `no nebula IP`) — тот же фильтр, что у `dry-run` (единый источник: `deploy_configs`). Узлу `phone` всё равно достаются `config.yaml`, `<node>.crt/.key`, `ca.crt` и его архив (это клиент Nebula) — отфильтрованы только SSH-деплой и `deploy.sh`.
 
-Fire-and-forget: the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, scp's the archive + script into it, launches the script detached (`setsid nohup ... &`) and forgets about it. The staging dir is NOT deleted after deploy (user decision): it is 0700 and overwritten on every deploy, so nothing accumulates. `deployed` in the response means **launched**, not "installed and verified" — check connectivity manually with ping.
+Fire-and-forget: менеджер создаёт на узле приватный staging-каталог `/tmp/nebula-stage-<node>/` (0700), scp-ит в него архив + скрипт, запускает скрипт отсоединённо (`setsid nohup ... &`) и забывает о нём. Staging-каталог НЕ удаляется после деплоя (решение пользователя): он 0700 и перезаписывается при каждом деплое, поэтому ничего не накапливается. `deployed` в ответе означает **запущено**, а не «установлено и проверено» — связность проверяйте вручную через ping.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/deploy/push
@@ -631,7 +631,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/push
 <details id="post-apideploydeploy-single">
 <summary>POST `/api/deploy/deploy-single`</summary>
 
-Deploy Nebula configs to a single node (button "D"). Fire-and-forget: scp archive + script into the node's private staging dir `/tmp/nebula-stage-<node>/` (0700), launch detached. The response `ok: true` means **launched**, not verified.
+Деплой конфигов Nebula на один узел (кнопка «D»). Fire-and-forget: scp архив + скрипт в приватный staging-каталог узла `/tmp/nebula-stage-<node>/` (0700), запуск отсоединённо. Ответ `ok: true` означает **запущено**, а не проверено.
 
 **Body:** `{"node": "FL-hysteria"}`
 
@@ -643,13 +643,13 @@ curl -X POST http://127.0.0.1:3000/api/deploy/deploy-single \
 
 **Response:** `{"ok": true, "message": "launched on root@5.6.7.8 (fire-and-forget)"}`
 **Response `400`:** `{"detail": "no ssh_target"}` (формат `ssh_target` = `<user>@IP` валидируется при сохранении конфига)
-**Response `500`:** `{"detail": "scp ...: ..."}` (node unavailable)
+**Response `500`:** `{"detail": "scp ...: ..."}` (узел недоступен)
 </details>
 
 <details id="post-apideployremove">
 <summary>POST `/api/deploy/remove`</summary>
 
-Remove Nebula from a node: stop → rm binaries/files/service → daemon-reload.
+Удалить Nebula с узла: stop → rm бинарники/файлы/сервис → daemon-reload.
 
 **Body:** `{"node": "FL-hysteria"}`
 
@@ -668,7 +668,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
-Export `config-nebula.yaml` as topology map (nodes/access_links/cloud).
+Экспорт `config-nebula.yaml` как карта топологии (nodes/access_links/cloud).
 
 ```bash
 curl http://127.0.0.1:3000/api/map/export
@@ -692,7 +692,7 @@ curl http://127.0.0.1:3000/api/map/export
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
 
-Import topology map data into `config-nebula.yaml`.
+Импорт данных карты топологии в `config-nebula.yaml`.
 
 **Body:** `{"nodes": [...], "access_links": [...], "cloud": {...}}`
 
@@ -718,26 +718,26 @@ curl -X POST http://127.0.0.1:3000/api/map/import \
 <details id="get-apienvget">
 <summary>GET `/api/env/get`</summary>
 
-Get value of a whitelisted env var from `.env` file.
+Получить значение env-переменной из whitelist из файла `.env`.
 
-**Query param:**
+**Параметр запроса:**
 
-| Param | Required | Description |
+| Параметр | Обязательный | Описание |
 |-------|----------|-------------|
-| `key` | Yes | Env var name. Whitelisted: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN`, `ALLOW_DEPLOY`, `ALLOW_NETWORKS` |
+| `key` | Да | Имя env-переменной. Whitelist: `NEBULA_CA_PASSPHRASE`, `NEBULA_MANAGER_API_TOKEN`, `NEBULA_MANAGER_TOKEN_EXPIRES_AT`, `ALLOW_ENV_EDIT`, `ALLOW_SHUTDOWN`, `ALLOW_DEPLOY`, `ALLOW_NETWORKS` |
 
 ```bash
 curl "http://127.0.0.1:3000/api/env/get?key=NEBULA_MANAGER_API_TOKEN"
 ```
 
-**Response:** `{"is_set": true}` or `{"is_set": false}`
+**Response:** `{"is_set": true}` или `{"is_set": false}`
 
 </details>
 
 <details id="post-apienvset">
 <summary>POST `/api/env/set`</summary>
 
-Set CA passphrase in `.env` file.
+Установить CA passphrase в файле `.env`.
 
 **Body:** `{"key": "NEBULA_CA_PASSPHRASE", "value": "secret"}`
 
@@ -757,7 +757,7 @@ curl -X POST http://127.0.0.1:3000/api/env/set \
 <details id="get-apienvtoken-status">
 <summary>GET `/api/env/token-status`</summary>
 
-Check API token expiration status.
+Проверить статус истечения API-токена.
 
 ```bash
 curl http://127.0.0.1:3000/api/env/token-status
@@ -773,19 +773,19 @@ curl http://127.0.0.1:3000/api/env/token-status
 }
 ```
 
-**Response (no token):** `{"has_token": false}`
-**Response (no expiry):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
+**Response (без токена):** `{"has_token": false}`
+**Response (без срока истечения):** `{"has_token": true, "expires_at": null, "days_remaining": null}`
 
 </details>
 
 <details id="post-apibackupcreate">
 <summary>POST `/api/backup/create`</summary>
 
-Create backup of `output/` + `config-nebula.yaml` + a consistent SQLite `nebula.db` snapshot (backup API, WAL-safe) as **tar.gz file**.
+Создать бэкап `output/` + `config-nebula.yaml` + согласованного снапшота SQLite `nebula.db` (backup API, WAL-safe) как **tar.gz-файл**.
 
 **Response:**
 
-| Header | Value |
+| Заголовок | Значение |
 |--------|-------|
 | `Content-Type` | `application/gzip` |
 | `Content-Disposition` | `attachment; filename="nebula-backup-YYYYMMDD-HHMMSS.tar.gz"` |
@@ -799,7 +799,7 @@ curl -o backup.tar.gz -X POST http://127.0.0.1:3000/api/backup/create
 <details id="get-apiansible-inventory">
 <summary>GET `/api/ansible-inventory`</summary>
 
-Get Ansible dynamic inventory as JSON.
+Получить динамический инвентарь Ansible как JSON.
 
 ```bash
 curl http://127.0.0.1:3000/api/ansible-inventory
@@ -821,11 +821,11 @@ curl http://127.0.0.1:3000/api/ansible-inventory
 <details id="get-apiansible-inventorydownload">
 <summary>GET `/api/ansible-inventory/download`</summary>
 
-Download Ansible inventory as `ansible_inventory.json` file.
+Скачать инвентарь Ansible как файл `ansible_inventory.json`.
 
-**Response headers:**
+**Заголовки ответа:**
 
-| Header | Value |
+| Заголовок | Значение |
 |--------|-------|
 | `Content-Type` | `application/json` |
 | `Content-Disposition` | `attachment; filename="ansible_inventory.json"` |
@@ -840,7 +840,7 @@ curl -o ansible_inventory.json http://127.0.0.1:3000/api/ansible-inventory/downl
 <details id="post-apishutdown">
 <summary>POST `/api/shutdown`</summary>
 
-Stop the server.
+Остановить сервер.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/shutdown
@@ -854,13 +854,13 @@ curl -X POST http://127.0.0.1:3000/api/shutdown
 <details id="get-apishutdown-status">
 <summary>GET `/api/shutdown-status`</summary>
 
-Check if shutdown button should be visible (reads `ALLOW_SHUTDOWN` from `.env`).
+Проверить, видна ли кнопка shutdown (читает `ALLOW_SHUTDOWN` из `.env`).
 
 ```bash
 curl http://127.0.0.1:3000/api/shutdown-status
 ```
 
-**Response:** `{"allow_shutdown": true}` or `{"allow_shutdown": false}`
+**Response:** `{"allow_shutdown": true}` или `{"allow_shutdown": false}`
 
 </details>
 
@@ -883,7 +883,7 @@ curl http://127.0.0.1:3000/api/flags-status
 <details id="post-apiauthrotate">
 <summary>POST `/api/auth/rotate`</summary>
 
-Rotate API token. Requires valid API token (authenticated).
+Ротация API-токена. Требуется валидный API-токен (аутентифицирован).
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/auth/rotate
