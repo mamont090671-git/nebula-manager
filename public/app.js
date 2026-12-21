@@ -448,6 +448,9 @@ document.addEventListener('keydown', e => {
     if (document.getElementById('ca-rotate-modal').classList.contains('open')) {
       closeCaRotateModal();
     }
+    if (document.getElementById('token-rotate-modal').classList.contains('open')) {
+      closeTokenRotateModal();
+    }
   }
 });
 function closeLinkPopup() {
@@ -756,27 +759,54 @@ async function loadFeatureFlags() {
 }
 
 // ═══════════════════════════════════════════
-//  TOKEN ROTATION
+//  TOKEN ROTATION (модалка ротации токена)
 // ═══════════════════════════════════════════
-async function rotateApiToken() {
-  if (!await showConfirm('Rotate API Token', 'This will generate a new token. You will need to re-enter it in the browser.')) {
-    return;
-  }
-  showStatus('Rotating token...', false);
+function openTokenRotateModal() {
+  document.getElementById('token-rotate-error').textContent = '';
+  document.getElementById('token-rotate-result').style.display = 'none';
+  document.getElementById('token-rotate-value').textContent = '';
+  const btn = document.getElementById('token-rotate-btn');
+  btn.textContent = 'Rotate';
+  btn.disabled = false;
+  document.getElementById('token-rotate-modal').classList.add('open');
+}
+
+function closeTokenRotateModal() {
+  document.getElementById('token-rotate-modal').classList.remove('open');
+}
+
+async function rotateTokenFromModal() {
+  const btn = document.getElementById('token-rotate-btn');
+  const errEl = document.getElementById('token-rotate-error');
+  errEl.textContent = '';
+  btn.disabled = true;
   try {
     const res = await apiFetch('/api/auth/rotate', { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json();
-      // Сохраняем новый токен — он теперь используется всеми запросами
-      setToken(data.new_token);
-      showStatus('Token rotated ✓', true);
-      loadTokenExpiry();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      showStatus('Error: ' + (err.detail || 'unknown'), false);
-    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || 'HTTP ' + res.status);
+    // Новый токен уже используется всеми запросами (автосохранение через setToken)
+    setToken(data.new_token);
+    document.getElementById('token-rotate-value').textContent = data.new_token;
+    document.getElementById('token-rotate-result').style.display = 'block';
+    btn.textContent = 'Rotated';
+    loadTokenExpiry();
   } catch (e) {
-    showStatus('Error: ' + e.message, false);
+    errEl.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copyRotatedToken() {
+  const val = document.getElementById('token-rotate-value').textContent;
+  if (!val) return;
+  try {
+    navigator.clipboard.writeText(val).then(
+      () => showStatus('Token copied', true),
+      () => showStatus('Copy failed', false)
+    );
+  } catch (e) {
+    showStatus('Copy failed', false);
   }
 }
 
