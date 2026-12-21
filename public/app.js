@@ -908,6 +908,7 @@ function renderAll() {
   renderNodes();
   renderCloud();
   renderAccessLinks();
+  renderAccessPanel();
   updateViewport();
   updateMinimap();
 }
@@ -1072,6 +1073,139 @@ function renderAccessLinks() {
 
     svgLayer.appendChild(group);
   });
+}
+
+// ═══════════════════════════════════════════
+//  ACCESS PANEL (панель связей-доступа по фокус-узлу)
+// ═══════════════════════════════════════════
+
+// Групповой авто-доступ A→B — зеркало бэкенда _auto_reachable (config/generator.py).
+// Держать в синхроне с build_inbound_rules_for_node / _auto_reachable.
+function groupReachable(aLabel, bLabel) {
+  const a = nodes.find(n => n.label === aLabel);
+  const b = nodes.find(n => n.label === bLabel);
+  if (!a || !b) return null;
+  const aGroups = a.groups || [];
+  if (b.is_lh) {
+    return aGroups.includes('admin') ? { ports: 'any' } : { ports: '80,443' };
+  }
+  if (aGroups.includes('admin')) return { ports: 'any' };
+  const bGroups = b.groups || [];
+  return aGroups.some(g => bGroups.includes(g)) ? { ports: 'any' } : null;
+}
+
+// Эффективный доступ A→B = (группа OR allow-связь) AND NOT deny-связь. Зеркало генерации.
+function effectiveAccess(aLabel, bLabel) {
+  if (accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny')) {
+    return { allowed: false, explicit: true };
+  }
+  const reach = groupReachable(aLabel, bLabel);
+  if (reach) return { allowed: true, ports: reach.ports };
+  const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
+  if (allow) return { allowed: true, ports: allow.ports || 'any' };
+  return { allowed: false, explicit: false };
+}
+
+function renderAccessPanel() {
+  const panel = document.getElementById('access-panel');
+  if (!panel) return;
+  const n = selectedNodeId ? nodes.find(x => x.id === selectedNodeId) : null;
+  if (!n) { panel.classList.remove('open'); panel.innerHTML = ''; panel.onclick = null; return; }
+
+  const canTo = [], canFrom = [], denied = [];
+  let blocked = 0;
+  nodes.forEach(o => {
+    if (o.id === n.id) return;
+    const a1 = effectiveAccess(n.label, o.label);
+    const a2 = effectiveAccess(o.label, n.label);
+    if (a1.allowed) canTo.push({ o, a: a1 });
+    else if (a1.explicit) denied.push({ from: n.label, to: o.label });
+    else blocked++;
+    if (a2.allowed) canFrom.push({ o, a: a2 });
+    else if (a2.explicit) denied.push({ from: o.label, to: n.label });
+    else blocked++;
+  });
+
+  const portsTxt = p => (p === 'any' ? 'any port' : p);
+  let html = '<h2>' + esc(n.label) + '</h2>' +
+    '<div class="sub">' + esc(n.ip_nebula || n.ip_public || '—') +
+    (n.groups && n.groups.length ? ' · ' + esc(n.groups.join(', ')) : ' · no groups') + '</div>';
+
+  html += '<div class="panel-section"><h3>Can access</h3>';
+  if (!canTo.length) html += '<div class="empty-note">no nodes — all denied</div>';
+  canTo.forEach(c => {
+    html += '<div class="access-row"><span class="dot green"></span>' +
+      '<span class="name">' + esc(c.o.label) + '</span>' +
+      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
+      '<button class="deny" data-act="revoke" data-from="' + n.label + '" data-to="' + c.o.label + '">deny</button></div>';
+  });
+  html += '</div>';
+
+  html += '<div class="panel-section"><h3>Accessible by</h3>';
+  if (!canFrom.length) html += '<div class="empty-note">nobody — denied by default</div>';
+  canFrom.forEach(c => {
+    html += '<div class="access-row"><span class="dot green"></span>' +
+      '<span class="name">' + esc(c.o.label) + '</span>' +
+      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
+      '<button class="deny" data-act="revoke" data-from="' + c.o.label + '" data-to="' + n.label + '">deny</button></div>';
+  });
+  html += '</div>';
+
+  if (denied.length) {
+    html += '<div class="panel-section"><h3>Explicitly denied</h3>';
+    denied.forEach(d => {
+      html += '<div class="access-row"><span class="dot red"></span>' +
+        '<span class="name">' + esc(d.from) + ' → ' + esc(d.to) + '</span>' +
+        '<button class="remove" data-act="remove" data-from="' + d.from + '" data-to="' + d.to + '">remove</button></div>';
+    });
+    html += '</div>';
+  }
+
+  const others = nodes.filter(o => o.id !== n.id);
+  html += '<div class="panel-section"><h3>Grant access to me</h3>' +
+    '<div class="grant-row"><select id="grant-select">' +
+    others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
+    '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+
+  html += '<div class="default-note">' + blocked + ' more connections denied by default (no shared access, no explicit rules).</div>';
+
+  panel.innerHTML = html;
+  panel.classList.add('open');
+
+  // Делегирование: один обработчик на все кнопки панели (без inline onclick).
+  panel.onclick = e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act;
+    if (act === 'revoke') revokeAccess(btn.dataset.from, btn.dataset.to);
+    else if (act === 'remove') clearDeny(btn.dataset.from, btn.dataset.to);
+    else if (act === 'grant') grantAccess(btn.dataset.to);
+  };
+}
+
+// revoke — запретить разрешённую пару: allow-связь → deny, либо создать deny-связь.
+function revokeAccess(srcLabel, dstLabel) {
+  const existing = accessLinks.find(l => l.from === srcLabel && l.to === dstLabel);
+  if (existing) existing.action = 'deny';
+  else accessLinks.push({ id: crypto.randomUUID(), from: srcLabel, to: dstLabel, action: 'deny', ports: 'any', proto: 'any' });
+  saveMap(); renderAll(); showStatus('Access denied', true);
+}
+
+// clearDeny — убрать deny-связь (восстановить доступ по умолчанию/группам).
+function clearDeny(srcLabel, dstLabel) {
+  accessLinks = accessLinks.filter(l => !(l.from === srcLabel && l.to === dstLabel && l.action === 'deny'));
+  saveMap(); renderAll(); showStatus('Deny removed', true);
+}
+
+// grant — разрешить выбранному узлу доступ к фокус-узлу.
+function grantAccess(dstLabel) {
+  const sel = document.getElementById('grant-select');
+  if (!sel) return;
+  const srcLabel = sel.value;
+  const existing = accessLinks.find(l => l.from === srcLabel && l.to === dstLabel);
+  if (existing) existing.action = 'allow';
+  else accessLinks.push({ id: crypto.randomUUID(), from: srcLabel, to: dstLabel, action: 'allow', ports: 'any', proto: 'any' });
+  saveMap(); renderAll(); showStatus('Access granted', true);
 }
 
 function updateViewport() {
@@ -1482,7 +1616,7 @@ function onNodeMouseDown(e, node) {
 }
 
 wrap.addEventListener('mousedown', e => {
-  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group')) return;
+  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
   panStart = { x: e.clientX - panX, y: e.clientY - panY };
   isPanning = true;
   selectedNodeId = null;
