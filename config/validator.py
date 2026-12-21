@@ -218,6 +218,27 @@ class ConfigValidator:
                             port = int(addr_str.rsplit(":", 1)[1])
                             if not (0 <= port <= 65535):
                                 return False, f"{label} '{name}': advertise_addrs '{addr}' порт должен быть 0-65535"
+                        # services: список {group, ports, proto} — сервисы, которые узел
+                        # открывает (группа -> порты). Валидация до генератора: битые
+                        # ports/proto дадут невалидный firewall Nebula.
+                        services = data.get("services") or []
+                        if not isinstance(services, list):
+                            return False, f"{label} '{name}': services должен быть списком сервисов"
+                        for svc in services:
+                            if not isinstance(svc, dict):
+                                return False, f"{label} '{name}': сервис должен быть объектом"
+                            grp = str(svc.get("group", "") or "")
+                            if not grp or not NODE_NAME_RE.match(grp):
+                                return False, f"{label} '{name}': сервис group — [a-zA-Z0-9_-]: '{grp}'"
+                            ports = str(svc.get("ports", "any") or "any")
+                            if ports != "any" and not re.match(r"^\d+(,\d+)*$", ports):
+                                return False, f"{label} '{name}': сервис '{grp}' ports — any или числа: '{ports}'"
+                            proto = str(svc.get("proto", "any") or "any")
+                            if proto not in ("any", "tcp", "udp", "icmp"):
+                                return False, f"{label} '{name}': сервис '{grp}' proto — any/tcp/udp/icmp: '{proto}'"
+                        # admin_access: флаг админ-доступа (bool если задан)
+                        if "admin_access" in data and not isinstance(data["admin_access"], bool):
+                            return False, f"{label} '{name}': admin_access должен быть true/false"
 
             # access_links: список связей доступа верхнего уровня {id, from, to, action, ports, proto}.
             # from/to — имена узлов (ключи конфига). Существование не проверяем (lenient):

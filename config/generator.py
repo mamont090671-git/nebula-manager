@@ -83,6 +83,26 @@ def _norm_groups(groups) -> list[str]:
     return []
 
 
+def _norm_services(services) -> list[dict]:
+    """services из мастер-конфига: список {group, ports, proto} -> нормализованный список.
+    Каждый сервис = {group: str, ports: str, proto: str}. Битые записи (не dict,
+    пустой group) пропускаются. Аналог _norm_groups для сервисов узла.
+    """
+    out = []
+    if not isinstance(services, list):
+        return out
+    for svc in services:
+        if not isinstance(svc, dict):
+            continue
+        grp = str(svc.get("group", "") or "").strip()
+        if not grp:
+            continue
+        ports = str(svc.get("ports", "any") or "any").strip() or "any"
+        proto = str(svc.get("proto", "any") or "any").strip() or "any"
+        out.append({"group": grp, "ports": ports, "proto": proto})
+    return out
+
+
 class ConfigGenerator:
     """Генератор конфигов Nebula из templates/config.yaml."""
 

@@ -174,6 +174,25 @@ def import_map(data: dict, request: Request):
             adv_addrs_raw = [s.strip() for s in adv_addrs_raw.split(",") if s.strip()]
         if adv_addrs_raw:
             entry["advertise_addrs"] = adv_addrs_raw
+        # Services: список {group, ports, proto} — сервисы, которые узел открывает.
+        # Нормализация здесь; валидация — на записи (save_validated_config -> validate).
+        svc_raw = node.get("services") or []
+        svc_norm = []
+        if isinstance(svc_raw, list):
+            for svc in svc_raw:
+                if isinstance(svc, dict) and str(svc.get("group", "") or "").strip():
+                    svc_norm.append(
+                        {
+                            "group": str(svc["group"]).strip(),
+                            "ports": str(svc.get("ports", "any") or "any").strip() or "any",
+                            "proto": str(svc.get("proto", "any") or "any").strip() or "any",
+                        }
+                    )
+        if svc_norm:
+            entry["services"] = svc_norm
+        # admin_access флаг (пишем только если задан; дефолт true — в генераторе)
+        if "admin_access" in node:
+            entry["admin_access"] = bool(node["admin_access"])
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
@@ -303,6 +322,8 @@ def export_map():
             "ip_suffix": data.get("ip_suffix"),
             "base_ipv4": data.get("base_ipv4", ""),
             "base_ipv6": data.get("base_ipv6", ""),
+            "services": data.get("services", []) or [],
+            "admin_access": data.get("admin_access", True),
         }
         if not is_lh:
             entry["deployable"] = data.get("_deployable", True)
