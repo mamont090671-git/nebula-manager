@@ -1433,11 +1433,12 @@ function renderNodes() {
     const has_nebula = n.has_nebula ?? (n.ip_nebula || n.ipv6_nebula);
     const icon = ICONS[n.type] || ICONS.other;
     const v4_attr = n.ip_nebula ? ` data-ip="${String(n.ip_nebula).split('/')[0]}"` : '';
+    const v6_attr = n.ipv6_nebula ? ` data-ip="${String(n.ipv6_nebula).split('/')[0]}"` : '';
     const lan_attr = n.ip_local ? ` data-ip="${String(n.ip_local).split('/')[0]}"` : '';
     const pub_attr = n.ip_public ? ` data-ip="${String(n.ip_public).split('/')[0]}"` : '';
     const nebula_rows = has_nebula ? `
       <div class="node-body"><span class="ip-col"><span class="ip-label">v4</span><span${v4_attr}>${esc(n.ip_nebula) || '—'}</span>${n.port_nebula ? '<span class="ip-port">:' + esc(n.port_nebula) + '</span>' : ''}</span></div>
-      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span>${esc(n.ipv6_nebula) || '—'}</span></span></div>` : `
+      <div class="node-body"><span class="ip-col"><span class="ip-label">v6</span><span${v6_attr}>${esc(n.ipv6_nebula) || '—'}</span></span></div>` : `
       <div class="node-body"><span class="ip-col"><span class="ip-label">LAN</span><span${lan_attr}>${esc(n.ip_local) || '—'}</span></span></div>`;
     const lh_readonly = SERVER_ROLE === 'network' && n.is_lh;
     const can_deploy = has_nebula && (n.ssh_target || n.is_local) && !lh_readonly;
