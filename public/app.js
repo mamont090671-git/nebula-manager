@@ -1239,6 +1239,9 @@ function renderNodes() {
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target && !lh_readonly) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
+    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа)
+    const accOut = nodes.filter(o => o.id !== n.id && effectiveAccess(n.label, o.label).allowed).length;
+    const accIn = nodes.filter(o => o.id !== n.id && effectiveAccess(o.label, n.label).allowed).length;
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
     if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);
@@ -1257,6 +1260,7 @@ function renderNodes() {
       ${nebula_rows}
       <div class="node-body"><span class="ip-col"><span class="ip-label">pub</span><span${pub_attr}>${esc(n.ip_public) || '—'}</span></span></div>
       ${n.groups && n.groups.length ? `<div class="node-body"><span class="ip-col"><span class="ip-label">grp</span><span>${esc(n.groups.join(', '))}</span></span></div>` : ''}
+      ${(accOut || accIn) ? `<div class="node-body"><span class="ip-col"><span class="ip-label">acc</span><span data-tooltip="Can access → / Accessible by ←">→ ${accOut} · ← ${accIn}</span></span></div>` : ''}
       <div class="node-actions">
         ${deploy_buttons}
         ${download_button}
