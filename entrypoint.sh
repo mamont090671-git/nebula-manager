@@ -64,7 +64,8 @@ ALLOW_NETWORKS=false
 EOF
     chmod 600 "$ENV_FILE"
     echo "[entrypoint] .env создан: $ENV_FILE"
-    echo "[entrypoint] Токен API: $API_TOKEN_VALUE"
+    # Токен API в stdout не печатаем: stdout = docker logs (токен жил бы в логах бессрочно).
+    # Токен в .env (0600); разовый показ — в UI-модалке ротации.
 else
     echo "[entrypoint] .env уже существует — пропускаю"
 fi
@@ -98,8 +99,8 @@ hosts: {}
 # Blocklist — отпечатки сертификатов для блокировки
 blocklist: []
 
-# Links — связи на карте (заполняется автоматически через UI)
-_links: []
+# access_links — связи-доступа (заполняются через UI)
+access_links: []
 EOF
     echo "[entrypoint] config-nebula.yaml создан: $CONFIG_FILE"
 else
