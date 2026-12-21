@@ -473,7 +473,7 @@
         margin-bottom: 4px;
         font-weight: 500;
       }
-      .modal .field input,
+      .modal .field input:not([type="checkbox"]),
       .modal .field select,
       .modal .field textarea {
         width: 100%;
@@ -494,6 +494,37 @@
         box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.15);
       }
       .modal .field textarea { resize: vertical; min-height: 40px; }
+
+      /* Чекбоксы — единый тёмный стиль: appearance:none убирает нативную
+         (белую) графику, не совпадающую с темой. Отмеченный — акцентная
+         заливка с тёмной галочкой (та же пара цветов, что у .primary). */
+      input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        background: var(--bg);
+        cursor: pointer;
+        position: relative;
+        flex: none;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      input[type="checkbox"]:hover { border-color: var(--border-light); }
+      input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+      input[type="checkbox"]:checked::after {
+        content: '';
+        position: absolute;
+        left: 4px;
+        top: 2px;
+        width: 3px;
+        height: 7px;
+        border: solid var(--bg);
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
       .modal .row { display: flex; gap: 10px; }
       .modal .row .field { flex: 1; }
       .modal .btns {
@@ -823,29 +854,29 @@
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-admin-access" style="width:auto;margin:0" checked /> Admin access
+            <input type="checkbox" id="nm-admin-access" checked /> Admin access
           </label>
         </div>
         <div class="field"><label>Advertised Routes <small style="color:var(--text-muted)">(CIDR comma-separated — subnets behind this gateway)</small></label><input id="nm-adv-routes" placeholder="192.168.1.0/24, 10.0.0.0/8" /></div>
         <div class="field"><label>Local IP</label><input id="nm-ip-local" placeholder="192.168.x.x" /></div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-is-lh" style="width:auto;margin:0" onchange="onLhToggle()" /> Lighthouse
+            <input type="checkbox" id="nm-is-lh" onchange="onLhToggle()" /> Lighthouse
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-is-relay" style="width:auto;margin:0" /> Relay
+            <input type="checkbox" id="nm-is-relay" /> Relay
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-use-relays" style="width:auto;margin:0" /> Use relays
+            <input type="checkbox" id="nm-use-relays" /> Use relays
           </label>
         </div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
-            <input type="checkbox" id="nm-advanced" style="width:auto;margin:0" onchange="toggleAdvancedFields()" /> Advanced Settings
+            <input type="checkbox" id="nm-advanced" onchange="toggleAdvancedFields()" /> Advanced Settings
           </label>
         </div>
         <div class="field"><label>SSH target (user@IP)</label><input id="nm-ssh-target" placeholder="root@192.168.1.10" /></div>
