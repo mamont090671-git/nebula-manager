@@ -662,7 +662,7 @@ curl -X POST http://127.0.0.1:3000/api/deploy/remove \
 <details id="get-apimapexport">
 <summary>GET `/api/map/export`</summary>
 
-Export `config-nebula.yaml` as topology map (nodes/links/cloud).
+Export `config-nebula.yaml` as topology map (nodes/access_links/cloud).
 
 ```bash
 curl http://127.0.0.1:3000/api/map/export
@@ -674,7 +674,7 @@ curl http://127.0.0.1:3000/api/map/export
   "nodes": [
     {"id": "RU", "label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "ipv6_nebula": "fd00::1/64", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "is_relay": false, "ssh_target": "root@85.140.x.x", "is_local": false, ...}
   ],
-  "links": [{"source": "RU", "target": "ASUS", "type": "physical"}],
+  "access_links": [{"id": "a1b2c3d4", "from": "RU", "to": "ASUS", "action": "allow", "ports": "any", "proto": "any"}],
   "cloud": {"visible": true, "x": 100, "y": 200, "name": "Internet"}
 }
 ```
@@ -688,14 +688,14 @@ curl http://127.0.0.1:3000/api/map/export
 
 Import topology map data into `config-nebula.yaml`.
 
-**Body:** `{"nodes": [...], "links": [...], "cloud": {...}}`
+**Body:** `{"nodes": [...], "access_links": [...], "cloud": {...}}`
 
 Поле узла `advertised_routes` — список CIDR подсетей за узлом-шлюзом (unsafe_routes). Нормализуется через `ip_network(strict=False)`; валидатор требует `nebula_ip` у узла с advertised_routes.
 
 ```bash
 curl -X POST http://127.0.0.1:3000/api/map/import \
   -H 'Content-Type: application/json' \
-  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "links": []}'
+  -d '{"nodes": [{"label": "RU", "type": "lighthouse", "ip_nebula": "10.0.0.1/24", "port_nebula": "4242", "groups": ["home"], "is_lh": true, "ssh_target": "root@85.140.x.x", "advertised_routes": ["192.168.1.0/24"]}], "access_links": []}'
 ```
 
 **Response:** `{"ok": true, "lighthouses": 1, "hosts": 0}`

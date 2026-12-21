@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Features
+- feat(access): связи-доступа — модель данных access_links (map import/export, валидатор), генерация firewall в явном режиме по связям, карта с драг-созданием связей, панель фокуса, счётчики на карточках
+- feat(auth): модалка ротации API-токена — показ нового токена с кнопкой Copy, автосохранение
+
+### UI
+- refactor(ui): удаление топологических связей (physical/wifi/virtual/cellular) — заменены связями-доступа (убраны renderLinks, пикер типов, модалка связи, popup)
+
 ## [v0.1.7] - 2026-12-19
 
 ### Fixes
