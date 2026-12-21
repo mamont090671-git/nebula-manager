@@ -185,11 +185,19 @@ class TestBuildUnsafeRoutes:
 
 class TestFirewallLocalCidr:
     def test_gateway_rules_have_local_cidr(self, generator):
-        node = {"groups": "home,ssh", "advertised_routes": ["192.168.1.0/24"]}
+        # local_cidr генерится по СЕРВИС-ГРУППАМ узла (по одному на каждую)
+        node = {
+            "groups": "home,ssh",
+            "services": [
+                {"group": "llm", "ports": "11434", "proto": "tcp"},
+                {"group": "files", "ports": "445", "proto": "tcp"},
+            ],
+            "advertised_routes": ["192.168.1.0/24"],
+        }
         rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
         lc_rules = [r for r in rules if r.get("local_cidr")]
-        assert len(lc_rules) == 2  # по одному на каждую группу
-        assert {r["group"] for r in lc_rules} == {"home", "ssh"}
+        assert len(lc_rules) == 2  # по одному на каждую сервис-группу
+        assert {r["group"] for r in lc_rules} == {"llm", "files"}
         assert all(r["local_cidr"] == "192.168.1.0/24" for r in lc_rules)
 
     def test_no_advertised_routes_no_local_cidr(self, generator):
@@ -204,6 +212,7 @@ class TestFirewallLocalCidr:
     def test_render_config_firewall_block_has_local_cidr(self, generator, template):
         node = {
             "groups": "home",
+            "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}],
             "nebula_ip": {"ipv4": "192.168.10.102/24"},
             "port": "0",
             "advertised_routes": ["192.168.1.0/24"],

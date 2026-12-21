@@ -283,17 +283,22 @@ class TestConfigGenerator:
         assert _norm_groups("") == []
 
     def test_inbound_rules_regular_node(self, generator):
-        """Обычный узел: правило на каждую свою группу + универсальное admin."""
-        rules = generator.build_inbound_rules_for_node({"groups": "home,ssh"}, is_lighthouse=False)
-        groups = [r["group"] for r in rules]
-        assert groups == ["home", "ssh", "admin"]
-        assert all(r["port"] == "any" and r["proto"] == "any" for r in rules)
+        """Обычный узел: сервисные правила (group -> port) + универсальное admin."""
+        rules = generator.build_inbound_rules_for_node(
+            {"groups": "home,ssh", "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}]},
+            is_lighthouse=False,
+        )
+        assert {"port": "11434", "proto": "tcp", "group": "llm"} in rules
+        assert {"port": "any", "proto": "any", "group": "admin"} in rules
+        # общие группы больше не генерят широких правил group: g -> any
+        assert not any(r.get("group") in ("home", "ssh") for r in rules)
 
     def test_inbound_rules_admin_node(self, generator):
-        """Узел с группой admin: admin не дублируется."""
+        """Узел с группой admin: admin-правило одно (admin_access по умолчанию вкл),
+        группа home широкого правила не даёт."""
         rules = generator.build_inbound_rules_for_node({"groups": ["admin", "home"]}, is_lighthouse=False)
         groups = [r["group"] for r in rules]
-        assert groups == ["admin", "home"]
+        assert groups == ["admin"]
 
     def test_inbound_rules_no_groups(self, generator):
         """Узел без групп: только универсальное admin."""
@@ -313,13 +318,13 @@ class TestConfigGenerator:
         """Интеграция: сгенерированный YAML парсится, firewall.inbound содержит ACL-правила."""
         import yaml
 
-        # обычный узел
+        # обычный узел (без сервисов): только admin-правило — группы больше не
+        # дают широкого доступа group: g -> any (фикс «все ко всем»)
         out = generator.render_config(template, "server-1", hosts["server-1"], "host", lighthouses, [], [])
         parsed = yaml.safe_load(out)
         inbound = [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
-        assert {"port": "any", "proto": "any", "group": "home"} in inbound
-        assert {"port": "any", "proto": "any", "group": "ssh"} in inbound
         assert {"port": "any", "proto": "any", "group": "admin"} in inbound
+        assert not any(r.get("group") in ("home", "ssh") for r in inbound)
         # outbound не тронут (allow-any)
         assert parsed["firewall"]["outbound"] == [{"port": "any", "proto": "any", "host": "any"}]
 

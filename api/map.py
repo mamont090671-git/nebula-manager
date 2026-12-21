@@ -153,7 +153,7 @@ def import_map(data: dict, request: Request):
         if node.get("ip_suffix"):
             with contextlib.suppress(ValueError, TypeError):
                 entry["ip_suffix"] = int(node["ip_suffix"])
-        # Base IPv4/IPv6 — префикс для авто-IП
+        # Base IPv4/IPv6 — префикс для авто-IP
         if node.get("base_ipv4"):
             entry["base_ipv4"] = node["base_ipv4"]
         if node.get("base_ipv6"):

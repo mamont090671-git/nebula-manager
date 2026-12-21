@@ -1,8 +1,10 @@
-"""Генерация access_links: явный режим firewall.
+"""Генерация firewall по сервисной модели + access_links.
 
-Семантика: эффективный доступ пары (A->B) = (групповой авто-доступ ИЛИ allow-связь)
-И НЕ deny-связь; материализуется в per-node правила host:, чтобы deny работал
-(Nebula firewall allow-only). Явный режим включается, когда у узла есть входящие связи.
+Семантика: входящие правила генерятся из сервисов узла (group: <сервис-группа>
+-> port) плюс админ-правило group: admin -> any (если admin_access не выключен).
+Общие группы БОЛЬШЕ не дают доступ — фикс «все ко всем». Явный режим (у узла
+есть входящие связи) добавляет per-node правила host: для allow-связей; deny-
+связи исключают источник; deny-связь от админ-узла гасит админ-правило.
 """
 
 import pytest
@@ -26,13 +28,29 @@ def _node(groups, name=None, **extra):
 
 class TestAutoReachable:
     def test_admin_reaches_any(self, gen):
+        # админ reaches любой узел (admin_access по умолчанию включён)
         assert gen._auto_reachable(_node("admin"), _node("home"), False) == {"ports": "any", "proto": "any"}
 
-    def test_shared_group_reaches_any(self, gen):
-        assert gen._auto_reachable(_node("home,web"), _node("home"), False) == {"ports": "any", "proto": "any"}
+    def test_admin_no_access_if_admin_access_off(self, gen):
+        # админ НЕ reaches узел с выключенным admin_access
+        assert gen._auto_reachable(_node("admin"), _node("home", admin_access=False), False) is None
 
-    def test_no_shared_group_no_access(self, gen):
-        assert gen._auto_reachable(_node("home"), _node("web"), False) is None
+    def test_shared_group_no_access(self, gen):
+        # фикс «все ко всем»: общая группа без сервиса доступа НЕ даёт
+        assert gen._auto_reachable(_node("home,web"), _node("home"), False) is None
+
+    def test_service_group_match_gives_ports(self, gen):
+        # у A группа llm, у B сервис llm:11434 -> A reaches 11434
+        b = _node("user", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}])
+        assert gen._auto_reachable(_node("llm"), b, False) == {"ports": "11434", "proto": "tcp"}
+
+    def test_service_multiple_ports(self, gen):
+        b = _node("user", services=[{"group": "files", "ports": "445,139", "proto": "tcp"}])
+        assert gen._auto_reachable(_node("files"), b, False) == {"ports": "445,139", "proto": "tcp"}
+
+    def test_no_service_match_no_access(self, gen):
+        b = _node("user", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}])
+        assert gen._auto_reachable(_node("other"), b, False) is None
 
     def test_lighthouse_admin_any(self, gen):
         assert gen._auto_reachable(_node("admin"), _node("web"), True) == {"ports": "any", "proto": "any"}
@@ -61,53 +79,110 @@ class TestEffectivePairs:
         assert gen._effective_pairs(None, None) == []
 
 
+class TestBuildInboundForNode:
+    def test_service_rule_group_ports(self, gen):
+        node = _node("user", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}])
+        rules = gen.build_inbound_rules_for_node(node, False)
+        assert {"port": "11434", "proto": "tcp", "group": "llm"} in rules
+
+    def test_admin_rule_present_by_default(self, gen):
+        rules = gen.build_inbound_rules_for_node(_node("user"), False)
+        assert {"port": "any", "proto": "any", "group": "admin"} in rules
+
+    def test_admin_rule_absent_if_flag_off(self, gen):
+        rules = gen.build_inbound_rules_for_node(_node("user", admin_access=False), False)
+        assert not any(r.get("group") == "admin" for r in rules)
+
+    def test_shared_group_no_longer_grants_any(self, gen):
+        # фикс «все ко всем»: группа home не генерит group: home -> any
+        rules = gen.build_inbound_rules_for_node(_node("home"), False)
+        assert not any(r.get("group") == "home" for r in rules)
+
+    def test_lighthouse_80443(self, gen):
+        rules = gen.build_inbound_rules_for_node(_node("web"), True)
+        assert {"port": "80", "proto": "tcp", "host": "any"} in rules
+        assert {"port": "443", "proto": "tcp", "host": "any"} in rules
+
+    def test_local_cidr_per_service_group(self, gen):
+        # local_cidr генерится по сервис-группам узла
+        node = _node(
+            "gw",
+            services=[{"group": "llm", "ports": "11434", "proto": "tcp"}],
+            advertised_routes=["10.20.0.0/24"],
+        )
+        rules = gen.build_inbound_rules_for_node(node, False)
+        assert any(r.get("local_cidr") == "10.20.0.0/24" and r.get("group") == "llm" for r in rules)
+
+
 class TestBuildInboundExplicit:
-    def test_allow_link_adds_access(self, gen):
-        all_nodes = {"node-a": _node("home"), "node-b": _node("web")}
+    def test_service_and_admin_rules_present(self, gen):
+        all_nodes = {
+            "node-a": _node("home"),
+            "node-b": _node("web", services=[{"group": "llm", "ports": "11434", "proto": "tcp"}]),
+        }
         links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
-        # node-a (home) и node-b (web) без общей группы -> доступ только через связь
-        assert any(r.get("host") == "node-a" and r.get("port") == "22" and r.get("proto") == "tcp" for r in rules)
+        # сервисное правило + админ-правило (group)
+        assert any(r.get("group") == "llm" and str(r.get("port")) == "11434" for r in rules)
+        assert any(r.get("group") == "admin" for r in rules)
+        # allow-связь -> per-node правило
+        assert any(r.get("host") == "node-a" and str(r.get("port")) == "22" for r in rules)
 
-    def test_deny_removes_group_access(self, gen):
-        all_nodes = {"node-a": _node("home"), "node-b": _node("home")}  # общая группа -> reach any
-        links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "deny", "ports": "any", "proto": "any"}]
+    def test_deny_link_excludes_source_per_node(self, gen):
+        all_nodes = {"node-a": _node("home"), "node-b": _node("web")}
+        links = [
+            {"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"},
+            {"id": "l2", "from": "node-a", "to": "node-b", "action": "deny", "ports": "any", "proto": "any"},
+        ]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
         assert "node-a" not in {r.get("host") for r in rules}
 
-    def test_materialization_per_node_not_group(self, gen):
-        all_nodes = {"node-a": _node("home"), "node-b": _node("home")}
+    def test_admin_deny_link_suppresses_admin_rule(self, gen):
+        # deny-связь от админ-узла гасит админ-правило (отмена админ-доступа)
+        all_nodes = {"admin-node": _node("admin"), "node-b": _node("web")}
+        links = [{"id": "l1", "from": "admin-node", "to": "node-b", "action": "deny", "ports": "any", "proto": "any"}]
+        rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
+        assert not any(r.get("group") == "admin" for r in rules)
+
+    def test_admin_allow_link_not_materialized_per_node(self, gen):
+        # allow-связь от админ-узла покрыта групповым правилом group: admin —
+        # per-node дубль не генерится
+        all_nodes = {"admin-node": _node("admin"), "node-b": _node("web")}
+        links = [{"id": "l1", "from": "admin-node", "to": "node-b", "action": "allow", "ports": "any", "proto": "any"}]
+        rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
+        assert not any(r.get("host") == "admin-node" for r in rules)
+        assert any(r.get("group") == "admin" for r in rules)
+
+    def test_admin_access_off_no_admin_rule(self, gen):
+        all_nodes = {"node-a": _node("home"), "node-b": _node("web", admin_access=False)}
         links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
-        assert all("host" in r for r in rules)
-        assert not any("group" in r for r in rules)
-
-    def test_lighthouse_explicit_admin_any_others_union(self, gen):
-        all_nodes = {"admin-node": _node("admin"), "user-node": _node("home"), "lh": _node("web")}
-        links = [{"id": "l1", "from": "user-node", "to": "lh", "action": "allow", "ports": "22", "proto": "tcp"}]
-        rules = gen.build_inbound_rules_explicit("lh", all_nodes["lh"], True, all_nodes, links)
-        assert any(r.get("host") == "admin-node" and r.get("port") == "any" for r in rules)
-        user_ports = {r.get("port") for r in rules if r.get("host") == "user-node"}
-        # reach (80,443 tcp) + link (22 tcp) -> объединение
-        assert {"80", "443", "22"} <= user_ports
+        assert not any(r.get("group") == "admin" for r in rules)
 
     def test_dangling_allow_link_uses_source_name(self, gen):
         all_nodes = {"node-b": _node("home")}
         links = [{"id": "l1", "from": "ghost", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
-        assert any(r.get("host") == "ghost" and r.get("port") == "22" for r in rules)
+        assert any(r.get("host") == "ghost" and str(r.get("port")) == "22" for r in rules)
 
     def test_cert_name_override_used_as_host(self, gen):
-        all_nodes = {"node-a": _node("home", name="custom-cn"), "node-b": _node("home")}
+        all_nodes = {"node-a": _node("home", name="custom-cn"), "node-b": _node("web")}
         links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
         assert any(r.get("host") == "custom-cn" for r in rules)
 
-    def test_advertised_routes_local_cidr_kept(self, gen):
-        all_nodes = {"node-a": _node("home"), "node-b": _node("home", advertised_routes=["10.20.0.0/24"])}
+    def test_advertised_routes_local_cidr_per_service(self, gen):
+        all_nodes = {
+            "node-a": _node("home"),
+            "node-b": _node(
+                "web",
+                services=[{"group": "llm", "ports": "11434", "proto": "tcp"}],
+                advertised_routes=["10.20.0.0/24"],
+            ),
+        }
         links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
-        assert any(r.get("local_cidr") == "10.20.0.0/24" for r in rules)
+        assert any(r.get("local_cidr") == "10.20.0.0/24" and r.get("group") == "llm" for r in rules)
 
 
 class TestRenderConfigAccessLinks:
@@ -122,15 +197,21 @@ class TestRenderConfigAccessLinks:
             }
         }
 
-    def test_no_incoming_links_uses_group_logic(self, gen):
+    def test_no_incoming_links_service_mode(self, gen):
         template = gen.load_template()
         lighthouses = self._lh()
-        node = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.2/24"}, "port": "4242"}
+        node = {
+            "groups": "user",
+            "nebula_ip": {"ipv4": "192.168.10.2/24"},
+            "port": "4242",
+            "services": [{"group": "llm", "ports": "11434", "proto": "tcp"}],
+        }
         all_nodes = {"lh-1": lighthouses["lh-1"], "node-x": node}
         out = gen.render_config(template, "node-x", node, "host", lighthouses, [], [], all_nodes=all_nodes)
         inbound = yaml.safe_load(out)["firewall"]["inbound"]
-        # групповая логика: правила с group: (не host:)
-        assert any("group" in r for r in inbound)
+        # сервисное правило group: llm -> 11434 + админ-правило
+        assert any(r.get("group") == "llm" and str(r.get("port")) == "11434" for r in inbound)
+        assert any(r.get("group") == "admin" for r in inbound)
 
     def test_incoming_links_switch_to_explicit_mode(self, gen):
         template = gen.load_template()
@@ -145,5 +226,5 @@ class TestRenderConfigAccessLinks:
         inbound = yaml.safe_load(out)["firewall"]["inbound"]
         # явный режим: per-node host: правило, node-a порт 22 (yaml парсит port: 22 как int)
         assert any(r.get("host") == "node-a" and str(r.get("port")) == "22" for r in inbound)
-        # нет широких групповых правил (явный режим их заменяет)
-        assert not any("group" in r for r in inbound)
+        # админ-правило присутствует (group)
+        assert any(r.get("group") == "admin" for r in inbound)
