@@ -19,6 +19,10 @@ for-all/
 /fast_ping
 *.log
 server.log
+# SQLite-хранилище (источник истины; data_dir() = корень проекта в недокер-режиме)
+nebula.db
+nebula.db-wal
+nebula.db-shm
 
 # IDE
 .idea/
