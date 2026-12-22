@@ -171,12 +171,12 @@ def test_set_env_var_token_refreshes_module_global(monkeypatch, tmp_path):
     assert sec.resolve_identity({"x-api-token": "old-token-value"}) is None
 
 
-class TestB5DockerEnvResilience:
-    """.env как каталог / read-only (docker-монтирование) не роняет старт и запросы."""
+class TestB5EnvResilience:
+    """.env как каталог / read-only не роняет старт и запросы (защитный код)."""
 
     def test_write_token_best_effort_when_env_is_directory(self, monkeypatch, tmp_path):
         env_dir = tmp_path
-        (env_dir / ".env").mkdir()  # docker создаёт каталог вместо файла
+        (env_dir / ".env").mkdir()  # .env может быть каталогом (защитный код)
         monkeypatch.setattr(sec, "_get_project_dir", lambda: env_dir)
         monkeypatch.setenv("NEBULA_MANAGER_API_TOKEN", "")
         monkeypatch.setenv("NEBULA_MANAGER_TOKEN_EXPIRES_AT", "0")
@@ -201,31 +201,8 @@ class TestB5DockerEnvResilience:
 
         assert len(os.environ.get("NEBULA_MANAGER_API_TOKEN", "")) >= 32
 
-    def test_dockerfile_entrypoint_exists(self):
-        """Dockerfile должен содержать ENTRYPOINT на entrypoint.sh."""
-        from pathlib import Path
-
-        dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
-        entrypoint_line = [ln for ln in dockerfile.splitlines() if ln.startswith("ENTRYPOINT")]
-        assert len(entrypoint_line) == 1, "ENTRYPOINT не найден в Dockerfile"
-        assert "entrypoint.sh" in entrypoint_line[0]
-
-    def test_nebula_version_single_source(self):
-        """NEBULA_VERSION в Dockerfile ARG должен совпадать с api/config.py — расхождение версий не проходит CI."""
-        import re
-        from pathlib import Path
-
-        from api.config import NEBULA_VERSION
-
-        dockerfile = (Path(__file__).resolve().parent.parent / "Dockerfile").read_text()
-        m = re.search(r"^ARG NEBULA_VERSION=(\S+)", dockerfile, re.MULTILINE)
-        assert m, "ARG NEBULA_VERSION не найден в Dockerfile"
-        assert m.group(1) == NEBULA_VERSION, (
-            f"Расхождение версий nebula: Dockerfile={m.group(1)} != api/config.py={NEBULA_VERSION}"
-        )
-
     def test_set_env_var_survives_env_readonly(self, monkeypatch, tmp_path):
-        """.env read-only (compose :ro) → _set_env_var не бросает, значение попадает в os.environ."""
+        """.env read-only → _set_env_var не бросает, значение попадает в os.environ."""
         from api import shared
 
         env_file = tmp_path / ".env"
@@ -239,7 +216,7 @@ class TestB5DockerEnvResilience:
         assert os.environ["ALLOW_SHUTDOWN"] == "true"
 
     def test_set_env_var_survives_env_is_directory(self, monkeypatch, tmp_path):
-        """.env — каталог (docker-монтирование) → _set_env_var не бросает."""
+        """.env — каталог → _set_env_var не бросает."""
         from api import shared
 
         (tmp_path / ".env").mkdir()

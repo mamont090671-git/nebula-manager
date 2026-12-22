@@ -31,7 +31,7 @@ def _hermetic_env(tmp_path, monkeypatch):
     выставит флаги в false через админку, RBAC-тесты получают 403 вместо 200.
     Патч на tmp_path / "data" + .env с флагами true → suite герметичен при любом
     .env и при любом дефолте кода (дефолты ALLOW_* = False, fail-closed).
-    Отдельный подкаталог "data" — чтобы тесты TestB5DockerEnvResilience, которые
+    Отдельный подкаталог "data" — чтобы тесты TestB5EnvResilience, которые
     патчат _get_project_dir на tmp_path напрямую, не конфликтовали с .env фикстуры.
 
     SQLite-БД сетей (data_dir()/nebula.db) резолвится через data_dir() →

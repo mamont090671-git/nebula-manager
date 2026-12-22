@@ -233,7 +233,7 @@ def test_startup_removes_orphaned_tmp(tmp_path, monkeypatch):
 
 def test_ebusy_fallback_truncate_in_place(tmp_path, monkeypatch):
     """os.replace поверх bind-mount ОДИНОЧНОГО файла даёт EBUSY → fallback
-    truncate-in-place пишет содержимое (иначе Docker с file-mounts не работал)."""
+    truncate-in-place пишет содержимое (иначе запись поверх bind-mount не работала)."""
     import errno
 
     target = tmp_path / "state.yaml"
