@@ -25,8 +25,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 - Network tokens — the `tokens` table in `nebula.db` (only sha256 hashes are stored); the plaintext token is shown ONCE in the issuance response. `tokens.yaml` is no longer read (legacy file; tokens live only in the DB).
 
 **Output artifacts:**
-- Network `default` — flat layout `output/<node>/` (live data is not migrated).
-- Named network — `output/<network-name>/<node>/` + its own CA at `output/<network-name>/ca/`.
+- Every network — its own directory `output/<net-name>/<node>/` + its own CA at `output/<net-name>/ca/`. The folder name is the network's DISPLAY name (net-name from its config), not the internal identifier: the super-admin network has internal name «default» but its folder is by net-name (e.g. `output/net-homelab/`); there is no «default» among the output folders. The flat `output/<node>/` root no longer exists.
 
 **Roles:**
 - **Super-admin** (global `NEBULA_MANAGER_API_TOKEN`): sees all networks; the UI shows the network tab bar and the «Networks» button (create/delete networks, issue/revoke network tokens).
@@ -50,11 +49,11 @@ The generator builds `firewall.inbound` for each node's config from its services
 | Node role | Inbound rules |
 |-----------|------------------|
 | Regular node | Service ports (group: `<service group>` → `<port>`) from peers in its service groups + any from group `admin` (unless `admin_access` is off) |
-| Lighthouse | any port only from group `admin` (unless `admin_access` is off); from everyone else — no access |
+| Lighthouse | super-admin network (default): any port from group `admin` (unless `admin_access` is off); ADMIN NETWORK (network ≠ default): admin gets ping only (ICMP), no access to ports; from everyone else — no access |
 
-- **Admin** = a node whose Groups contain `admin`. It has access to all nodes in the network (any port), unless the node has `admin_access` off or there is a deny link on the map. With `admin_access` off the group admin rule is not generated, but explicit allow links from admin nodes are still materialized per-node (they grant the link ports, not any) — the backend stays in sync with the UI access panel.
+- **Admin** = a node whose Groups contain `admin`. It has access to all nodes in the network (any port), unless the node has `admin_access` off or there is a deny link on the map; exception — the ADMIN-NETWORK lighthouse (network ≠ default): there the admin gets ping only, no access to ports. With `admin_access` off the group admin rule is not generated, but explicit allow links from admin nodes are still materialized per-node (they grant the link ports, not any) — the backend stays in sync with the UI access panel.
 - **Shared groups alone no longer grant access** — the "all to all" fix: access is granted only by service groups (service → port), the admin rule and explicit access links (map, explicit mode). Nodes without matching service groups are isolated (Nebula firewall: default deny).
-- **Lighthouse:** the Nebula protocol (discovery/handshake) runs over UDP listen.port on the public interface and is not covered by firewall rules; web ports 80/443 are not part of the Nebula protocol and are no longer opened. Non-admin nodes have no access to the lighthouse.
+- **Lighthouse:** the Nebula protocol (discovery/handshake) runs over UDP listen.port on the public interface and is not covered by firewall rules; web ports 80/443 are not part of the Nebula protocol and are no longer opened. Non-admin nodes have no access to the lighthouse. **ADMIN-NETWORK lighthouse (network ≠ default)** is the super-admin's machine: the `group: admin → any` rule is NOT generated for it, only an ICMP rule (`proto: icmp`) is generated instead of inbound access — the network admin pings the lighthouse but has no access to its ports (UI mirror: «ping only», the access-grant section is hidden).
 - **Outbound is not filtered** (allow-any) — access control happens on the receiving side.
 - ⚠️ **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
 - Default: a node without groups gets its certificate signed with group `home` (for identification), but this grants no access — set services and service groups.

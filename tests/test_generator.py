@@ -338,6 +338,65 @@ class TestConfigGenerator:
         # групп маяка в inbound нет (строгая портовая модель)
         assert not any("group" in r and r["group"] == "home" for r in inbound)
 
+    def test_admin_network_lighthouse_no_admin_rule(self, generator, template, lighthouses, hosts):
+        """Маяк СЕТИ АДМИНА (is_admin_network=True): в firewall нет админ-правила
+        group: admin → any (маяк — машина супер-админа, доступ сети админа запрещён,
+        только пинг). Сеть default (is_admin_network=False) и хосты НЕ затрагиваются."""
+        import yaml
+
+        def inbound_of(out):
+            parsed = yaml.safe_load(out)
+            return [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
+
+        # Маяк сети админа: админ-правила НЕТ (доступ к машине супер-админа запрещён),
+        # но ICMP-правило ЕСТЬ — пинг разрешён (дока Nebula: минимум inbound-правил
+        # для проверки связности — ICMP)
+        out = generator.render_config(
+            template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [], is_admin_network=True
+        )
+        inbound = inbound_of(out)
+        assert not any(r.get("group") == "admin" for r in inbound)
+        assert {"port": "any", "proto": "icmp", "host": "any"} in inbound
+        # правил полного доступа (proto: any) нет — только пинг, доступа к портам нет
+        assert not any(r.get("proto") == "any" for r in inbound)
+
+        # Тот же маяк в сети default (is_admin_network=False): админ-правило сохранено
+        out = generator.render_config(
+            template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [], is_admin_network=False
+        )
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound_of(out)
+
+        # Хост сети админа: админ-правило сохранено (хосты не затрагиваются)
+        out = generator.render_config(
+            template, "server-1", hosts["server-1"], "host", lighthouses, [], [], is_admin_network=True
+        )
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound_of(out)
+
+    def test_admin_network_lighthouse_no_per_node_rules_from_user(self, generator):
+        """Маяк СЕТИ АДМИНА (admin_net_lh=True) не материализует per-node allow-связи
+        от user-узлов (без группы admin) — чёрный ящик: только ICMP-правило, никаких
+        host-правил. Иначе связь стала бы host: <user>, port: any, proto: any на машине
+        супер-админа. Сеть default (admin_net_lh=False) связку материализует как прежде —
+        гейт стоит строго под admin_net_lh (легитимные связи не блокируются)."""
+        all_nodes = {
+            "lh-1": {"groups": "home", "am_lighthouse": True},
+            "pc-user": {"groups": "user"},  # user-узел — без группы admin
+        }
+        access_links = [
+            {"from": "pc-user", "to": "lh-1", "action": "allow", "ports": "any", "proto": "any"},
+        ]
+        node_data = {"groups": "home", "am_lighthouse": True}
+        # Маяк сети админа: связь user-узла НЕ материализуется — только ICMP-правило
+        rules = generator.build_inbound_rules_explicit(
+            "lh-1", node_data, True, all_nodes, access_links, admin_net_lh=True
+        )
+        assert rules == [{"port": "any", "proto": "icmp", "host": "any"}]
+        # Сеть default: та же связь материализуется per-node (регрессия — легитимный доступ)
+        rules_def = generator.build_inbound_rules_explicit(
+            "lh-1", node_data, True, all_nodes, access_links, admin_net_lh=False
+        )
+        assert {"port": "any", "proto": "any", "host": "pc-user"} in rules_def
+
     def test_build_blocklist_empty(self, generator):
         result = generator.build_blocklist([])
         assert "Нет отозванных сертификатов" in result

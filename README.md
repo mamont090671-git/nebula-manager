@@ -43,7 +43,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 | **CA rotation without downtime** | ✅ Dual-CA scenario | ✅ Automatic | ✅ Automatic | ❌ |
 | **Gateway OS automation** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
 | **Archive-based deploy** | ✅ "Unpack → run → forget" for SSH-less nodes | ❌ | ❌ | ❌ |
-| **API endpoints** | 41 REST endpoints | Full REST API | Full REST API | Limited |
+| **API endpoints** | 46 REST endpoints | Full REST API | Full REST API | Limited |
 | **Cloud dependency** | None (pure self-hosted) | Requires Defined cloud | Optional cloud | Optional: self-host free, paid for public network |
 
 > *Note: Tunnels (tunnels.is) is WireGuard-based — a different stack, not Nebula. The ❌ in Nebula-specific rows means "not applicable," not "worse."*
@@ -55,6 +55,9 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - **Multi-threading (routines)** — configure packet processing threads per network (Linux only, 1-8 threads, default 4)
 - **Handshake tuning** — adjust handshake intervals, retries, and buffers per network (default: 100ms/10 retries)
 - **Advertise addresses** — announce additional IP:port addresses for port forwarding and multiple internet paths
+- **Summary map** — super-admin overview of every tenant network: cards with name, address range, bound lighthouse, node count and blocked status (`GET /api/map/export-all`)
+- **Network blocking** — super-admin blocks/unblocks a tenant network by stopping/starting its lighthouse service over SSH (systemctl); the blocked state persists in the DB
+- **Lighthouse privacy (black box)** — network admins get ping to the lighthouse but never its ssh_target / public IP / local IP — masked on every export path
 - **Zero cloud dependency** — everything runs on your hardware, no external control plane
 
 ### Choosing between Tailscale / Headscale / NetBird
@@ -120,7 +123,7 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 | Architecture: project structure, configuration (.env), security, ACL, write locking, Docker | [docs/architecture-EN.md](docs/architecture-EN.md) |
 | Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
-| REST API: all 41 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+| REST API: all 46 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
 
 ## Backups, Restore and Migrations
 

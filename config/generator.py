@@ -213,7 +213,7 @@ class ConfigGenerator:
                 lines.append(f'      local_cidr: "{rule["local_cidr"]}"')
         return "\n".join(lines)
 
-    def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool) -> list:
+    def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool, admin_net_lh: bool = False) -> list:
         """Inbound-правила по СЕРВИСНОЙ модели:
         - каждый сервис узла: group: <service.group> -> port <service.ports>;
         - админ-правило group: admin -> any, если admin_access не выключен флагом;
@@ -226,9 +226,15 @@ class ConfigGenerator:
         # 1. Сервисы: каждая сервис-группа открывает свои порты (не узел целиком)
         for svc in services:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
-        # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью)
-        if node_data.get("admin_access", True):
+        # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью).
+        # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
+        # машина супер-админа, у сети админа к нему доступа нет. Вместо админ-
+        # правила — ICMP-правило: пинг маяка разрешён (дока Nebula: минимум
+        # inbound-правил для проверки связности — ICMP), доступа к портам нет.
+        if node_data.get("admin_access", True) and not admin_net_lh:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        elif admin_net_lh:
+            rules.append({"port": "any", "proto": "icmp", "host": "any"})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
         # к подсетям за шлюзом нужны правила с local_cidr. По сервис-группам узла
@@ -268,7 +274,13 @@ class ConfigGenerator:
         return out
 
     def build_inbound_rules_explicit(
-        self, node_name: str, node_data: dict, is_lighthouse: bool, all_nodes: dict, access_links: list
+        self,
+        node_name: str,
+        node_data: dict,
+        is_lighthouse: bool,
+        all_nodes: dict,
+        access_links: list,
+        admin_net_lh: bool = False,
     ) -> list:
         """Явный режим: у узла есть входящие access_links.
 
@@ -283,6 +295,8 @@ class ConfigGenerator:
         групповое admin-правило добавлено (иначе дубль). При admin_access=false
         или deny от админ-узла группового правила нет — такая связь
         материализуется per-node (F5: синхронизация с UI effectiveAccess).
+        Маяк СЕТИ АДМИНА (admin_net_lh) не материализует НИКАКИХ per-node правил
+        из allow-связей — чёрный ящик: только ICMP-правило (пинг), никаких host-правил.
 
         + local_cidr-правила для объявленных подсетей — по сервис-группам узла
         """
@@ -313,9 +327,14 @@ class ConfigGenerator:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
         # 2. Админ-правило: если admin_access вкл и нет deny-связи от админ-узла
         admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
-        admin_rule_added = node_data.get("admin_access", True) and not admin_deny
+        # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
+        # машина супер-админа, доступа нет. Вместо админ-правила — ICMP-правило
+        # (пинг разрешён; дока Nebula: минимум inbound-правил для связности — ICMP).
+        admin_rule_added = node_data.get("admin_access", True) and not admin_deny and not admin_net_lh
         if admin_rule_added:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        elif admin_net_lh:
+            rules.append({"port": "any", "proto": "icmp", "host": "any"})
         # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
         # Источник с группой admin пропускается, ТОЛЬКО если групповое admin-правило
         # добавлено (иначе per-node дубль). При admin_access=false или deny от админ-узла
@@ -332,11 +351,19 @@ class ConfigGenerator:
             rules.append({"port": port, "proto": proto, "host": host})
 
         for src, link in allow_links.items():
+            # Маяк СЕТИ АДМИНА (admin_net_lh) — чёрный ящик: НИКАКИХ per-node host-
+            # правил вообще, только ICMP-правило выше (пинг разрешён, доступа нет).
+            # Иначе любая allow-связь от user-узла (без группы admin) материализуется
+            # как host: <узел>, port: any, proto: any на машине супер-админа.
+            if admin_net_lh:
+                continue
             if src == node_name or src in deny_from:
                 continue
             src_data = all_nodes.get(src) or {}
+            # Админ-связь не материализуется per-node, если покрыта групповым правилом
+            # group: admin (иначе per-node дубль).
             if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and admin_rule_added:
-                continue  # админ-связь покрыта групповым правилом group: admin (оно добавлено)
+                continue
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):
                 _emit(host, port, proto)
@@ -413,6 +440,7 @@ class ConfigGenerator:
         all_nodes: dict | None = None,
         access_links: list | None = None,
         network_name: str = "default",
+        is_admin_network: bool = False,
         routines: int = 4,
         hs_try_interval: str = "100ms",
         hs_retries: int = 10,
@@ -422,6 +450,9 @@ class ConfigGenerator:
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
+        # Маяк сети админа (сеть != default): в firewall нет админ-правила — машина
+        # супер-админа недоступна из сети админа (только пинг). Сеть default не трогаем.
+        admin_net_lh = is_lighthouse and is_admin_network
         is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses)
@@ -519,10 +550,10 @@ class ConfigGenerator:
         _incoming_access = [lnk for lnk in (access_links or []) if str(lnk.get("to", "") or "") == node_name]
         if _incoming_access:
             fw_rules = self.build_inbound_rules_explicit(
-                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or []
+                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or [], admin_net_lh
             )
         else:
-            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse)
+            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse, admin_net_lh)
         result = result.replace("  # FIREWALL_INBOUND", self.build_firewall_rules(fw_rules))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)

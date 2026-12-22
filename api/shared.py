@@ -139,6 +139,26 @@ def save_validated_config(data: dict) -> None:
             "(конфликт таблицы маршрутизации ядра: одинаковые подсети на разных TUN-интерфейсах). "
             "Рекомендация: выберите для своей сети ДРУГУЮ overlay-подсеть, не пересекающуюся с занятыми."
         )
+    # Маяк СЕТИ АДМИНА — чёрный ящик: связь-доступа (allow) к нему не допускается
+    # (зеркало генератора admin_net_lh: только ICMP-правило, без per-node host-правил;
+    # и UI-гейта mouseup: связь на маяк сети админа не роняется). Тип сети — по
+    # ВНУТРЕННЕМУ имени: current_network() != "default" (net-name не годится — у сети
+    # супер-админа оно не "default"). Связь из облака ('__cloud__') визуальна — не трогаем.
+    if current_network() != "default":
+        lh_keys = set((data.get("lighthouse") or {}).keys())
+        offenders = sorted(
+            f"{lnk.get('from', '?')} → {lnk.get('to', '?')}"
+            for lnk in (data.get("access_links") or [])
+            if isinstance(lnk, dict)
+            and str(lnk.get("to", "") or "") in lh_keys
+            and lnk.get("action") == "allow"
+            and str(lnk.get("from", "") or "") != "__cloud__"
+        )
+        if offenders:
+            raise ValueError(
+                "Маяк сети админа — чёрный ящик (только пинг, доступа нет): связь-доступа "
+                "к маяку не создаётся. Убрать связь к маяку: " + "; ".join(offenders)
+            )
     # am_relay маяка принудительно true во всех сетях.
     # ЕДИНСТВЕННАЯ точка записи — ни один путь (super/network/evil payload) не выключит relay.
     for _lh in (data.get("lighthouse") or {}).values():
@@ -253,6 +273,10 @@ def list_networks() -> list[str]:
 # ── Multi-network: сеть текущего запроса (ContextVar, ставит middleware) ──
 
 _current_network = contextvars.ContextVar("nm_network", default="default")
+# Кэш net_name текущего запроса: current_net_name() читает БД на каждый вызов,
+# а active_output_dir дёргается на каждый узел в циклах генерации — без кэша
+# это N чтений БД на generate (инвариант: ОДИН резолв net_name на запрос).
+_current_net_name = contextvars.ContextVar("nm_net_name", default=None)
 
 
 def current_network() -> str:
@@ -262,6 +286,7 @@ def current_network() -> str:
 
 def set_current_network(name: str) -> None:
     _current_network.set(name)
+    _current_net_name.set(None)  # сброс кэша net_name — новая сеть
 
 
 def current_net_name() -> str:
@@ -282,43 +307,73 @@ def current_net_name() -> str:
     return internal
 
 
+def resolve_net_name() -> str:
+    """net_name текущей сети с кэшем на запрос.
+
+    current_net_name() читает БД на каждый вызов; циклы генерации дёргают
+    active_output_dir на каждый узел — кэш резолвит net_name ОДИН раз (до
+    сброса в set_current_network). Поднятый в генерации net_name использует
+    эту функцию, чтобы инвариант «один резолв net_name на generate» сохранялся.
+    """
+    cached = _current_net_name.get()
+    if cached is not None:
+        return cached
+    net = current_net_name() or "default"
+    _current_net_name.set(net)
+    return net
+
+
 def active_output_dir() -> Path:
     """Каталог выходных артефактов сети текущего запроса.
 
-    - "default" → OUTPUT_DIR (плоская раскладка output/<узел>/ — существующее
-      поведение и боевые данные не трогаются).
-    - именованная сеть → OUTPUT_DIR/<имя-сети>/ (изоляция: свой CA, свои узлы).
+    Каждая сеть получает изолированный каталог OUTPUT_DIR/<имя-сети>/ — своя
+    папка на сеть, без плоского корня output/<узел>/. Имя папки = ОТОБРАЖАЕМОЕ
+    имя сети (net-name из конфига), а не внутренний идентификатор: у сети
+    супер-админа внутреннее имя «default», но папка — по net-name («net-homelab»).
+    Фолбэк — внутреннее имя (если net-name пуст).
     """
-    net = current_network()
-    if not net or net == "default":
-        return OUTPUT_DIR
+    net = resolve_net_name()
     return OUTPUT_DIR / net
+
+
+def rename_output_dir(old_name: str, new_name: str) -> None:
+    """Переименовать выходную папку сети при смене net-name (папка = net_name).
+
+    Defensive: переносим только если старая папка есть, а новой нет (не затираем
+    чужую). Нужно для сохранения CA: иначе старая папка с ca/ осиротела бы, и
+    следующий генератор создал бы НОВЫЙ CA, убивая сертификаты существующих узлов.
+    """
+    old_dir = OUTPUT_DIR / old_name
+    new_dir = OUTPUT_DIR / new_name
+    if old_name and new_name and old_name != new_name and old_dir.exists() and not new_dir.exists():
+        old_dir.rename(new_dir)
 
 
 # ── маяк read-only для админа сети ──
 
 
-def _default_lighthouse_public() -> tuple[str, str]:
-    """(public_ip, ssh_user) маяка сети default — единого маяка всего проекта.
+def _default_lighthouse_public() -> tuple[str, str, str]:
+    """(public_ip, ssh_user, имя_маяка) маяка сети default — единого маяка всего проекта.
 
     Маяк ОДИН: машина, на которой работает это приложение. Публичный IP и
     ssh-хост одинаковы во всех сетях; от сети к сети отличаются только
     nebula IP и порт (задаёт супер-админ). Пустая строка, если в конфиге
-    default нет маяка с public_ip.
+    default нет маяка с public_ip. Третье значение — имя первого маяка с
+    public_ip (какая запись маяка default фактически использована).
     """
     try:
         cfg = _read_network_config("default")
-        for entry in (cfg.get("lighthouse") or {}).values():
+        for lh_name, entry in (cfg.get("lighthouse") or {}).items():
             if isinstance(entry, dict) and entry.get("public_ip"):
                 public_ip = str(entry["public_ip"]).strip()
                 ssh_user = "root"
                 st = str(entry.get("ssh_target") or "")
                 if "@" in st:
                     ssh_user = st.split("@", 1)[0].strip() or ssh_user
-                return public_ip, ssh_user
+                return public_ip, ssh_user, lh_name
     except Exception:
         pass
-    return "", "root"
+    return "", "root", ""
 
 
 def _network_of(addr: str, default_prefix: int):
@@ -564,7 +619,7 @@ def _derive_network_nebula() -> tuple[dict, str, str, int, int]:
     return nebula_ip, base_ipv4, base_ipv6, suffix, listen_port
 
 
-def placeholder_lighthouse(network_name: str) -> dict:
+def placeholder_lighthouse(network_name: str, source: dict | None = None) -> dict:
     """маяк-заглушка — появляется в каждой новой сети автоматически при создании.
 
     Дизайн: маяк ОДИН — машина, где
@@ -576,12 +631,24 @@ def placeholder_lighthouse(network_name: str) -> dict:
     маяк READ-ONLY: вся секция lighthouse принудительно берётся из
     хранилища, ssh_target он изменить не может.
 
+    source — узел-маяк из сети супер-админа, на котором создаётся новая сеть
+    (глобальная настройка «маяк для новых сетей»): публичный IP и ssh берутся
+    ИЗ НЕГО. None — авто-деривация: публичный IP/ssh из первого маяка с
+    public_ip в сети default (прежнее поведение).
+
     Авто-адресация (требование пользователя 2026-12-12): nebula IP новой сети
     выводится из якоря (сети супер-админа) — следующая свободная подсеть того же
     префикса (192.168.10.0/24 → 192.168.11.0/24; fd00:...:abcd:: → fd00:...:abce::),
     хост маяка повторяет ip_suffix якоря. Без якоря — фолбэк 0.0.0.0/32.
     """
-    public_ip, ssh_user = _default_lighthouse_public()
+    if source is not None:
+        public_ip = str(source.get("public_ip") or "").strip()
+        ssh_user = "root"
+        st = str(source.get("ssh_target") or "")
+        if "@" in st:
+            ssh_user = st.split("@", 1)[0].strip() or ssh_user
+    else:
+        public_ip, ssh_user, _ = _default_lighthouse_public()
     # ssh_target = только user@IP (путь убран). Путь деплоя
     # выводится из имени сети: /etc/nebula-<имя_сети>/ (node_remote_dir).
     ssh_target = f"{ssh_user}@{public_ip}" if public_ip else ""

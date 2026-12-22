@@ -374,7 +374,11 @@ def test_placeholder_lighthouse_empty_default_gives_empty_fields(client, iso):
 def test_create_network_super(client, iso):
     r = client.post("/api/networks", headers=SUPER, json={"name": "office"})
     assert r.status_code == 200
-    assert r.json() == {"ok": True, "name": "office"}
+    body = r.json()
+    assert body["ok"] is True
+    assert body["name"] == "office"
+    # каркас сети (CA + конфиг маяка) генерится при создании — статус в ответе
+    assert "scaffold" in body
     data = repository.get_network_dict("office")
     assert data["net-name"] == "office"
     assert data["hosts"] == {}
@@ -640,3 +644,83 @@ def test_list_networks_unit(iso):
     repository.upsert_network("zz", {"net-name": "zz", "hosts": {}, "lighthouse": {}, "blocklist": []})
     repository.upsert_network("aa", {"net-name": "aa", "hosts": {}, "lighthouse": {}, "blocklist": []})
     assert shared.list_networks() == ["aa", "default", "zz"]
+
+
+# ── каркас при создании сети (CA + конфиг маяка сразу в output/<net>/) ──
+
+
+def _stub_nebula_cert(monkeypatch):
+    """nebula-cert — заглушка: CA фейковые файлы, хост-сертификаты no-op.
+
+    Конфиг маяка не читает PEM (inline_certs=false), поэтому no-op
+    generate_host_certs не мешает рендеру config.yaml. Настоящий subprocess
+    nebula-cert в тестах не запускается.
+    """
+    from api import config
+    from api import shared as _shared
+
+    monkeypatch.setattr(_shared, "find_nebula_cert", lambda: "/bin/true")
+
+    def fake_run_ca_cmd(nebula_cert, network_name, ca_dir, passphrase="", **kw):
+        ca_dir.mkdir(parents=True, exist_ok=True)
+        (ca_dir / "ca.crt").write_text("fake-ca")
+        (ca_dir / "ca.key").write_text("fake-key")
+        return type("Res", (), {"returncode": 0, "stderr": ""})()
+
+    monkeypatch.setattr(config, "run_ca_cmd", fake_run_ca_cmd)
+    monkeypatch.setattr(_shared.gen, "generate_host_certs", lambda *a, **k: {"failed": []})
+
+
+def test_create_network_generates_scaffold(client, iso, monkeypatch, tmp_path, real_generate_scaffold):
+    """Создание сети сразу кладёт CA + конфиг маяка в output/<net>/."""
+    from api import config
+
+    monkeypatch.setattr(config, "generate_scaffold", real_generate_scaffold)
+    _stub_nebula_cert(monkeypatch)
+    r = client.post("/api/networks", headers=SUPER, json={"name": "scafnet"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["ok"] is True
+    assert body["name"] == "scafnet"
+    # маяк сгенерирован (имя совпадает с именем сети), ошибок нет
+    assert body["scaffold"]["lighthouses"] == ["scafnet"]
+    assert not body["scaffold"]["errors"]
+    # autouse-фикстура conftest изолировала OUTPUT_DIR в tmp_path/output
+    net_out = tmp_path / "output" / "scafnet"
+    assert (net_out / "ca" / "ca.crt").exists()
+    assert (net_out / "ca" / "ca.key").exists()
+    assert (net_out / "scafnet" / "config.yaml").exists()
+
+
+def test_create_network_calls_generate_scaffold(client, iso, monkeypatch):
+    """create_network зовёт generate_scaffold с именем сети и возвращает статус."""
+    from api import config
+
+    calls = []
+    monkeypatch.setattr(
+        config,
+        "generate_scaffold",
+        lambda name: calls.append(name) or {"lighthouses": [], "hosts": [], "errors": []},
+    )
+    r = client.post("/api/networks", headers=SUPER, json={"name": "wirenet"})
+    assert r.status_code == 200, r.text
+    assert calls == ["wirenet"]
+    assert r.json()["scaffold"] == {"lighthouses": [], "hosts": [], "errors": []}
+
+
+def test_scaffold_failure_does_not_break_creation(client, iso, monkeypatch):
+    """Сбой генерации не роняет создание: сеть в БД, в ответе статус с ошибкой."""
+    from api import config
+
+    def boom(name):
+        raise RuntimeError("nebula-cert сломан")
+
+    monkeypatch.setattr(config, "generate_scaffold", boom)
+    r = client.post("/api/networks", headers=SUPER, json={"name": "badgen"})
+    assert r.status_code == 200, r.text  # создание не роняем
+    body = r.json()
+    assert body["ok"] is True
+    assert body["name"] == "badgen"
+    assert "error" in body["scaffold"]
+    # сеть в БД несмотря на сбой генерации
+    assert repository.get_network_dict("badgen") is not None

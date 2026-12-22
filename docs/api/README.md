@@ -34,6 +34,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/deploy/deploy-single](#post-apideploydeploy-single)
 - [Карта топологии](#topology-map)
   - [GET /api/map/export](#get-apimapexport)
+  - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
 - [Окружение](#environment)
   - [GET /api/env/get](#get-apienvget)
@@ -55,6 +56,11 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/networks](#get-apinetworks)
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
+  - [POST /api/networks/{name}/block](#post-apinetworksnameblock)
+  - [POST /api/networks/{name}/unblock](#post-apinetworksnameunblock)
+- [Глобальные настройки (только супер-админ)](#settings)
+  - [GET /api/settings](#get-apisettings)
+  - [POST /api/settings](#post-apisettings)
 - [GET /api/ping](#get-apiping)
 - [Скоупинг по сети: /api/net/{network}/...](#network-scoping)
 
@@ -103,6 +109,11 @@ Server: `http://127.0.0.1:3000`
 | 39 | POST | `/api/networks` | Создать сеть (строка в `nebula.db`) |
 | 40 | DELETE | `/api/networks/{name}` | Удалить сеть (только супер-админ) |
 | 41 | GET | `/api/flags-status` | Состояние опциональных кнопок (ALLOW_DEPLOY/ALLOW_NETWORKS) |
+| 42 | GET | `/api/settings` | Глобальные настройки + список маяков (только супер-админ) |
+| 43 | POST | `/api/settings` | Обновить глобальные настройки (только супер-админ) |
+| 44 | POST | `/api/networks/{name}/block` | Заблокировать сеть: стоп сервиса на маяке + флаг blocked (только супер-админ) |
+| 45 | POST | `/api/networks/{name}/unblock` | Разблокировать сеть: запуск сервиса на маяке + снятие флага (только супер-админ) |
+| 46 | GET | `/api/map/export-all` | Сводная карта супер-админа: своя сеть + карточки сетей админов (только супер-админ) |
 
 ---
 
@@ -131,11 +142,12 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 
 - Имя сети в пути валидируется: `[a-zA-Z0-9_-]+`, 1-15 символов (лимит IFNAMSIZ=16, tun.dev = <net-name>); иначе 400.
 - Сетевые ресурсы (config, map, certs, deploy, ping, networks) скоупятся по сети.
-- Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (ротация CA), `/api/tokens/*`.
+- Серверные эндпоинты — только супер-админ (403 для админа сети): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (ротация CA), `/api/tokens/*`, `/api/settings` (глобальные настройки).
 - `GET /api/networks` доступен обеим ролям (фильтрация по identity).
 - Хранилище: единственное хранилище — SQLite `nebula.db` (сети, узлы, связи, токены); YAML-файлы больше не создаются — YAML-экспорт рендерится на лету из БД (`GET /api/config/export`, файла на диске нет). Сети создаются через `POST /api/networks`.
 - **Маяк read-only для админа сети:** секция `lighthouse` мастер-конфига для админа сети всегда берётся ИЗ ХРАНИЛИЩА — `POST /api/config`, `POST /api/config/import` и `POST /api/map/import` принудительно игнорируют `lighthouse` в payload админа. Админ сети не может изменить `ssh_target` маяка ни в одной сети. **am_relay маяка принудителен:** `am_relay` маяка ВСЕГДА `true` во всех сетях — принуждение сервера в единой точке записи (`save_validated_config`); ни один путь записи (POST /api/config, POST /api/config/import, POST /api/map/import, любая роль) не может выключить relay на маяке. `am_relay` хостов остаётся выбором (чекбокс в модалке узла).
-- **Единый маяк:** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка с предзаполненными `public_ip`/`ssh_target` из сети default; папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (выводится из имени сети; `ssh_target` содержит только `user@IP`).
+- **Маяк — чёрный ящик для админа сети (приватность):** админ сети НЕ видит чувствительные поля маяка — `public_ip`, `ssh_target`, `ip_local`. Они очищаются на всех путях выдачи: `GET /api/map/export` (карта), `GET /api/config` (секция `lighthouse`), `GET /api/config/export` (YAML-дамп), `GET /api/ping` (цели пинга — для админа маяк пингуется ТОЛЬКО по nebula-адресам, public/local в ключах результата не раскрываются). Единственное действие админа относительно маяка — пинг по nebula-адресу. Супер-админ видит все поля маяка.
+- **Единый маяк:** маяк ОДИН — машина, на которой установлено это приложение. Публичный IP (`public_ip`) и ssh-хост маяка во всех сетях ОДИНАКОВЫ; маяки разных сетей отличаются только nebula IP и портом. При создании сети (`POST /api/networks`) автоматически сидируется маяк-заглушка: `public_ip`/`ssh_target` берутся из маяка, выбранного в глобальной настройке «маяк для новых сетей» (`POST /api/settings`, ключ `new_net_lighthouse`); настройка не задана — из первого маяка с `public_ip` в сети default. Конфиг новой сети фиксирует привязку полем `bound_lighthouse`; СУЩЕСТВУЮЩИЕ сети при смене настройки НЕ перепривязываются. Папка деплоя конфига новой сети на маяке — `/etc/nebula-<имя-сети>` (выводится из имени сети; `ssh_target` содержит только `user@IP`).
 - **Авто-адресация новых сетей:** маяк-заглушка новой сети получает nebula-адресацию, производную от якоря (сети супер-админа): следующая СВОБОДНАЯ подсеть того же префикса (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; коллизии с уже существующими сетями пропускаются. Хост маяка новой сети = base + `ip_suffix` якоря (тот же хост-номер, другая подсеть). Заглушка дополнительно несёт `base_ipv4`/`base_ipv6`. Без якоря — фолбэк `0.0.0.0/32`.
 - **Уникальные порты сетей + именованные сервисы:** listen-порт маяка уникален для каждой сети (две сети на одной машине не делят один UDP-порт). Порт сети супер-админа (default) остаётся 4242; каждая новая сеть автоматически получает первый свободный (4243, 4244, …), ручные порты других сетей уважаются. Systemd-сервис каждой сети именуется `nebula-<имя-сети>.service` (рендер `deploy.sh`; legacy-юнит `nebula.service` удаляется миграцией в `deploy.sh` при следующем деплое; `POST /api/deploy/remove` останавливает именованный сервис текущей сети).
 - **ЖЁСТКИЙ ЗАПРЕТ на пересечение overlay-подсетей + уникальность имён:** overlay-подсети РАЗНЫХ сетей на одном маяке не пересекаются — проверка `ipaddress.ip_network.overlaps()` при `POST /api/networks` и при ЛЮБОМ сохранении конфига (единая точка записи `save_validated_config`: save_config, import_config, import_map); источник подсетей — `base_ipv4`/`base_ipv6`/`nebula_ip` всех узлов (lighthouse + hosts) каждой сети. Пересечение → 400 «ЖЁСТКИЙ ЗАПРЕТ: пересечение overlay-подсетей — <моя> ↔ сеть '<имя>': <чужая>» + рекомендация выбрать другую подсеть. `0.0.0.0`/`::` (фолбэк без якоря) overlay-подсетью не считается. Имена сетей уникальны без учёта регистра: дубль → 409.
@@ -145,7 +157,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - **dev = <net-name>:** имя TUN-интерфейса (tun.dev) = ОТОБРАЖАЕМОЕ имя сети (net-name), БЕЗ префикса `nebula-`. У сети default net-name = `nebula-net` → dev = `nebula-net` (НЕ `nebula-default`, НЕ `nebula-nebula-net`); у net-x/net-y net-name совпадает с внутренним именем → dev = `net-x`/`net-y`. Dev принуждается на сервере при каждом сохранении: POST /api/config выводит dev из net-name ТЕЛА запроса (при переименовании сети dev следует за новым net-name в этом же сохранении; поле Dev в UI readonly и синхронизируется из Net Name). Имя сети ограничено 15 символами при создании (IFNAMSIZ=16: tun.dev = <net-name> = имя TUN-интерфейса).
 - **Деплой маяка — только супер-админ:** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
 - **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
-- **Output per-network:** выходные артефакты изолированы по сетям — именованная сеть пишет `output/<имя-сети>/<узел>/` и свой CA `output/<имя-сети>/ca/`; сеть `default` сохраняет плоскую раскладку `output/<узел>/` (боевые данные не мигрируют). Имя сети «ca» зарезервировано (400); имя, коллидирующее с существующим каталогом `output/<имя>`, отклоняется (409).
+- **Output per-network:** выходные артефакты изолированы по сетям — КАЖДАЯ сеть пишет `output/<net-name>/<узел>/` и свой CA `output/<net-name>/ca/`; имя папки = ОТОБРАЖАЕМОЕ имя сети (net-name), а не внутренний идентификатор (у сети супер-админа внутреннее имя «default», но папка — по net-name, например `output/net-homelab/`; «default» среди папок output нет); плоского корня `output/<узел>/` больше нет. Имя сети «ca» зарезервировано (400); имя, коллидирующее с существующим каталогом `output/<имя>`, отклоняется (409).
 - **Пути pki в конфиге узла = /etc/nebula-<net-name>/:** ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ деплой-путь `/etc/nebula-<net-name>/`, где `<net-name>` — ОТОБРАЖАЕМОЕ имя сети (поле `net-name` конфига), а не внутреннее. У сети default `net-name: nebula-net` → путь `/etc/nebula-nebula-net/`; у net-x/net-y net-name совпадает с внутренним именем. `ssh_target` содержит только `<пользователь>@IP` (путь убран из поля ввода; валидатор требует формат `user@IP`). Единый хелпер `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` используются для pki-путей (`{{REMOTE_DIR}}`) и `NEBULA_DIR` в deploy.sh. ВНИМАНИЕ: `tun.dev` = net-name (см. выше); от ВНУТРЕННЕГО имени сети остаётся только имя systemd-сервиса (`nebula-<внутреннее>.service`).
 
 ---
@@ -691,6 +703,31 @@ curl http://127.0.0.1:3000/api/map/export
 
 </details>
 
+<details id="get-apimapexportall">
+<summary>GET `/api/map/export-all`</summary>
+
+Сводная карта супер-админа: полноценная карта СВОЕЙ сети (`default`) + список сетей админов — одной карточкой каждая (имя + диапазон адресов + привязанный маяк + число узлов + флаг blocked). Доступ только супер-админ. Отдельной кнопки «Сводка» в UI нет: сводный обзор и есть карта супер-админа — на её вкладке сети админов рисуются карточками; клик по карточке открывает карту этой сети.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/map/export-all
+```
+
+**Response `200 OK`:**
+```json
+{
+  "network": {"nodes": [...], "access_links": [...], "cloud": {...}, "routines": 4, "handshakes": {}},
+  "admin_networks": [
+    {"name": "office", "net_name": "office", "subnet": "192.168.11.0/24", "lighthouse": "RU", "nodes": 0, "blocked": false}
+  ]
+}
+```
+
+`network` — полный экспорт своей сети (тот же формат, что `GET /api/map/export`). `admin_networks` — карточки сетей админов: `subnet` — диапазон адресов сети (из base_ipv4 её маяка, префикс /24); `lighthouse` — привязанный маяк в сети супер-админа (`bound_lighthouse`); `blocked` — флаг блокировки. Сеть `default` в `admin_networks` не включается.
+
+**Response `403`:** `{"detail": "super-admin required"}` (админ сети видит свою карту через `GET /api/map/export`).
+
+</details>
+
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>
 
@@ -971,27 +1008,28 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 
 **Response:**
 ```json
-{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}}
+{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}, "blocked": ["office"]}
 ```
 
-`net_names` — отображаемое имя каждой сети (`net-name` из её конфига; fallback — внутреннее имя). Кнопки переключения сетей в UI показывают именно это имя.
+`net_names` — отображаемое имя каждой сети (`net-name` из её конфига; fallback — внутреннее имя). Кнопки переключения сетей в UI показывают именно это имя. `blocked` — список заблокированных сетей (флаг `blocked` в конфиге сети; ставится супер-админом через `POST /api/networks/{name}/block`).
 
 </details>
 
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Создать сеть: строка в `nebula.db` (уникальное имя `[a-zA-Z0-9_-]+`).
+Создать сеть: строка в `nebula.db` (уникальное имя `[a-zA-Z0-9_-]+`). Сразу при создании генерится каркас: CA + сертификат маяка и `config.yaml` ложатся в `output/<net-name>/` — отдельное нажатие Generate не нужно.
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
   -d '{"name": "office"}' http://127.0.0.1:3000/api/networks
 ```
 
-**Response:** `{"ok": true, "name": "office"}`
+**Response:** `{"ok": true, "name": "office", "scaffold": {"lighthouses": ["office"], "hosts": [], "errors": []}}`
 
 - Дубль существующей сети → `409`; имя `default` → `409` (зарезервировано).
 - Админ сети может создать только сеть, привязанную к его токену (иначе `403`).
+- **Сбой генерации каркаса НЕ откатывает создание:** сеть пишется в `nebula.db`, в ответе `scaffold: {"error": "..."}` — повторить генерацию можно через Generate.
 - **Response `403` (если `ALLOW_NETWORKS=false` в `.env`):** `{"detail": "Network creation is disabled. Set ALLOW_NETWORKS=true in .env"}` — создание сетей опционально; `DELETE /api/networks/{name}` этим флагом НЕ гейтится.
 
 </details>
@@ -1006,6 +1044,80 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 ```
 
 **Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** сеть не найдена · **403:** не супер-админ
+
+</details>
+
+<details id="post-apinetworksnameblock">
+<summary>POST `/api/networks/{name}/block`</summary>
+
+Заблокировать сеть админа (только супер-админ): остановить сервис экземпляра сети `nebula-<имя>.service` НА МАЯКЕ этой сети — узлы теряют связь — и поставить флаг `blocked` в конфиг сети (БД; переживает рестарт).
+
+Сервис управляется на маяке: по ssh (`ssh_target` маяка задан) или ЛОКАЛЬНО (маяк = машина менеджера). Сеть `default` блокировке не подлежит (409).
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/block
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": true, "service": "stopped"}` — `service: "absent"`, если юнит не найден (сеть и так не работала — блокировка достигнута).
+**Ошибки:** **403** не супер-админ · **404** сеть не найдена · **409** сеть `default` · **502** команда сервиса завершилась с ошибкой (флаг НЕ ставится).
+
+Разблокировка: `POST /api/networks/{name}/unblock`. Удаление сети — как прежде: `DELETE /api/networks/{name}`.
+
+</details>
+
+<details id="post-apinetworksnameunblock">
+<summary>POST `/api/networks/{name}/unblock`</summary>
+
+Разблокировать сеть (только супер-админ): запустить сервис экземпляра сети `nebula-<имя>.service` на её маяке (по ssh или локально — см. block) и снять флаг `blocked`.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/unblock
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": false, "service": "started"}`
+**Ошибки:** **403** не супер-админ · **404** сеть не найдена · **409** сеть `default` ИЛИ юнит сервиса не найден (сеть не задеплоена — сначала деплой) · **502** команда сервиса завершилась с ошибкой.
+
+</details>
+
+<details id="get-apisettings">
+<summary>GET `/api/settings`</summary>
+
+Глобальные настройки супер-админа (ключ-значение в `nebula.db`, таблица `settings`) + список доступных маяков — узлов-маяков в сети супер-админа (`default`). Доступ только супер-админ.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
+```
+
+**Response `200 OK`:**
+```json
+{
+  "new_net_lighthouse": "lh-2",
+  "lighthouses": [
+    {"name": "RU", "public_ip": "203.0.113.10"},
+    {"name": "lh-2", "public_ip": "203.0.113.11"}
+  ]
+}
+```
+
+`new_net_lighthouse` — имя маяка в сети супер-админа, на котором создаются НОВЫЕ сети (пустая строка — настройка не задана, новые сети получают авто-деривацию). СУЩЕСТВУЮЩИЕ сети не перепривязываются: настройка действует только при создании сети.
+
+**Response `403`:** `{"detail": "super-admin required"}` (админ сети)
+
+</details>
+
+<details id="post-apisettings">
+<summary>POST `/api/settings`</summary>
+
+Обновить глобальные настройки (только супер-админ). Тело: `{"new_net_lighthouse": "<имя маяка>"}` — пустая строка сбрасывает настройку (новые сети возвращаются к авто-деривации). Имя маяка обязано существовать в секции `lighthouse` сети `default` — иначе 400.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
+  -d '{"new_net_lighthouse": "lh-2"}' http://127.0.0.1:3000/api/settings
+```
+
+**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2"}` · **400:** маяк не найден в сети супер-админа · **403:** не супер-админ
+
+При создании сети (`POST /api/networks`) маяк-заглушка новой сети берёт `public_ip`/`ssh_target` из выбранного маяка; в конфиг новой сети пишется `bound_lighthouse` (к какой маяку сеть привязана).
 
 </details>
 

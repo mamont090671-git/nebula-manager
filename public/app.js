@@ -47,7 +47,7 @@ let NETWORK_LIST = [];
 // пользователя 2026-12-12: ВСЕ кнопки переключения сетей показывают ИМЯ СЕТИ,
 // которое она показывает; «default» как надпись — нет. Ключ — внутреннее имя.
 let NET_NAMES = {};
-const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory'];
+const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory', '/api/settings'];
 function scopedUrl(url) {
   if (!url.startsWith('/api/')) return url;
   if (SERVER_LEVEL_PREFIXES.some(p => url.startsWith(p))) return url;
@@ -101,6 +101,7 @@ function submitToken() {
 // Роль приходит с сервера (GET /api/networks → {role}); скрытие кнопок —
 // только косметика, принуждение выполняется на бэкенде.
 let SERVER_ROLE = 'super';
+let BLOCKED_NETS = []; // заблокированные сети (GET /api/networks → blocked)
 async function loadServerRole() {
   try {
     const res = await apiFetch('/api/networks');
@@ -109,6 +110,7 @@ async function loadServerRole() {
       SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
       NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
       NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
+      BLOCKED_NETS = (d && Array.isArray(d.blocked)) ? d.blocked : [];
     }
   } catch (e) { /* 401 обрабатывает apiFetch */ }
   renderNetTabs();
@@ -177,6 +179,7 @@ async function refreshNetworksModal() {
     SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
     NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
     NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
+    BLOCKED_NETS = (d && Array.isArray(d.blocked)) ? d.blocked : [];
     renderNetTabs();
     let html = '';
     if (NETWORK_LIST.length) {
@@ -186,8 +189,14 @@ async function refreshNetworksModal() {
         if (n === 'default') {
           return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">default</span><span style="color:var(--text-dim);font-size:12px">сеть супер-админа — админ-токены не выдаются</span></div>';
         }
+        // Block/Unblock — только супер-админ (бэкенд всё равно вернёт 403)
+        const isBlocked = BLOCKED_NETS.includes(n);
+        const blockBtn = isBlocked
+          ? '<button onclick="unblockNetwork(\'' + n + '\')">Unblock</button>'
+          : '<button onclick="blockNetwork(\'' + n + '\')">Block</button>';
+        const blockedMark = isBlocked ? '<span style="color:var(--red);font-size:11px;font-weight:600">BLOCKED</span>' : '';
         const del = '<button onclick="deleteNetwork(\'' + n + '\')">Delete</button>';
-        return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span><button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + del + '</div>';
+        return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span>' + blockedMark + '<button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + blockBtn + del + '</div>';
       }).join('');
     } else {
       html += '<div style="color:var(--text-dim)">No networks</div>';
@@ -219,6 +228,7 @@ async function createNetwork() {
       input.value = '';
       await loadServerRole();
       await refreshNetworksModal();
+      loadMap();
       showStatus('Network created: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));
@@ -236,6 +246,35 @@ async function deleteNetwork(name) {
       await refreshNetworksModal();
       showStatus('Network deleted: ' + name, true);
       loadMap();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function blockNetwork(name) {
+  if (!await showConfirm('Block network', 'Block network "' + name + '"? Its Nebula service will be stopped on the lighthouse — nodes will lose connectivity. Unblock is available later.')) return;
+  try {
+    const res = await apiFetch('/api/networks/' + encodeURIComponent(name) + '/block', { method: 'POST' });
+    if (res.ok) {
+      await loadServerRole();
+      await refreshNetworksModal();
+      loadMap();
+      showStatus('Network blocked: ' + name, true);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function unblockNetwork(name) {
+  try {
+    const res = await apiFetch('/api/networks/' + encodeURIComponent(name) + '/unblock', { method: 'POST' });
+    if (res.ok) {
+      await loadServerRole();
+      await refreshNetworksModal();
+      loadMap();
+      showStatus('Network unblocked: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));
       showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
@@ -483,6 +522,17 @@ function loadViewport() {
 }
 
 let dragNode = null, dragOffX = 0, dragOffY = 0;
+// Сводная карта: карточки сетей админов на карте супер-админа
+let SUMMARY_NETS = []; // GET /api/map/export-all → admin_networks
+let NET_CARD_POS = {}; // {имя-сети: {x, y}} — позиции карточек (localStorage)
+let dragNetCard = null, dragNetOff = { x: 0, y: 0 }, netCardStart = null, netCardMoved = false;
+const NET_CARD_W = 300, NET_CARD_H = 130;
+function loadNetCardPos() {
+  try { NET_CARD_POS = JSON.parse(localStorage.getItem('nm-net-card-pos')) || {}; } catch { NET_CARD_POS = {}; }
+}
+function saveNetCardPos() {
+  try { localStorage.setItem('nm-net-card-pos', JSON.stringify(NET_CARD_POS)); } catch {}
+}
 let panStart = null, isPanning = false;
 let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
@@ -800,8 +850,23 @@ function copyRotatedToken() {
 // ═══════════════════════════════════════════
 async function loadMap() {
   try {
-    const res = await apiFetch('/api/map/export');
-    const data = await res.json();
+    // Сводный режим: у супер-админа на вкладке СВОЕЙ сети — полноценная
+    // карта + карточки сетей админов (GET /api/map/export-all). Остальные
+    // вкладки и не-супер — обычная карта одной сети.
+    const summaryMode = SERVER_ROLE === 'super' && ACTIVE_NETWORK === 'default';
+    let data;
+    if (summaryMode) {
+      const res = await apiFetch('/api/map/export-all');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const all = await res.json();
+      SUMMARY_NETS = (all && all.admin_networks) || [];
+      data = (all && all.network) || {};
+      loadNetCardPos();
+    } else {
+      const res = await apiFetch('/api/map/export');
+      data = await res.json();
+      SUMMARY_NETS = [];
+    }
     nodes = (data.nodes || []).map(n => ({
       ...n,
       label: toASCII(n.label || n.name || 'node'),
@@ -918,6 +983,7 @@ function restoreFromLocalStorage() {
 // ═══════════════════════════════════════════
 function renderAll() {
   renderNodes();
+  renderNetCards();
   renderCloud();
   renderAccessLinks();
   renderAccessPanel();
@@ -1052,7 +1118,7 @@ function createLinkDelButton(NS, cmx, cmy, tooltip, onClick) {
 function renderAccessLinks() {
   svgLayer.innerHTML = '';
   const serviceConns = computeServiceConnections();
-  if (!accessLinks.length && !serviceConns.length) return;
+  if (!accessLinks.length && !serviceConns.length && !SUMMARY_NETS.length) return;
   const NS = 'http://www.w3.org/2000/svg';
   const downColor = cssVar('--text-dim'); // серый мёртвой связи (конц недоступен)
   // Маркерные наконечники стрелок для каждого цвета (включая сервисные и серый)
@@ -1270,11 +1336,51 @@ function renderAccessLinks() {
 
     svgLayer.appendChild(group);
   });
+
+  // Сводная карта: пунктир от карточки сети к её маяку (цвет сервиса)
+  if (SUMMARY_NETS.length) {
+    const lhByLabel = {};
+    nodes.forEach(n => { if (n.is_lh) lhByLabel[n.label] = n; });
+    SUMMARY_NETS.forEach(net => {
+      const pos = NET_CARD_POS[net.name];
+      const lh = lhByLabel[net.lighthouse];
+      if (!pos || !lh) return;
+      const src = { x: pos.x, y: pos.y + NET_CARD_H / 2 };
+      const tgt = getConnPoint(lh.id, 'right');
+      const dx = tgt.x - src.x, dy = tgt.y - src.y;
+      let c1x = src.x, c1y = src.y, c2x = tgt.x, c2y = tgt.y;
+      if (Math.abs(dx) > Math.abs(dy)) { c1x = src.x + dx * 0.4; c2x = tgt.x - dx * 0.4; }
+      else { c1y = src.y + dy * 0.4; c2y = tgt.y - dy * 0.4; }
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', `M${src.x},${src.y} C${c1x},${c1y} ${c2x},${c2y} ${tgt.x},${tgt.y}`);
+      path.setAttribute('stroke', SERVICE_COLOR);
+      path.setAttribute('stroke-width', '2');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke-dasharray', '6,4');
+      path.setAttribute('opacity', '0.85');
+      path.setAttribute('marker-end', 'url(#arrow-service)');
+      path.setAttribute('pointer-events', 'none');
+      svgLayer.appendChild(path);
+    });
+  }
 }
 
 // ═══════════════════════════════════════════
 //  ACCESS PANEL (панель связей-доступа по фокус-узлу)
 // ═══════════════════════════════════════════
+
+// Вид СЕТИ АДМИНА: админ сети всегда в сети админа (у него ACTIVE_NETWORK
+// остаётся 'default' — вкладки сетей только у супер-админа), супер-админ —
+// когда ACTIVE_NETWORK != 'default'.
+function isAdminNetworkView() {
+  return SERVER_ROLE === 'network' || ACTIVE_NETWORK !== 'default';
+}
+
+// Маяк СЕТИ АДМИНА: у админа только пинг, доступа нет.
+// Зеркало admin_net_lh генератора. Для такого маяка скрываем UI выдачи доступа.
+function isAdminNetLighthouse(n) {
+  return !!(n && n.is_lh && isAdminNetworkView());
+}
 
 // Сервисный авто-доступ A→B — UI-эвристика по сервисной модели бэкенда
 // (build_inbound_rules_for_node, config/generator.py). Общие группы
@@ -1288,9 +1394,15 @@ function groupReachable(aLabel, bLabel) {
   // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   if (b.is_lh) {
-    // Маяк: только админ (group: admin) → any. 80/443 убраны — веб-порты не
-    // протокол Nebula (discovery/handshake идут по UDP listen.port), не-админу
-    // к маяку доступа нет.
+    // Маяк СЕТИ АДМИНА (isAdminNetworkView): админ — ТОЛЬКО ПИНГ (icmp),
+    // доступа к портам нет. Зеркало admin_net_lh в генераторе: маяк сети админа —
+    // машина супер-админа, у сети админа к нему доступа нет (только пинг).
+    // У админа сети ACTIVE_NETWORK остаётся 'default' — поэтому проверка через SERVER_ROLE.
+    if (isAdminNetworkView()) {
+      return aGroups.includes('admin') && !deny ? { pingOnly: true, proto: 'icmp' } : null;
+    }
+    // Маяк сети супер-админа (default): только админ (group: admin) → any.
+    // 80/443 убраны — веб-порты не протокол Nebula, не-админу к маяку доступа нет.
     return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : null;
   }
   // Админ-доступ к B (если не выключен флагом admin_access и нет deny-связи)
@@ -1313,12 +1425,25 @@ function groupReachable(aLabel, bLabel) {
 // групп Nebula широкие), deny исключает только per-node allow-связь.
 function effectiveAccess(aLabel, bLabel) {
   const reach = groupReachable(aLabel, bLabel);
-  if (reach) return { allowed: true, ports: reach.ports };
+  if (reach) return reach.pingOnly ? { allowed: true, pingOnly: true, proto: 'icmp' } : { allowed: true, ports: reach.ports };
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
-  if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
+  if (allow && !deny) {
+    // Маяк СЕТИ АДМИНА — чёрный ящик: allow-связь не даёт доступ — зеркало
+    // генератора (admin_net_lh: только icmp-правило, никаких per-node host-правил).
+    const b = nodes.find(n => n.label === bLabel);
+    if (isAdminNetLighthouse(b)) return { allowed: true, pingOnly: true, proto: 'icmp' };
+    return { allowed: true, ports: allow.ports || 'any' };
+  }
   if (deny) return { allowed: false, explicit: true };
   return { allowed: false, explicit: false };
+}
+
+// Настоящий доступ (не ping-only): пинг (icmp) — не доступ к портам.
+// Счётчик «acc» на карточках узлов считает только настоящий доступ.
+function hasRealAccess(aLabel, bLabel) {
+  const r = effectiveAccess(aLabel, bLabel);
+  return r.allowed && !r.pingOnly;
 }
 
 // D8: авто-связи админа — ЯВНЫЕ стрелки админ->узел в accessLinks. Админ
@@ -1331,12 +1456,15 @@ function pushAdminLink(from, to) {
 }
 function syncAdminLinks(node) {
   const isAdmin = n => (n.groups || []).includes('admin');
+  // Маяк сети админа (isAdminNetworkView): админ-связь allow any/any не
+  // создаём — у сети админа к маяку только пинг, доступа нет (зеркало генератора).
+  const adminNetLh = n => n.is_lh && isAdminNetworkView();
   if (isAdmin(node)) {
-    // узел — админ: он должен видеть все обычные узлы
+    // узел — админ: он должен видеть все обычные узлы (кроме маяка сети админа)
     nodes.forEach(other => {
-      if (other.id !== node.id && !isAdmin(other)) pushAdminLink(node.label, other.label);
+      if (other.id !== node.id && !isAdmin(other) && !adminNetLh(other)) pushAdminLink(node.label, other.label);
     });
-  } else if (node.admin_access !== false) {
+  } else if (node.admin_access !== false && !adminNetLh(node)) {
     // узел обычный и админ-доступ включён: админ-узлы должны его видеть
     nodes.forEach(other => {
       if (other.id !== node.id && isAdmin(other)) pushAdminLink(other.label, node.label);
@@ -1365,6 +1493,11 @@ function renderAccessPanel() {
   });
 
   const portsTxt = p => (p === 'any' ? 'any port' : p);
+  // pingOnly (маяк сети админа): вместо портов — «ping only»; кнопка deny скрыта —
+  // пинг есть всегда (константа генератора), это не переключаемый доступ.
+  const accessTxt = a => (a.pingOnly ? 'ping only (icmp)' : portsTxt(a.ports));
+  const denyBtn = (from, to) =>
+    '<button class="deny" data-act="revoke" data-from="' + from + '" data-to="' + to + '">deny</button>';
   let html = '<h2>' + esc(n.label) + '</h2>' +
     '<div class="sub">' + esc(n.ip_nebula || n.ip_public || '—') +
     (n.groups && n.groups.length ? ' · ' + esc(n.groups.join(', ')) : ' · no groups') + '</div>';
@@ -1374,8 +1507,8 @@ function renderAccessPanel() {
   canTo.forEach(c => {
     html += '<div class="access-row"><span class="dot green"></span>' +
       '<span class="name">' + esc(c.o.label) + '</span>' +
-      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
-      '<button class="deny" data-act="revoke" data-from="' + n.label + '" data-to="' + c.o.label + '">deny</button></div>';
+      '<span class="ports">' + accessTxt(c.a) + '</span>' +
+      (c.a.pingOnly ? '' : denyBtn(n.label, c.o.label)) + '</div>';
   });
   html += '</div>';
 
@@ -1384,8 +1517,8 @@ function renderAccessPanel() {
   canFrom.forEach(c => {
     html += '<div class="access-row"><span class="dot green"></span>' +
       '<span class="name">' + esc(c.o.label) + '</span>' +
-      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
-      '<button class="deny" data-act="revoke" data-from="' + c.o.label + '" data-to="' + n.label + '">deny</button></div>';
+      '<span class="ports">' + accessTxt(c.a) + '</span>' +
+      (c.a.pingOnly ? '' : denyBtn(c.o.label, n.label)) + '</div>';
   });
   html += '</div>';
 
@@ -1400,10 +1533,13 @@ function renderAccessPanel() {
   }
 
   const others = nodes.filter(o => o.id !== n.id);
-  html += '<div class="panel-section"><h3>Grant access to me</h3>' +
-    '<div class="grant-row"><select id="grant-select">' +
-    others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
-    '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+  // Маяк только-пинг (сеть админа): выдавать доступ некому — секцию прячем.
+  if (!isAdminNetLighthouse(n)) {
+    html += '<div class="panel-section"><h3>Grant access to me</h3>' +
+      '<div class="grant-row"><select id="grant-select">' +
+      others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
+      '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+  }
 
   html += '<div class="default-note">' + blocked + ' more connections denied by default (no shared access, no explicit rules).</div>';
 
@@ -1478,9 +1614,10 @@ function renderNodes() {
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target && !lh_readonly) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
-    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа)
-    const accOut = nodes.filter(o => o.id !== n.id && effectiveAccess(n.label, o.label).allowed).length;
-    const accIn = nodes.filter(o => o.id !== n.id && effectiveAccess(o.label, n.label).allowed).length;
+    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа).
+    // Считаем только НАСТОЯЩИЙ доступ: ping-only (маяк сети админа) — не доступ к портам.
+    const accOut = nodes.filter(o => o.id !== n.id && hasRealAccess(n.label, o.label)).length;
+    const accIn = nodes.filter(o => o.id !== n.id && hasRealAccess(o.label, n.label)).length;
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
     if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);
@@ -1615,6 +1752,59 @@ function updateMinimap() {
 // ═══════════════════════════════════════════
 //  MOUSE EVENTS
 // ═══════════════════════════════════════════
+// ═══════════════════════════════════════════
+//  СВОДНАЯ КАРТА: карточки сетей админов на карте супер-админа
+//  Клик по карточке — открыть карту этой сети; драг — перемещение (позиция
+//  сохраняется в localStorage); Block/Unblock — эндпоинты P3.
+// ═══════════════════════════════════════════
+function renderNetCards() {
+  canvas.querySelectorAll('.net-card').forEach(el => el.remove());
+  if (!SUMMARY_NETS.length) return;
+  SUMMARY_NETS.forEach((net, i) => {
+    if (!NET_CARD_POS[net.name]) {
+      // Дефолтная позиция — правее узлов своей сети, столбиком
+      const maxX = nodes.length ? Math.max(...nodes.map(n => n.x)) : 0;
+      NET_CARD_POS[net.name] = { x: snap(maxX + 420), y: snap(80 + i * 180) };
+    }
+    const pos = NET_CARD_POS[net.name];
+    const el = document.createElement('div');
+    el.className = 'net-card' + (net.blocked ? ' blocked' : '');
+    el.dataset.net = net.name;
+    el.style.left = pos.x + 'px';
+    el.style.top = pos.y + 'px';
+    el.innerHTML = `
+      <div class="nc-head"><span class="nc-name">${esc(net.net_name || net.name)}</span><span class="nc-tag">admin network</span></div>
+      <div class="nc-sub">${esc(net.subnet || '—')}</div>
+      <div class="nc-lh">lighthouse: <b>${esc(net.lighthouse || '—')}</b> · nodes: ${net.nodes || 0}</div>
+      ${net.blocked ? '<div class="nc-blocked-mark">BLOCKED · instance service stopped</div>' : ''}
+      <div class="nc-actions">
+        ${net.blocked
+          ? `<button class="nc-unblock" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); unblockNetwork('${net.name}')">Unblock</button>`
+          : `<button class="nc-block" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); blockNetwork('${net.name}')">Block</button>`}
+        <button onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); setActiveNetwork('${net.name}')">Open map</button>
+        <button class="nc-del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNetwork('${net.name}')">Delete</button>
+      </div>`;
+    el.addEventListener('mousedown', e => onNetCardMouseDown(e, net));
+    el.addEventListener('click', e => {
+      if (netCardMoved) { netCardMoved = false; return; }
+      if (e.target.closest('button')) return;
+      setActiveNetwork(net.name);
+    });
+    canvas.appendChild(el);
+  });
+}
+
+function onNetCardMouseDown(e, net) {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault(); e.stopPropagation();
+  const wp = screenToWorld(e.clientX, e.clientY);
+  const pos = NET_CARD_POS[net.name] || { x: 0, y: 0 };
+  dragNetCard = net;
+  netCardMoved = false;
+  netCardStart = { x: wp.x, y: wp.y };
+  dragNetOff = { x: wp.x - pos.x, y: wp.y - pos.y };
+}
+
 function onNodeMouseDown(e, node) {
   if (linkMode || e.button !== 0) return;
   e.preventDefault(); e.stopPropagation();
@@ -1629,7 +1819,7 @@ function onNodeMouseDown(e, node) {
 }
 
 wrap.addEventListener('mousedown', e => {
-  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
+  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.net-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
   panStart = { x: e.clientX - panX, y: e.clientY - panY };
   isPanning = true;
   selectedNodeId = null;
@@ -1653,6 +1843,21 @@ document.addEventListener('mousemove', e => {
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
     renderAccessLinks(); updateMinimap();
+    return;
+  }
+  if (dragNetCard) {
+    e.preventDefault();
+    const wp = screenToWorld(e.clientX, e.clientY);
+    if (!netCardMoved && netCardStart && (Math.abs(wp.x - netCardStart.x) > 4 || Math.abs(wp.y - netCardStart.y) > 4)) netCardMoved = true;
+    if (netCardMoved) {
+      const nx = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - dragNetOff.x))),
+        ny = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - dragNetOff.y)));
+      NET_CARD_POS[dragNetCard.name] = { x: nx, y: ny };
+      const el = canvas.querySelector(`.net-card[data-net="${dragNetCard.name}"]`);
+      if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
+      renderAccessLinks(); updateMinimap();
+    }
+    return;
   }
 });
 
@@ -1667,21 +1872,28 @@ document.addEventListener('mouseup', e => {
         const srcLabel = resolveLabel(linkSourceNode);
         const tgtLabel = resolveLabel(targetId);
         if (srcLabel && tgtLabel && srcLabel !== tgtLabel) {
-          const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
-          if (exists) {
-            showStatus('Access link already exists', false);
+          // Маяк СЕТИ АДМИНА — чёрный ящик: связь-доступа к нему не создаём —
+          // зеркало генератора (admin_net_lh: только icmp-правило, без host-правил).
+          const tgtNode = nodes.find(n => n.label === tgtLabel);
+          if (isAdminNetLighthouse(tgtNode)) {
+            showStatus('Lighthouse is ping-only — access link not created', false);
           } else {
-            accessLinks.push({
-              id: crypto.randomUUID(),
-              from: srcLabel,
-              to: tgtLabel,
-              action: 'allow',
-              ports: 'any',
-              proto: 'any',
-            });
-            saveMap();
-            renderAll();
-            showStatus('Access link created', true);
+            const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
+            if (exists) {
+              showStatus('Access link already exists', false);
+            } else {
+              accessLinks.push({
+                id: crypto.randomUUID(),
+                from: srcLabel,
+                to: tgtLabel,
+                action: 'allow',
+                ports: 'any',
+                proto: 'any',
+              });
+              saveMap();
+              renderAll();
+              showStatus('Access link created', true);
+            }
           }
         }
       }
@@ -1694,6 +1906,9 @@ document.addEventListener('mouseup', e => {
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) el.classList.remove('dragging');
     saveMap(); dragNode = null;
+  }
+  if (dragNetCard) {
+    saveNetCardPos(); dragNetCard = null; netCardStart = null;
   }
   saveViewport();
 });
@@ -2595,6 +2810,47 @@ async function openNetSettings() {
     // CA passphrase — не храним в браузере, поле пустое
     // Пользователь вводит при необходимости генерации/сохранения
     document.getElementById('ns-ca-passphrase').value = '';
+    // Прозрачность карточек — глобальная настройка (localStorage), дефолт 100
+    const _alphaEl = document.getElementById('ns-node-alpha');
+    if (_alphaEl) {
+      const _savedAlpha = localStorage.getItem('nm-node-alpha');
+      _alphaEl.value = _savedAlpha === null ? 100 : _savedAlpha;
+    }
+    // «Маяк для новых сетей» — поле ТОЛЬКО супер-админа (глобальная настройка,
+    // не сетевой конфиг): видимость по роли + заполнение из /api/settings
+    const _lhField = document.getElementById('ns-lh-field');
+    if (_lhField) _lhField.style.display = SERVER_ROLE === 'super' ? '' : 'none';
+    if (SERVER_ROLE === 'super') {
+      try {
+        const _sRes = await apiFetch('/api/settings');
+        if (_sRes.ok) {
+          const _sd = await _sRes.json();
+          const _sel = document.getElementById('ns-lh-new');
+          _sel.innerHTML = '';
+          const _auto = document.createElement('option');
+          _auto.value = '';
+          _auto.textContent = 'Auto (derive from default network)';
+          _sel.appendChild(_auto);
+          (_sd.lighthouses || []).forEach(lh => {
+            const _o = document.createElement('option');
+            _o.value = lh.name;
+            _o.textContent = lh.name + (lh.public_ip ? ' (' + lh.public_ip + ')' : '');
+            _sel.appendChild(_o);
+          });
+          const _cur = _sd.new_net_lighthouse || '';
+          _sel.value = _cur;
+          // Сохранённый маяк отсутствует в списке (удалён) — добавить опцию,
+          // чтобы значение не потерялось молча
+          if (_cur && _sel.value !== _cur) {
+            const _o = document.createElement('option');
+            _o.value = _cur;
+            _o.textContent = _cur;
+            _sel.appendChild(_o);
+            _sel.value = _cur;
+          }
+        }
+      } catch (e) { /* 401 обрабатывает apiFetch */ }
+    }
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
@@ -2605,6 +2861,23 @@ function closeNetSettings() {
   document.getElementById('net-settings-modal').classList.remove('open');
   currentNetSettings = null;
 }
+
+// ── Прозрачность карточек: глобальная UI-настройка (localStorage nm-node-alpha,
+// дефолт 100). Применяется ЖИВО на input — не часть сетевого конфига,
+// в saveNetSettings не входит. Значение до применения читается head-скриптом
+// index.html (без FOUC до загрузки app.js).
+function applyNodeAlpha(raw) {
+  const v = parseInt(raw, 10);
+  if (isNaN(v)) return;
+  const clamped = Math.max(0, Math.min(100, v));
+  document.documentElement.style.setProperty('--node-bg-alpha', clamped / 100);
+  try {
+    localStorage.setItem('nm-node-alpha', String(clamped));
+  } catch (e) {
+    /* localStorage недоступен — значение живёт до перезагрузки */
+  }
+}
+document.getElementById('ns-node-alpha')?.addEventListener('input', e => applyNodeAlpha(e.target.value));
 
 async function saveNetSettings() {
   if (!currentNetSettings) return;
@@ -2649,6 +2922,31 @@ async function saveNetSettings() {
     trigger_buffer: hs_trigger_buffer,
     query_buffer: hs_query_buffer,
   };
+
+  // «Маяк для новых сетей» — глобальная настройка супер-админа (НЕ сетевой
+  // конфиг): отдельное сохранение через /api/settings. Поле видно только
+  // супер-админу. Ошибка сохранения — прерываем (пользователь исправит выбор
+  // и нажмёт Save повторно).
+  if (SERVER_ROLE === 'super') {
+    const _lhSel = document.getElementById('ns-lh-new');
+    if (_lhSel) {
+      try {
+        const _lhRes = await apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ new_net_lighthouse: _lhSel.value }),
+        });
+        if (!_lhRes.ok) {
+          const _lhErr = await _lhRes.json().catch(() => ({}));
+          showStatus('Lighthouse setting error: ' + (_lhErr.detail || ('HTTP ' + _lhRes.status)), false);
+          return;
+        }
+      } catch (e) {
+        showStatus('Failed to save lighthouse setting: ' + e.message, false);
+        return;
+      }
+    }
+  }
 
   // CA passphrase — сохранить в .env
   const pp = document.getElementById('ns-ca-passphrase').value.trim();

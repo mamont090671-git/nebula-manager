@@ -56,15 +56,42 @@ def render_gateway_setup(
     return script
 
 
+# Чувствительные поля маяка, не показываемые админу сети. Маяк — чёрный ящик:
+# пинг да, доступ нет (публичный адрес / SSH-цель админу скрыты).
+_SENSITIVE_LH_FIELDS = ("ssh_target", "public_ip", "ip_local")
+
+
+def _sanitize_config(data: dict, is_admin: bool) -> dict:
+    """Санитизация сетевого конфига для выдачи — единая точка get_config / export_config.
+
+    - ca_passphrase убирается у всех (никогда не покидает сервер);
+    - админу сети обнуляются чувствительные поля маяка (ssh_target/public_ip/ip_local) —
+      маяк чёрный ящик: пинг да, доступ нет.
+    Возвращает копию — оригинал (словарь репозитория) не мутируем.
+    """
+    data = dict(data)
+    data.pop("ca_passphrase", None)
+    if is_admin:
+        lh = data.get("lighthouse")
+        if isinstance(lh, dict):
+            data["lighthouse"] = {
+                name: (
+                    {k: ("" if k in _SENSITIVE_LH_FIELDS else v) for k, v in entry.items()}
+                    if isinstance(entry, dict)
+                    else entry
+                )
+                for name, entry in lh.items()
+            }
+    return data
+
+
 @router.get("")
-def get_config():
+def get_config(request: Request):
     """Get master config (БД — единственное хранилище)."""
     data = shared._read_network_config(shared.current_network())
     if not data:
         raise HTTPException(status_code=404, detail="Network config not found")
-    data = dict(data)  # копия — не мутируем словарь репозитория
-    data.pop("ca_passphrase", None)
-    return data
+    return _sanitize_config(data, shared.is_network_admin(request))
 
 
 @router.post("")
@@ -81,10 +108,16 @@ def save_config(data: dict, request: Request):
     # переименовании сети в этом же POST). Фолбэк — current_net_name(), если
     # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
     data["dev"] = str(data.get("net-name") or "").strip() or shared.current_net_name()
+    old_net_name = shared.current_net_name()  # до сохранения — старый net-name
     try:
         shared.save_validated_config(data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
+    # Выходная папка = net_name: при переименовании сети переносим папку, иначе
+    # старая папка с CA осиротела бы → новый CA убил бы сертификаты узлов.
+    new_net_name = str(data.get("net-name") or "").strip()
+    if new_net_name and new_net_name != old_net_name:
+        shared.rename_output_dir(old_net_name, new_net_name)
     return {"ok": True, "message": "Config saved"}
 
 
@@ -122,6 +155,19 @@ async def generate_configs(request: Request):
     result = await asyncio.to_thread(_generate_configs_impl, body, shared.is_network_admin(request))
     logger.info(f"Config generation completed: user={identity}, nodes={result.get('generated', 0)}")
     return result
+
+
+def generate_scaffold(network_name: str) -> dict:
+    """Каркас новой сети: CA + сертификаты и config.yaml маяка в output/<net-name>/.
+
+    Вызывается из create_network сразу после записи сети в БД — маяк новой сети
+    готов к деплою без отдельного нажатия Generate. Ставит current_network на
+    новую сеть (выполняется в thread pool — ContextVar не течёт в контекст
+    основного запроса). Ошибки пробрасывает вызывающему: сбой генерации не должен
+    ронять создание сети (создавший вернёт статус в ответе).
+    """
+    shared.set_current_network(network_name)
+    return _generate_configs_impl({}, False)
 
 
 def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
@@ -239,7 +285,11 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
-    net_name = shared.current_net_name()
+    net_name = shared.resolve_net_name()
+    # Сеть админа = внутреннее имя сети != default (своя сеть супер-админа — default).
+    # Для маяка такой сети в firewall НЕ генерируется админ-правило group: admin → any:
+    # маяк — машина супер-админа, у сети админа к нему доступа нет (только пинг).
+    is_admin_network = shared.current_network() != "default"
     network_dev = config.get("dev") or net_name
     # routines: глобальная настройка сети (многопоточность обработки пакетов, только Linux)
     routines = config.get("routines", 4)
@@ -278,6 +328,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 all_nodes=all_nodes,
                 access_links=access_links,
                 network_name=net_name,
+                is_admin_network=is_admin_network,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
                 hs_retries=_hs.get("retries", 10),
@@ -318,6 +369,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 all_nodes=all_nodes,
                 access_links=access_links,
                 network_name=net_name,
+                is_admin_network=is_admin_network,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
                 hs_retries=_hs.get("retries", 10),
@@ -469,16 +521,19 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
 
 @router.get("/export")
-def export_config():
+def export_config(request: Request):
     """Download network config (YAML, рендер из БД).
 
     БД — единственное хранилище; YAML рендерится на лету из БД.
+    Админу сети обнуляются чувствительные поля маяка (та же маскировка, что в
+    get_config): маяк — чёрный ящик, пинг да, доступ нет. Супер-админу — полный дамп.
     """
     from api.repository import get_network_dict
 
     data = get_network_dict(shared.current_network())
     if data is None:
         raise HTTPException(status_code=404, detail="Network config not found")
+    data = _sanitize_config(data, shared.is_network_admin(request))
     rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
     return Response(
         content=rendered,

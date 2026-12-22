@@ -4,7 +4,7 @@ import logging
 import re
 import subprocess
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
 from . import shared
 
@@ -22,33 +22,43 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 
 
-def collect_ping_targets(config: dict) -> list[str]:
+def collect_ping_targets(config: dict, is_admin: bool = False) -> list[str]:
     """Собрать все IPv4/IPv6-адреса из карточек узлов.
 
     Источники на каждый узел: nebula_ip.ipv4/ipv6 (dict) или nebula_ip
     (строка), public_ip / ip_public, ip_local. Пустые пропускаются,
     CIDR-префикс срезается, дубли убираются с сохранением порядка.
+
+    Для админа сети маяк пингуется ТОЛЬКО по nebula-адресам: public_ip и
+    ip_local маяка не раскрываются — иначе публичный адрес маяка утекал бы
+    ключами ответа /api/ping (требование: админ не видит публичный адрес
+    маяка; маяк для админа — только пинг). Узлы-хосты админа — без ограничений.
     """
     targets: list[str] = []
     seen: set[str] = set()
-    nodes = {**(config.get("lighthouse") or {}), **(config.get("hosts") or {})}
-    for node in nodes.values():
-        if not isinstance(node, dict):
-            continue
-        candidates = []
-        nebula_ip = node.get("nebula_ip")
-        if isinstance(nebula_ip, dict):
-            candidates.append(nebula_ip.get("ipv4", ""))
-            candidates.append(nebula_ip.get("ipv6", ""))
-        elif isinstance(nebula_ip, str):
-            candidates.append(nebula_ip)
-        candidates.append(node.get("public_ip", "") or node.get("ip_public", ""))
-        candidates.append(node.get("ip_local", ""))
-        for raw in candidates:
-            addr = str(raw or "").strip().split("/")[0]
-            if addr and addr not in seen and _SAFE_TARGET_RE.match(addr):
-                seen.add(addr)
-                targets.append(addr)
+    sections = (
+        ("lighthouse", config.get("lighthouse") or {}),
+        ("hosts", config.get("hosts") or {}),
+    )
+    for section_name, section in sections:
+        for node in section.values():
+            if not isinstance(node, dict):
+                continue
+            candidates = []
+            nebula_ip = node.get("nebula_ip")
+            if isinstance(nebula_ip, dict):
+                candidates.append(nebula_ip.get("ipv4", ""))
+                candidates.append(nebula_ip.get("ipv6", ""))
+            elif isinstance(nebula_ip, str):
+                candidates.append(nebula_ip)
+            if not (is_admin and section_name == "lighthouse"):
+                candidates.append(node.get("public_ip", "") or node.get("ip_public", ""))
+                candidates.append(node.get("ip_local", ""))
+            for raw in candidates:
+                addr = str(raw or "").strip().split("/")[0]
+                if addr and addr not in seen and _SAFE_TARGET_RE.match(addr):
+                    seen.add(addr)
+                    targets.append(addr)
     return targets
 
 
@@ -75,12 +85,13 @@ def _load_config() -> dict | None:
 
 
 @router.get("")
-def ping_all():
+def ping_all(request: Request):
     """GET /api/ping — пинг всех IPv4/IPv6-адресов узлов через fast_ping."""
     if not FAST_PING.is_file():
         raise HTTPException(status_code=503, detail="fast_ping not built — run install.sh")
     config = _load_config()
-    targets = collect_ping_targets(config) if config else []
+    is_admin = shared.is_network_admin(request)
+    targets = collect_ping_targets(config, is_admin=is_admin) if config else []
     if not targets:
         return {"results": {}}
     try:

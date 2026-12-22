@@ -1,8 +1,7 @@
 """output per-network (output/<имя-сети>/<узел>/, свой CA на сеть).
 
-Сеть "default" сохраняет плоскую раскладку output/<узел>/ (боевые данные
-и существующие тесты не трогаются). Именованные сети получают изолированный
-каталог output/<имя>/.
+ВСЕ сети (включая "default") получают изолированный каталог output/<имя>/.
+Плоского корня output/<узел>/ больше нет.
 
 Хранилище — SQLite (единственное): изоляция через NEBULA_MANAGER_DATA_DIR в tmp.
 """
@@ -66,9 +65,9 @@ def _net_config(net_name="office-net", lh_name="lh-office"):
 # ── active_output_dir ──
 
 
-def test_active_output_dir_default_is_flat(iso):
+def test_active_output_dir_default_gets_folder(iso):
     shared.set_current_network("default")
-    assert shared.active_output_dir() == iso["output_dir"]
+    assert shared.active_output_dir() == iso["output_dir"] / "default"
 
 
 def test_active_output_dir_named_network(iso):
@@ -77,6 +76,43 @@ def test_active_output_dir_named_network(iso):
         assert shared.active_output_dir() == iso["output_dir"] / "office"
     finally:
         shared.set_current_network("default")
+
+
+def test_active_output_dir_uses_net_name(iso):
+    """Папка output строится по net-name (отображаемому имени), а не по внутреннему
+    идентификатору: у сети default внутреннее имя «default», но папка — по net-name
+    («net-homelab»). «default» в output быть не должно."""
+    repository.upsert_network("default", _net_config("net-homelab", "lh-homelab"))
+    shared.set_current_network("default")
+    try:
+        assert shared.active_output_dir() == iso["output_dir"] / "net-homelab"
+    finally:
+        shared.set_current_network("default")
+
+
+def test_rename_output_dir_on_net_name_change(client, iso):
+    """Смена net-name переносит выходную папку вместе с CA — иначе старая папка
+    осиротела бы, и следующий generate создал бы НОВЫЙ CA, убив сертификаты узлов."""
+    repository.upsert_network("default", _net_config("old-name", "lh-old"))
+    (iso["output_dir"] / "old-name" / "ca").mkdir(parents=True)
+    (iso["output_dir"] / "old-name" / "ca" / "ca.crt").write_text("x")
+    cfg = _net_config("new-name", "lh-old")
+    assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
+    assert (iso["output_dir"] / "new-name" / "ca" / "ca.crt").exists()
+    assert not (iso["output_dir"] / "old-name").exists()
+
+
+def test_delete_network_removes_net_name_folder(client, iso):
+    """Удаление сети сносит её выходную папку output/<net-name>/ (по отображаемому
+    имени, а не по внутреннему идентификатору)."""
+    assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
+    assert (
+        client.post("/api/net/office/config", headers=SUPER, json=_net_config("office-display", "lh-o")).status_code
+        == 200
+    )
+    (iso["output_dir"] / "office-display" / "n1").mkdir(parents=True)
+    assert client.delete("/api/networks/office", headers=SUPER).status_code == 200
+    assert not (iso["output_dir"] / "office-display").exists()
 
 
 # ── reserved name "ca" ──
@@ -118,7 +154,7 @@ def test_generate_ipv6_only_network_uses_own_subnet(client, iso):
     ):
         r = client.post("/api/net/v6net/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    text = (iso["output_dir"] / "v6net" / "lh-v6" / "config.yaml").read_text()
+    text = (iso["output_dir"] / "v6-only-net" / "lh-v6" / "config.yaml").read_text()
     assert "fd00:9999::/64" in text  # preferred_ranges — своя v6-подсеть сети
     assert "192.168.10.0/24" not in text  # чужая константа вытеснена
 
@@ -132,15 +168,15 @@ def test_generate_writes_per_network_output(client, iso):
     ):
         r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    # Артефакты сети office — в output/office/<узел>/
-    node_dir = iso["output_dir"] / "office" / "lh-office"
+    # Артефакты сети office — в output/<net-name>/<узел>/ (папка по net-name)
+    node_dir = iso["output_dir"] / "office-net" / "lh-office"
     assert (node_dir / "config.yaml").exists()
     # Плоский output/<узел> для именованной сети НЕ создаётся
     assert not (iso["output_dir"] / "lh-office").exists()
 
 
-def test_generate_default_stays_flat(client, iso):
-    # Регресс default-сеть пишет в плоский output/<узел>/
+def test_generate_default_uses_own_folder(client, iso):
+    # default-сеть пишет в output/<net-name>/<узел>/ (папка по net-name, не по внутреннему «default»)
     repository.upsert_network("default", _net_config("default-net", "lh-default"))
     with (
         patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
@@ -148,8 +184,8 @@ def test_generate_default_stays_flat(client, iso):
     ):
         r = client.post("/api/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    assert (iso["output_dir"] / "lh-default" / "config.yaml").exists()
-    assert not (iso["output_dir"] / "default").exists()
+    assert (iso["output_dir"] / "default-net" / "lh-default" / "config.yaml").exists()
+    assert not (iso["output_dir"] / "lh-default").exists()
 
 
 def test_generate_ca_crt_filter_nebula_ip_not_stale_deployable(client, iso):
@@ -172,8 +208,8 @@ def test_generate_ca_crt_filter_nebula_ip_not_stale_deployable(client, iso):
     }
     assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
     # CA предсоздан: generate пропустит генерацию CA, циклу копирования есть источник
-    ca_dir = iso["output_dir"] / "ca"
-    ca_dir.mkdir()
+    ca_dir = iso["output_dir"] / "office-net" / "ca"
+    ca_dir.mkdir(parents=True)
     (ca_dir / "ca.crt").write_text("-----BEGIN NEBULA CERTIFICATE-----\nx\n-----END NEBULA CERTIFICATE-----\n")
 
     def _side_effect(cmd, **kwargs):
@@ -188,7 +224,7 @@ def test_generate_ca_crt_filter_nebula_ip_not_stale_deployable(client, iso):
     ):
         r = client.post("/api/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    node_dir = iso["output_dir"] / "stale-host"
+    node_dir = iso["output_dir"] / "office-net" / "stale-host"
     assert (node_dir / "config.yaml").exists()
     assert (node_dir / "ca.crt").exists(), "устаревший _deployable=false не должен блокировать ca.crt"
 
@@ -227,7 +263,7 @@ def test_deploy_sh_service_name_per_network(client, iso):
     ):
         r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    script = (iso["output_dir"] / "office" / "lh-office" / "deploy.sh").read_text()
+    script = (iso["output_dir"] / "office-net" / "lh-office" / "deploy.sh").read_text()
     assert "/etc/systemd/system/nebula-office.service" in script
     assert 'systemctl enable "nebula-office.service"' in script
     assert "{{SERVICE_NAME}}" not in script
@@ -245,7 +281,7 @@ def test_deploy_sh_non_root_layout(client, iso):
     ):
         r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
-    script = (iso["output_dir"] / "office" / "lh-office" / "deploy.sh").read_text()
+    script = (iso["output_dir"] / "office-net" / "lh-office" / "deploy.sh").read_text()
     assert "User=nebula" in script
     assert "Group=nebula" in script
     assert "CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE" in script
@@ -325,14 +361,15 @@ def test_ansible_inventory_download_per_network(client, iso):
     assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
     r = client.get("/api/net/office/ansible-inventory/download", headers=SUPER)
     assert r.status_code == 200
-    assert (iso["output_dir"] / "office" / "ansible_inventory.json").exists()
+    assert (iso["output_dir"] / "office-net" / "ansible_inventory.json").exists()
     # Плоский output/ansible_inventory.json для именованной сети НЕ создаётся
     assert not (iso["output_dir"] / "ansible_inventory.json").exists()
-    # default-сеть сохраняет плоскую раскладку
+    # default-сеть пишет в свой каталог output/<net-name>/, не в плоский корень
     repository.upsert_network("default", _net_config("default-net", "lh-default"))
     r = client.get("/api/ansible-inventory/download", headers=SUPER)
     assert r.status_code == 200
-    assert (iso["output_dir"] / "ansible_inventory.json").exists()
+    assert (iso["output_dir"] / "default-net" / "ansible_inventory.json").exists()
+    assert not (iso["output_dir"] / "ansible_inventory.json").exists()
 
 
 def test_certs_status_per_network(client, iso):
@@ -401,8 +438,9 @@ def test_parallel_packing_matches_sequential(client, iso, monkeypatch):
     for workers, tag in ((1, "seq"), (8, "par")):
         out_dir = iso["output_dir"].parent / f"out-{tag}"
         out_dir.mkdir()
-        (out_dir / "ca").mkdir()
-        (out_dir / "ca" / "ca.crt").write_text("-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n")
+        (out_dir / "default-net" / "ca").mkdir(parents=True)
+        ca_crt_text = "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n"
+        (out_dir / "default-net" / "ca" / "ca.crt").write_text(ca_crt_text)
         monkeypatch.setattr(shared, "OUTPUT_DIR", out_dir)
         monkeypatch.setattr(api_config, "GENERATE_MAX_WORKERS", workers)
         with (
@@ -411,7 +449,7 @@ def test_parallel_packing_matches_sequential(client, iso, monkeypatch):
         ):
             r = client.post("/api/config/generate", headers=SUPER, content=b"")
         assert r.status_code == 200, r.text
-        runs[tag] = _archives(out_dir)
+        runs[tag] = _archives(out_dir / "default-net")
 
     # Параллельная (workers=8) и последовательная (workers=1) упаковка дают
     # идентичный набор архивов и состав участников
@@ -447,8 +485,8 @@ def test_generate_inline_node_config_only(client, iso):
     }
     repository.upsert_network("default", cfg)
     # CA предсоздан: generate пропустит его генерацию, инлайн-рендер читает ca.crt
-    ca_dir = iso["output_dir"] / "ca"
-    ca_dir.mkdir()
+    ca_dir = iso["output_dir"] / "default-net" / "ca"
+    ca_dir.mkdir(parents=True)
     (ca_dir / "ca.crt").write_text(
         "-----BEGIN NEBULA CERTIFICATE-----\nCA\n-----END NEBULA CERTIFICATE-----\n", encoding="utf-8"
     )
@@ -473,7 +511,7 @@ def test_generate_inline_node_config_only(client, iso):
         r = client.post("/api/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
 
-    out = iso["output_dir"]
+    out = iso["output_dir"] / "default-net"
     # инлайн-узел: config.yaml с инлайн PEM, отдельных сертификатов нет
     inline_cfg = (out / "inline-host" / "config.yaml").read_text()
     assert "ca: |" in inline_cfg

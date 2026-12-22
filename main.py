@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import certs, config, deploy, env, map, misc, networks, ping, shared, tokens
+from api import certs, config, deploy, env, map, misc, networks, ping, settings, shared, tokens
 
 # Настройка логирования — единая точка для всего приложения
 LOG_FILE = Path(__file__).parent / "nebula-manager.log"
@@ -139,6 +139,8 @@ _SERVER_ONLY_PREFIXES = (
     "/api/auth/rotate",
     # Ротация CA деплоит на все узлы — только супер-админ
     "/api/certs/rotate",
+    # Глобальные настройки супер-админа (маяк для новых сетей и т.п.)
+    "/api/settings",
 )
 
 
@@ -201,6 +203,7 @@ app.include_router(misc.router)
 app.include_router(ping.router)
 app.include_router(tokens.router)
 app.include_router(networks.router)
+app.include_router(settings.router)
 
 # ── Serve frontend ──
 PUBLIC_DIR = shared.PROJECT_DIR / "public"
