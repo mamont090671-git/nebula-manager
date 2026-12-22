@@ -1021,17 +1021,18 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Create a network: a row in `nebula.db` (unique name `[a-zA-Z0-9_-]+`).
+Create a network: a row in `nebula.db` (unique name `[a-zA-Z0-9_-]+`). Right at creation the scaffold is generated: the CA + lighthouse certificate and `config.yaml` land in `output/<net-name>/` — no separate Generate press needed.
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
   -d '{"name": "office"}' http://127.0.0.1:3000/api/networks
 ```
 
-**Response:** `{"ok": true, "name": "office"}`
+**Response:** `{"ok": true, "name": "office", "scaffold": {"lighthouses": ["office"], "hosts": [], "errors": []}}`
 
 - Duplicate network → `409`; name `default` → `409` (reserved).
 - A network admin can create only the network bound to their token (otherwise `403`).
+- **A scaffold generation failure does NOT roll back creation:** the network is written to `nebula.db`, the response carries `scaffold: {"error": "..."}` — retry generation via Generate.
 - **Response `403` (if `ALLOW_NETWORKS=false` in `.env`):** `{"detail": "Network creation is disabled. Set ALLOW_NETWORKS=true in .env"}` — network creation is optional; `DELETE /api/networks/{name}` is NOT gated by this flag.
 
 </details>

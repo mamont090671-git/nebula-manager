@@ -143,6 +143,19 @@ async def generate_configs(request: Request):
     return result
 
 
+def generate_scaffold(network_name: str) -> dict:
+    """Каркас новой сети: CA + сертификаты и config.yaml маяка в output/<net-name>/.
+
+    Вызывается из create_network сразу после записи сети в БД — маяк новой сети
+    готов к деплою без отдельного нажатия Generate. Ставит current_network на
+    новую сеть (выполняется в thread pool — ContextVar не течёт в контекст
+    основного запроса). Ошибки пробрасывает вызывающему: сбой генерации не должен
+    ронять создание сети (создавший вернёт статус в ответе).
+    """
+    shared.set_current_network(network_name)
+    return _generate_configs_impl({}, False)
+
+
 def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     """Синхронная часть генерации — выполняется в thread pool."""
     config = shared.val.load_config()

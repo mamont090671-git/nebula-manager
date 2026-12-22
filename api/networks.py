@@ -7,6 +7,7 @@
 - админ сети: видит только свою сеть (фильтр по identity), создание — только своей.
 """
 
+import asyncio
 import logging
 import shlex
 import shutil
@@ -215,7 +216,19 @@ async def create_network(request: Request):
             )
         # БД — единственное хранилище
         repository.upsert_network(name, empty)
-    return {"ok": True, "name": name}
+    # Каркас новой сети (CA + конфиг маяка) — сразу при создании, без отдельного
+    # нажатия Generate. Генерация тяжёлая (subprocess nebula-cert) — в thread
+    # pool, чтобы не блокировать event loop. Сбой генерации НЕ роняет создание:
+    # сеть уже в БД, статус генерации вернём в ответе (повтор — через Generate).
+    from . import config as _config
+
+    scaffold: dict
+    try:
+        scaffold = await asyncio.to_thread(_config.generate_scaffold, name)
+    except Exception as exc:
+        logger.warning(f"Scaffold generation failed for network '{name}': {exc}")
+        scaffold = {"error": str(exc)}
+    return {"ok": True, "name": name, "scaffold": scaffold}
 
 
 @router.delete("/{name}")

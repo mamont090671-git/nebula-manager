@@ -1018,17 +1018,18 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 <details id="post-apinetworks">
 <summary>POST `/api/networks`</summary>
 
-Создать сеть: строка в `nebula.db` (уникальное имя `[a-zA-Z0-9_-]+`).
+Создать сеть: строка в `nebula.db` (уникальное имя `[a-zA-Z0-9_-]+`). Сразу при создании генерится каркас: CA + сертификат маяка и `config.yaml` ложатся в `output/<net-name>/` — отдельное нажатие Generate не нужно.
 
 ```bash
 curl -X POST -H "X-API-Token: <token>" -H "Content-Type: application/json" \
   -d '{"name": "office"}' http://127.0.0.1:3000/api/networks
 ```
 
-**Response:** `{"ok": true, "name": "office"}`
+**Response:** `{"ok": true, "name": "office", "scaffold": {"lighthouses": ["office"], "hosts": [], "errors": []}}`
 
 - Дубль существующей сети → `409`; имя `default` → `409` (зарезервировано).
 - Админ сети может создать только сеть, привязанную к его токену (иначе `403`).
+- **Сбой генерации каркаса НЕ откатывает создание:** сеть пишется в `nebula.db`, в ответе `scaffold: {"error": "..."}` — повторить генерацию можно через Generate.
 - **Response `403` (если `ALLOW_NETWORKS=false` в `.env`):** `{"detail": "Network creation is disabled. Set ALLOW_NETWORKS=true in .env"}` — создание сетей опционально; `DELETE /api/networks/{name}` этим флагом НЕ гейтится.
 
 </details>

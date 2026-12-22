@@ -7,6 +7,20 @@ import pytest
 # Disable API auth for all tests
 os.environ["NEBULA_MANAGER_TEST_MODE"] = "1"
 
+from api import config as _api_config  # noqa: E402
+
+# Настоящий generate_scaffold сохранён до того, как autouse-фикстура заглушит его:
+# генерация каркаса при создании сети тяжёлая (subprocess nebula-cert), в тестах
+# она заглушается ради скорости и отсутствия порождаемых процессов. Настоящую
+# генерацию восстанавливают целевые тесты через фикстуру real_generate_scaffold.
+_REAL_GENERATE_SCAFFOLD = _api_config.generate_scaffold
+
+
+@pytest.fixture
+def real_generate_scaffold():
+    """Настоящий generate_scaffold (autouse-фикстура глушит его в тестах)."""
+    return _REAL_GENERATE_SCAFFOLD
+
 
 @pytest.fixture(autouse=True)
 def _hermetic_env(tmp_path, monkeypatch):
@@ -28,6 +42,20 @@ def _hermetic_env(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     data_dir.mkdir()
     monkeypatch.setattr(sc, "_PROJECT_DIR", data_dir)
+    # output/ изолирован: генерация каркаса при создании сети (и прочие записи
+    # в output/) не трогает боевой output/ проекта — каждый тест пишет в свой tmp.
+    from api import shared
+
+    monkeypatch.setattr(shared, "OUTPUT_DIR", tmp_path / "output")
+    # Генерация каркаса при создании сети (CA + маяк) тяжёлая (subprocess
+    # nebula-cert) — в тестах заглушаем, чтобы создание сетей не плодило
+    # subprocess-ы и не писало в output/. Настоящая генерация покрыта в
+    # test_networks.py (фикстура real_generate_scaffold).
+    monkeypatch.setattr(
+        _api_config,
+        "generate_scaffold",
+        lambda name: {"lighthouses": [], "hosts": [], "errors": []},
+    )
     (data_dir / ".env").write_text("ALLOW_DEPLOY=true\nALLOW_NETWORKS=true\n")
 
 
