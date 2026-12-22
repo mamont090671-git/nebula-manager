@@ -33,8 +33,7 @@ What to expect:
 ## Scope
 
 **In scope:** nebula-manager itself — the web UI, REST API, token auth/RBAC,
-Nebula config and firewall-rule generation, SSH-based deploy logic, and the
-Docker image.
+Nebula config and firewall-rule generation, and SSH-based deploy logic.
 
 **Out of scope:** Nebula itself (report to the Slack nebula project), the
 operating system, third-party dependencies (report upstream), and issues that

@@ -79,6 +79,16 @@
 
 ## Быстрый старт
 
+**Одна строка** — скачивает репозиторий в `~/nebula-manager` и устанавливает:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/install.sh | bash
+```
+
+В конце установщик спросит, как запускать сервер: systemd-сервисом (автозапуск при загрузке) или вручную.
+
+**Или из клона:**
+
 ```bash
 git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manager
 ./install.sh        # Python, pip, venv, .env, API-токен, компиляция fast_ping
@@ -87,25 +97,7 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 
 Сервер: `http://127.0.0.1:3000`. API-токен генерируется при первом запуске и пишется в `.env` (0600).
 
-**Docker** (готовый multi-arch образ тянется из GHCR, компиляция не нужна):
-
-```bash
-# 1. Создать папки и выставить владельца (UID 999 = пользователь nebula в контейнере)
-sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
-sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
-sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
-
-# 2. Запустить контейнер
-docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-При первом запуске контейнер автоматически создаст `.env` с API-токеном в `/opt/nebula-manager-data/`; состояние сети (SQLite `nebula.db`) создаётся при первом сохранении. Токен — в файле `.env` (строка `NEBULA_MANAGER_API_TOKEN=***
-
-> **ВАЖНО:** флаг `--cap-add NET_RAW` обязателен для пинга узлов. Без него `fast_ping` не сможет создавать ICMP-сокеты и все узлы будут показаны как OFFLINE. При запуске через Cockpit добавьте capability `NET_RAW` в секции Capabilities/Advanced.
-
-Образ: `ghcr.io/mamont090671-git/nebula-manager:latest` (при выпуске тега `vX.Y.Z` тег `latest` обновляется параллельно; версия закреплена за тегом `vX.Y.Z`). Сборка из исходников — через override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
-
-**Подробная инструкция** (Podman, SELinux, Cockpit, частые проблемы, безопасность): [docs/architecture.md](docs/architecture.md) → раздел «Docker».
+> **Почему без Docker?** Пробовали контейнеризацию nebula-manager, но она вывернулась наоборот: вместо упрощения добавила целый слой проблем с правами доступа — несовпадение UID контейнера и владельца файлов хоста, chmod, SELinux, монтирование томов. nebula-manager нужны raw-сокеты, SSH-ключи хоста, запись на диск и systemd — через контейнер всё это устроить сложнее. Docker должен упрощать и делать удобной работу с пакетом, а не доставлять геморрой. Поэтому bare metal (`install.sh` + `run.sh`) — теперь основной и поддерживаемый способ запуска.
 
 ## Базовый сценарий
 
@@ -119,14 +111,14 @@ docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-
 | Тема | Файл |
 |------|------|
 | Сценарий использования: аутентификация, первый узел, генерация, деплой, Ansible | [docs/usage.md](docs/usage.md) |
-| Архитектура: структура проекта, конфигурация (.env), безопасность, ACL, блокировка записи, Docker | [docs/architecture.md](docs/architecture.md) |
+| Архитектура: структура проекта, конфигурация (.env), безопасность, ACL, блокировка записи | [docs/architecture.md](docs/architecture.md) |
 | Несколько сетей и роли: изоляция, RBAC, скоупинг, хранилище, миграции | [docs/multi-network.md](docs/multi-network.md) |
 | Узел-шлюз и узлы без SSH: ОС-настройка при деплое, gateway-setup.sh, архивная автоматизация | [docs/gateway.md](docs/gateway.md) |
 | REST API: все 46 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
 
 ## Бэкапы, восстановление и миграции
 
-Состояние сети хранится в базе SQLite — `nebula.db` в каталоге состояния (`data/` в Docker, корень проекта при native-запуске) — единственный источник истины для всех сетей, узлов, связей и токенов админов сетей. YAML-файлы (`config-nebula.yaml`, `networks/*.yaml`) больше НЕ создаются: БД — единственное хранилище и вход, а YAML-экспорт (`GET /api/config/export`) рендерится на лету из БД (файл на диске не появляется), поэтому ручная правка YAML на состояние не влияет — правьте через UI/API. `.env` хранит API-токен, CA-passphrase и флаги.
+Состояние сети хранится в базе SQLite — `nebula.db` в каталоге состояния (по умолчанию — корень проекта; override через `NEBULA_MANAGER_DATA_DIR`) — единственный источник истины для всех сетей, узлов, связей и токенов админов сетей. YAML-файлы (`config-nebula.yaml`, `networks/*.yaml`) больше НЕ создаются: БД — единственное хранилище и вход, а YAML-экспорт (`GET /api/config/export`) рендерится на лету из БД (файл на диске не появляется), поэтому ручная правка YAML на состояние не влияет — правьте через UI/API. `.env` хранит API-токен, CA-passphrase и флаги.
 
 **Что бэкапить:**
 

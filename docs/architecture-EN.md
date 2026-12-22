@@ -2,7 +2,7 @@
 
 🌐 **Language:** [Русский](architecture.md) | English · [README](../README.md)
 
-> Project structure, configuration, security, write locking, Docker.
+> Project structure, configuration, security, write locking.
 
 ## Pipeline
 
@@ -78,18 +78,14 @@ nebula-manager/
 ├── for-all/                   # nebula/nebula-cert binaries
 ├── output/                    # Generated configs + certs (0700)
 ├── nebula.db                  # SQLite — the single storage for networks/nodes/links/tokens (not committed)
-├── data/                      # State in the Docker layout (not committed): nebula.db (+ -wal/-shm), .env, .write.lock
+├── data/                      # State (not committed): nebula.db (+ -wal/-shm), .env, .write.lock
 ├── tokens.yaml                # Legacy token-hash file — no longer read (tokens live in nebula.db; not committed)
 ├── enable-auth.sh             # API token management
 ├── install.sh                 # Auto-installer (Python, pip, venv, .env)
 ├── run.sh                     # Run with source .env + activate venv
 ├── .env.example               # Configuration template
-├── Dockerfile                 # Docker image
-├── docker-compose.yml         # Docker Compose (pull from GHCR)
-├── docker-compose.dev.yml     # Docker Compose override (build from source)
-├── .dockerignore              # Docker exclusions
 ├── .gitignore                 # git exclusions
-├── .github/workflows/         # CI (pytest matrix 3.11–3.14) + docker publish
+├── .github/workflows/         # CI (pytest matrix 3.11–3.14)
 ├── pyproject.toml             # deps + ruff + pytest
 ├── fast_ping.c                # fast_ping source (binary is gitignored)
 ├── README.md                # English (primary)
@@ -105,7 +101,7 @@ nebula-manager/
 |----------|---------|-------------|
 | `NEBULA_MANAGER_HOST` | `127.0.0.1` | Server bind address |
 | `NEBULA_MANAGER_PORT` | `3000` | Server port |
-| `NEBULA_MANAGER_DATA_DIR` | project root | Directory for mutable state (nebula.db + -wal/-shm, .env, .write.lock). In Docker mount directories only: `./data:/app/data` + this env → `/app/data` |
+| `NEBULA_MANAGER_DATA_DIR` | project root | Directory for mutable state (nebula.db + -wal/-shm, .env, .write.lock). |
 | `NEBULA_MANAGER_API_TOKEN` | (empty) | API token (auto-generated on first run) |
 | `NEBULA_CA_PASSPHRASE` | (empty) | CA certificate passphrase |
 | `ALLOW_ENV_EDIT` | `true` | Allow POST `/api/env/set` |
@@ -113,7 +109,7 @@ nebula-manager/
 | `ALLOW_DEPLOY` | `false` | Allow bulk deploy POST `/api/deploy/push` (Deploy button) |
 | `ALLOW_NETWORKS` | `false` | Allow network creation POST `/api/networks` (Networks button) |
 
-The `ALLOW_*` values in the «Default» column come from the generated `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. If a key is absent from `.env`, the code fallback (`_load_bool`) is `false` for all four flags (fail-closed).
+The `ALLOW_*` values in the «Default» column come from the generated `.env` (`.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. If a key is absent from `.env`, the code fallback (`_load_bool`) is `false` for all four flags (fail-closed).
 
 Template: `.env.example`
 
@@ -146,7 +142,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 - If the key is encrypted but no passphrase is provided — certificate signing stops with an explicit error (the passphrase is not recoverable — store it safely)
 - Key/CA rotation without downtime: the dual-CA scenario (POST `/api/certs/rotate-prepare` → `rotate-deploy` trust/certs → `rotate-finish`); the old key moves to `ca_v1.key.bak`
 
-**External KMS/Vault:** there is NO support for external key stores (HashiCorp Vault, cloud KMS) — the passphrase lives in `.env`/the process environment. Recommendation for strict requirements: keep `.env` on an encrypted volume (LUKS) and restrict access to the project directory; injecting the secret via the container environment (`docker compose` environment) provides an equivalent protection level.
+**External KMS/Vault:** there is NO support for external key stores (HashiCorp Vault, cloud KMS) — the passphrase lives in `.env`/the process environment. Recommendation for strict requirements: keep `.env` on an encrypted volume (LUKS) and restrict access to the project directory.
 
 **Passphrase compromise:** the only way out is a full CA rotation (the dual-CA scenario above); an encrypted key without its passphrase is not recoverable.
 
@@ -155,8 +151,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 `fast_ping` is a separate compiled binary (from `fast_ping.c`) for ICMP pinging of nodes. The entire FastAPI process runs WITHOUT root privileges:
 
 - The binary tries `SOCK_DGRAM` ICMP (the unprivileged path, works when `net.ipv4.ping_group_range` covers the process GID) and falls back to `SOCK_RAW`, which requires `CAP_NET_RAW`
-- The minimal capability is attached ONLY to the binary file: `setcap cap_net_raw+ep fast_ping` (install.sh applies it automatically when run as root; the Dockerfile — at build time). The manager process receives no capabilities
-- Docker: the container runs as the unprivileged user `nebula`; `cap_add: [NET_RAW]` in `docker-compose.yml` is needed for the raw-socket fallback path inside the container
+- The minimal capability is attached ONLY to the binary file: `setcap cap_net_raw+ep fast_ping` (install.sh applies it automatically when run as root). The manager process receives no capabilities
 - Without caps and without a suitable `ping_group_range`: `/api/ping` returns a socket error for every address (the UI keeps working — pinging is decorative); building fast_ping is optional, and if it is missing the endpoint answers 503
 - Check: `getcap fast_ping` → expected `fast_ping cap_net_raw=ep`
 
@@ -239,191 +234,70 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 
 Server on `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (default `127.0.0.1:3000`).
 
-## Docker
+## Logging
 
-### Quick Start
+The application uses Python's standard `logging` module.
 
-`docker-compose.yml` pulls the ready multi-arch image `ghcr.io/mamont090671-git/nebula-manager:latest` from GHCR — no fast_ping.c compilation and no source download needed:
+### Logging levels
 
-```bash
-docker compose up -d
+- **INFO**: normal operations (network creation, deploy, config generation, token creation)
+- **WARNING**: validation errors, access attempts with insufficient privileges, disabled features
+- **ERROR**: exceptions, operation failures
+
+### What is logged
+
+- All API requests (method, path, parameters)
+- Critical operations:
+  - Network creation/deletion (`api/networks.py`)
+  - Token creation/revocation (`api/tokens.py`)
+  - CA and certificate generation (`api/certs.py`)
+  - Deploy to nodes (`api/deploy.py`)
+  - Configuration generation (`api/config.py`)
+  - Shutdown and token rotation (`api/misc.py`)
+- Configuration validation errors (`config/validator.py`)
+- Configuration save errors (`api/shared.py`)
+
+### What is NOT logged
+
+- Tokens, passwords, private keys
+- Full request bodies (only parameters: network name, token hash8)
+- Configuration contents (only validation facts)
+
+### Log examples
+
+```
+2026-12-19 10:30:15 [INFO] api.networks: Creating network: user=super, network=default
+2026-12-19 10:30:15 [INFO] api.networks: Network created successfully: test-net
+2026-12-19 10:31:22 [WARNING] config.validator: Validation failed: no lighthouses in config
+2026-12-19 10:32:45 [INFO] api.tokens: Token creation request: user=super, network=test-net, ttl_days=30
+2026-12-19 10:32:45 [INFO] api.tokens: Token created successfully: network=test-net
 ```
 
-On a `vX.Y.Z` tag release the workflow updates the `latest` tag in parallel (the version is pinned by the `vX.Y.Z` tag).
+### Logging configuration
 
-### Build from source
+Logging is configured in `main.py` (a single point for the whole application): `RotatingFileHandler`
+writes to `nebula-manager.log` (rotation: 10 MB × 5 backups), `StreamHandler` mirrors entries to
+the console. The level comes from the `NEBULA_MANAGER_LOG_LEVEL` environment variable (default `INFO`):
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```python
+LOG_LEVEL = os.getenv("NEBULA_MANAGER_LOG_LEVEL", "INFO").upper()
+
+file_handler = RotatingFileHandler(
+    LOG_FILE,                   # nebula-manager.log
+    maxBytes=10 * 1024 * 1024,  # 10 MB
+    backupCount=5,
+    encoding="utf-8",
+)
+console_handler = logging.StreamHandler()
+
+root_logger = logging.getLogger()
+root_logger.setLevel(LOG_LEVEL)
+root_logger.addHandler(file_handler)
+root_logger.addHandler(console_handler)
 ```
 
-`docker-compose.dev.yml` overrides `image` with the local `nebula-manager:dev` and adds `build:` from the repository root.
+Both handlers use the format: `%(asctime)s [%(levelname)s] %(name)s: %(message)s`
+(`datefmt=%Y-%m-%d %H:%M:%S`). The level is set via `NEBULA_MANAGER_LOG_LEVEL` in `.env`
+(DEBUG | INFO | WARNING | ERROR | CRITICAL). File rotation is built-in (`RotatingFileHandler`) —
+no external `logrotate` needed.
 
-### Volume Mounts
-
-Mount **directories only** — single-file bind mounts break atomic writes: `os.replace` over a mount point gives EBUSY «Device or resource busy» (the kernel forbids rename over a mount point). All mutable network state lives in `./data/`:
-
-| Volume | Purpose |
-|--------|---------|
-| `./data/` | All mutable state: `nebula.db` (the single storage, + `-wal`/`-shm`), `.env`, `.write.lock` (mounted as a whole directory → rename is atomic) |
-| `output/` | Certificates + generated configs (0700) |
-| `for-all/` | Nebula binaries |
-
-The state directory is set via the `NEBULA_MANAGER_DATA_DIR` env (compose already sets `/app/data`; default is the project root, native runs are unaffected). If the state lived in the project root (old layout) — move it to `data/`: `mkdir -p data && mv nebula.db* .env data/`.
-
-### Directory permissions (IMPORTANT)
-
-The container runs as unprivileged user `nebula` with **UID 999**. If host directories are owned by root (or another UID) — the container cannot write to them, and data will be lost on restart.
-
-**Before first run** create directories and set ownership:
-
-```bash
-# Create directories on host
-sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
-
-# Set ownership to UID 999 (nebula user in container)
-sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
-
-# Permissions 700 — only owner can read/write
-sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
-```
-
-**Why 999:** the image creates a system user `nebula` (`useradd -r`), which gets the first available system UID — 999. Verify: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
-
-**If directories are owned by another UID** — the container cannot create `.env` and `nebula.db`. Logs will show: `[entrypoint] WARNING: no write permission`. Data will go to `/tmp` inside the container and be lost on restart.
-
-### Running with Docker (terminal)
-
-```bash
-docker run -d \
-  --name nebula-manager \
-  --restart unless-stopped \
-  -p 3000:3000 \
-  --cap-add NET_RAW \
-  -v /opt/nebula-manager-data:/app/data \
-  -v /opt/nebula-manager-output:/app/output \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-On first start the container automatically:
-- Creates `.env` with API token in `/opt/nebula-manager-data/.env`
-- Creates `/opt/nebula-manager-output/<net-name>/ca/` and `/opt/nebula-manager-output/<net-name>/<node>/` for certificates and configs (one directory per network, keyed by the network's DISPLAY name net-name, not the internal identifier: the super-admin network has internal name «default» but its folder is by net-name, e.g. `net-homelab/`)
-
-The network state (SQLite `nebula.db`) is created on the first save.
-
-**API token** — in `/opt/nebula-manager-data/.env` (line `NEBULA_MANAGER_API_TOKEN=***
-
-### Running with Podman
-
-Podman uses SELinux by default. If host directories are not labeled for containers — SELinux will block writes. Solutions:
-
-**Option 1** — disable SELinux label for the volume (recommended):
-```bash
-sudo podman run -d \
-  --name nebula-manager \
-  --restart unless-stopped \
-  -p 3000:3000 \
-  --cap-add NET_RAW \
-  --security-opt label=disable \
-  -v /opt/nebula-manager-data:/app/data \
-  -v /opt/nebula-manager-output:/app/output \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-**Option 2** — label directory for containers (if `semanage` is installed):
-```bash
-sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-data(/.*)?"
-sudo restorecon -R /opt/nebula-manager-data
-# Same for output
-sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-output(/.*)?"
-sudo restorecon -R /opt/nebula-manager-output
-```
-
-**Option 3** — shared label `:z`:
-```bash
--v /opt/nebula-manager-data:/app/data:z
--v /opt/nebula-manager-output:/app/output:z
-```
-
-### Running via Cockpit
-
-1. Open Cockpit → **Podman/Docker containers** → **Create container**
-2. Fill in:
-   - **Name:** `nebula-manager`
-   - **Image:** `ghcr.io/mamont090671-git/nebula-manager:latest`
-   - **Command:** leave empty
-   - **Restart policy:** `Always`
-3. **Ports** tab: Host `3000` → Container `3000`
-4. **Volumes** tab (or **Integrations** → **Add volume**):
-   - `/opt/nebula-manager-data` → `/app/data`
-   - `/opt/nebula-manager-output` → `/app/output`
-5. **Environment** tab: `NEBULA_MANAGER_DATA_DIR` = `/app/data`
-6. **Capabilities:** add `NET_RAW` (required for node ping — without it all nodes will show OFFLINE)
-7. Click **Create and Run**
-
-**Important:** before creating the container, run the directory creation command with `chown 999:999` (see "Directory permissions" section). Cockpit does not create directories automatically and does not set the correct owner.
-
-### Post-start verification
-
-```bash
-# Logs — should contain [entrypoint] lines
-sudo podman logs nebula-manager
-# or
-docker logs nebula-manager
-
-# Files on host
-sudo ls -la /opt/nebula-manager-data/
-# Expected: .env, nebula.db (+ -wal/-shm), .write.lock
-
-sudo ls -la /opt/nebula-manager-output/
-# Expected: ca/, <node-name>/
-```
-
-### Common issues
-
-| Symptom | Cause | Solution |
-|---------|-------|----------|
-| `[entrypoint] WARNING: no write permission` | Directories not owned by UID 999 | `sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output` |
-| Files not appearing in host directories | Container writes to `/tmp` inside itself | Check `chown 999:999`, recreate container |
-| `Permission denied` accessing directories as regular user | Directories with 700 permissions from UID 999 | Use `sudo` for reading, or `sudo chmod 755` |
-| Podman: SELinux blocks writes | Directories not labeled for container | `--security-opt label=disable` or `:z` |
-| `docker compose up` not working | No `docker-compose.yml` on host | Download: `wget https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/docker-compose.yml` |
-
-### Security
-
-**Why data should be on the host, not inside the container:**
-
-1. **CA key** (`/opt/nebula-manager-output/<net-name>/ca/ca.key`; for the super-admin network — by its net-name, e.g. `/opt/nebula-manager-output/net-homelab/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
-2. **API token** (`/opt/nebula-manager-data/.env`) — access to web UI and REST API.
-3. **Network state** (`/opt/nebula-manager-data/nebula.db`) — topology, IP addresses, ports of all nodes.
-
-When stored on the host:
-- Container can be deleted/recreated — data remains
-- Access to files controlled via Unix permissions on host
-- Backup: simply copy directories
-- If container is compromised — keys on host protected by root permissions
-
-**Recommendations:**
-- Keep `/opt/nebula-manager-output` with `700` permissions (only UID 999)
-- Do not mount `~/.ssh` into container unless necessary
-- Use `--cap-add NET_RAW` only if ping from container is needed
-- Regular backups: `POST /api/backup/create` (super-admin)
-
-### SSH Keys for Deploy
-
-For `POST /api/deploy` the container needs SSH keys. OpenSSH looks for keys in `$HOME/.ssh/` — HOME is set to `/app` (user `nebula`), so:
-
-```yaml
-# In docker-compose.yml:
-volumes:
-  - ~/.ssh:/app/.ssh:ro
-```
-
-**Important: permissions and UID.** OpenSSH rejects keys if the file owner UID doesn't match the container's UID. Solutions:
-- Match UID: `docker run --user $(id -u):$(id -g) ...`
-- Or set permissions: `chmod 600 ~/.ssh/id_*` and `chmod 700 ~/.ssh`
-
-The container will automatically pick up `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
-Host keys for new servers are written to `/tmp/nebula_known_hosts` (not the read-only volume).

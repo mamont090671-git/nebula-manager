@@ -1,14 +1,101 @@
 #!/usr/bin/env bash
-# nebula-manager — установщик
+# nebula-manager — установщик (bare metal).
+#
+# Два режима запуска:
+#   1) curl -fsSL <url>/install.sh | bash — скачать репо в ~/nebula-manager + установить;
+#   2) ./install.sh из каталога репозитория — установка на месте.
+# В конце — выбор: сервисом (systemd) или ручной запуск (run.sh).
+# Промпты читаются через /dev/tty (под curl|bash stdin занят трубой скрипта).
 set -eu
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_OWNER="mamont090671-git"
+REPO_NAME="nebula-manager"
+BRANCH="${NEBULA_MANAGER_BRANCH:-master}"
+TARGET="${NEBULA_MANAGER_HOME:-$HOME/nebula-manager}"
+
+# ── 0. Bootstrap: я в репозитории или под curl|bash? ──
+# Под curl|bash BASH_SOURCE[0] — не путь к файлу → скачать репо + перезапуститься из него.
+SRC="${BASH_SOURCE[0]:-$0}"
+if [ -f "$SRC" ] && [ -f "$(dirname "$SRC")/pyproject.toml" ]; then
+    SCRIPT_DIR="$(cd "$(dirname "$SRC")" && pwd)"
+else
+    echo "== nebula-manager: скачиваю репозиторий ($BRANCH) в $TARGET =="
+    mkdir -p "$TARGET"
+    TMP_TARBALL="$(mktemp)"
+    if ! curl -fsSL "https://codeload.github.com/$REPO_OWNER/$REPO_NAME/tar.gz/refs/heads/$BRANCH" -o "$TMP_TARBALL"; then
+        echo "Ошибка: не удалось скачать репозиторий ($BRANCH). Проверь сеть/ветку." >&2
+        rm -f "$TMP_TARBALL"
+        exit 1
+    fi
+    tar xzf "$TMP_TARBALL" -C "$TARGET" --strip-components=1
+    rm -f "$TMP_TARBALL"
+    # Перезапуск установщика из скачанной копии (теперь это файл → ветка on-place).
+    exec bash "$TARGET/install.sh"
+fi
+
 ENV_FILE="$SCRIPT_DIR/.env"
 PYTHON="python3"
 
 # ── Утилиты ──
 check_cmd() {
     command -v "$1" &>/dev/null || return 1
+}
+
+# Промпт через /dev/tty (под curl|bash stdin занят трубой скрипта — read из stdin
+# съел бы текст скрипта). Без tty переменная остаётся пустой → вызывающий берёт дефолт.
+ask() {
+    local __var="$1" __prompt="$2" __reply=""
+    if [ -e /dev/tty ] && [ -r /dev/tty ]; then
+        read -r -p "$__prompt" __reply < /dev/tty 2>/dev/null || __reply=""
+    fi
+    printf -v "$__var" '%s' "$__reply"
+}
+
+# Установка systemd-сервиса nebula-manager.service: uvicorn из venv в foreground,
+# токен и переменные — из .env (EnvironmentFile). При отказе прав — откат на
+# инструкцию ручного запуска (не роняя установку).
+install_service() {
+    local UNIT="/etc/systemd/system/nebula-manager.service"
+    local SUDO="" RUN_USER
+    RUN_USER="$(id -un)"
+    if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then SUDO="sudo"; fi
+
+    echo ""
+    echo "Устанавливаю systemd-сервис nebula-manager (пользователь: $RUN_USER)..."
+
+    local UNIT_CONTENT
+    UNIT_CONTENT="$(cat <<EOFUNIT
+[Unit]
+Description=nebula-manager (Nebula mesh config manager)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$RUN_USER
+WorkingDirectory=$SCRIPT_DIR
+EnvironmentFile=$SCRIPT_DIR/.env
+ExecStart=$SCRIPT_DIR/.venv/bin/uvicorn main:app --host $HOST_VAL --port $PORT_VAL
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOFUNIT
+)"
+
+    if ! printf '%s\n' "$UNIT_CONTENT" | $SUDO tee "$UNIT" >/dev/null 2>&1; then
+        echo "  Ошибка: не удалось записать $UNIT (нет прав?)." >&2
+        echo "  Откат на ручной запуск: cd $SCRIPT_DIR && ./run.sh" >&2
+        return 0
+    fi
+    $SUDO systemctl daemon-reload
+    if $SUDO systemctl enable --now nebula-manager.service >/dev/null 2>&1; then
+        echo "  Сервис установлен и запущен."
+        echo "  Статус: systemctl status nebula-manager"
+    else
+        echo "  Предупреждение: сервис создан, но не стартовал. Смотри: journalctl -u nebula-manager" >&2
+    fi
 }
 
 # ── 1. Проверка Python ──
@@ -148,6 +235,35 @@ else
     echo "  gcc недоступен или fast_ping.c не найден — fast_ping пропущен, /api/ping вернёт 503"
 fi
 
+# ── 3c. nebula-cert (for-all/ в .gitignore — в свежем клоне/tarball его нет) ──
+# Приложение умеет скачать его on-demand при генерации, но здесь качаем заранее,
+# чтобы бинарник присутствовал сразу после установки (CA/сертификаты не зависят
+# от очерёдности генерации). Версия — из api/config.py (единый источник), arch —
+# uname-маппинг для типичных платформ; редкие архитектуры оставлены on-demand приложению.
+NEBULA_VERSION="$(grep '^NEBULA_VERSION' "$SCRIPT_DIR/api/config.py" | head -1 | grep -oE '[0-9][0-9.]*' || true)"
+case "$(uname -m)" in
+    x86_64)  NEBULA_ARCH="amd64" ;;
+    aarch64) NEBULA_ARCH="arm64" ;;
+    arm64)   NEBULA_ARCH="arm64" ;;
+    *)       NEBULA_ARCH="" ;;
+esac
+if [ -f "$SCRIPT_DIR/for-all/nebula-cert" ]; then
+    echo "nebula-cert уже есть"
+elif [ -n "$NEBULA_VERSION" ] && [ -n "$NEBULA_ARCH" ]; then
+    echo "Скачиваю nebula-cert v$NEBULA_VERSION ($NEBULA_ARCH)..."
+    mkdir -p "$SCRIPT_DIR/for-all"
+    CERT_TGZ="$(mktemp)"
+    if curl -fsSL "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-linux-${NEBULA_ARCH}.tar.gz" -o "$CERT_TGZ" && tar xzf "$CERT_TGZ" -C "$SCRIPT_DIR/for-all" "nebula-cert"; then
+        chmod 755 "$SCRIPT_DIR/for-all/nebula-cert"
+        echo "  nebula-cert готов"
+    else
+        echo "  Предупреждение: nebula-cert не скачан — приложение возьмёт его on-demand при генерации"
+    fi
+    rm -f "$CERT_TGZ"
+else
+    echo "  Предупреждение: неизвестная архитектура ($(uname -m)) или не найдена версия nebula — приложение возьмёт nebula-cert on-demand при генерации"
+fi
+
 # ── 4. Создание/обновление .env ──
 if [ -f "$ENV_FILE" ]; then
     echo ".env уже существует — проверяю флаги..."
@@ -200,11 +316,11 @@ echo ""
 echo "Настройки сервера:"
 
 # Host
-read -r -p "  Host (адрес привязки) [127.0.0.1]: " INPUT_HOST
+ask INPUT_HOST "  Host (адрес привязки) [127.0.0.1]: "
 HOST_VAL="${INPUT_HOST:-127.0.0.1}"
 
 # Port
-read -r -p "  Port (порт) [3000]: " INPUT_PORT
+ask INPUT_PORT "  Port (порт) [3000]: "
 PORT_VAL="${INPUT_PORT:-3000}"
 
 # Валидация перед sed-подстановкой: метасимволы (& | \) повреждают .env.
@@ -232,7 +348,7 @@ echo "  Токен сгенерирован: $TOKEN"
 sed -i "s/^NEBULA_MANAGER_API_TOKEN=.*/NEBULA_MANAGER_API_TOKEN=$TOKEN/" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 
-# ── Готово ──
+# ── 7. Финал: сервис или ручной запуск ──
 echo ""
 echo "=================================================="
 echo "  Установка завершена OK"
@@ -240,9 +356,19 @@ echo "=================================================="
 echo ""
 echo "Токен: $TOKEN"
 echo ""
-echo "Запуск: cd $SCRIPT_DIR && ./run.sh"
+echo "Как запускать сервер?"
+echo "  1) Сервисом (systemd) — автозапуск при загрузке"
+echo "  2) Ручной запуск (run.sh)"
+ask LAUNCH_MODE "  Выбор [1/2, по умолчанию 2]: "
+LAUNCH_MODE="${LAUNCH_MODE:-2}"
+
+if [ "$LAUNCH_MODE" = "1" ]; then
+    install_service
+else
+    echo ""
+    echo "Запуск: cd $SCRIPT_DIR && ./run.sh"
+fi
+
 echo ""
-echo "Или используйте enable-auth.sh:"
-echo "  $SCRIPT_DIR/enable-auth.sh --status"
-echo "  $SCRIPT_DIR/enable-auth.sh --rotate"
+echo "Управление токеном: $SCRIPT_DIR/enable-auth.sh --status / --rotate"
 echo ""

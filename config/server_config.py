@@ -25,12 +25,11 @@ ENV_FILENAME = ".env"
 def data_dir() -> Path:
     """Каталог изменяемого состояния: NEBULA_MANAGER_DATA_DIR override, иначе корень проекта.
 
-    Docker-сценарий: монтируйте ТОЛЬКО директории (./data:/app/data +
-    NEBULA_MANAGER_DATA_DIR=/app/data). Одиночные bind-mount файлов ломают
-    атомарную запись: os.replace поверх mount point даёт EBUSY (ядро запрещает
-    rename поверх mount point) — для file-mount срабатывает fallback
-    truncate-in-place в atomic_write_text. Внутри смонтированного каталога
-    rename работает атомарно.
+    Каталог состояния выносится через NEBULA_MANAGER_DATA_DIR. Одиночные
+    bind-mount файлов ломают атомарную запись: os.replace поверх mount point
+    даёт EBUSY (ядро запрещает rename поверх mount point) — для file-mount
+    срабатывает fallback truncate-in-place в atomic_write_text. Внутри
+    смонтированного каталога rename работает атомарно.
     """
     d = os.environ.get("NEBULA_MANAGER_DATA_DIR")
     return Path(d) if d else _PROJECT_DIR
@@ -49,9 +48,9 @@ def _warn_ebusy_fallback() -> None:
     if not _ebusy_warned:
         _ebusy_warned = True
         sys.stderr.write(
-            "WARNING: os.replace → EBUSY (одиночный bind-mount файла в Docker) — "
-            "fallback truncate-in-place. Монтируйте директории: ./data:/app/data + "
-            "NEBULA_MANAGER_DATA_DIR=/app/data.\n"
+            "WARNING: os.replace → EBUSY (одиночный bind-mount файла) — "
+            "fallback truncate-in-place. Монтируйте каталог состояния целиком "
+            "(NEBULA_MANAGER_DATA_DIR), а не отдельные файлы.\n"
         )
         sys.stderr.flush()
 
@@ -146,10 +145,10 @@ def atomic_write_text(path, text: str, mode: int | None = None) -> None:
     mode задаёт права на tmp ДО replace (иначе os.replace перенёс бы umask-права
     и 0600 для .env потерялся бы).
 
-    EBUSY-fallback: если path — ОДИНОЧНЫЙ bind-mount файла (docker -v file:file),
+    EBUSY-fallback: если path — ОДИНОЧНЫЙ bind-mount файла,
     ядро запрещает rename поверх mount point (EBUSY «Device or resource busy») →
     fallback truncate-in-place (нетом, но содержимое целое). Чтобы атомарность
-    сохранялась, монтируйте ДИРЕКТОРИИ (./data:/app/data + NEBULA_MANAGER_DATA_DIR),
+    сохранялась, монтируйте ДИРЕКТОРИИ (каталог состояния целиком — NEBULA_MANAGER_DATA_DIR),
     а не одиночные файлы.
     """
     path = Path(path)
@@ -195,7 +194,7 @@ def load_env_file(env_path: Path | None = None) -> dict[str, str]:
 
     Раньше парсинг дублировался в 4 местах (эта функция, security._load_token,
     инлайн-цикл api/shared.py, инлайн-цикл api/env.py) — схлопнуто в одну точку.
-    is_file() + try/except — .env как каталог (docker-монтирование) не роняет
+    is_file() + try/except — .env как каталог или недоступный не роняет
     запросы: get_host/get_port/allow_* возвращают дефолты.
     """
     path = env_path if env_path is not None else data_dir() / ENV_FILENAME

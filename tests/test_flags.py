@@ -134,7 +134,7 @@ def test_flags_keys_whitelisted_for_env_set(env_dir, monkeypatch):
 def test_allow_defaults_sync_across_sources(tmp_path, monkeypatch):
     """ALLOW_* дефолты совпадают во всех источниках.
 
-    Генерируемый .env (entrypoint.sh, .env.example, install.sh) несёт явные
+    Генерируемый .env (.env.example, install.sh) несёт явные
     значения: ENV_EDIT/SHUTDOWN=true (безопасные операции), DEPLOY/NETWORKS=
     false (опасные операции — выключены). Фолбэк кода (_load_bool) — False
     для всех флагов: ключа в .env нет → операция заблокирована (fail-closed).
@@ -148,7 +148,7 @@ def test_allow_defaults_sync_across_sources(tmp_path, monkeypatch):
         "ALLOW_DEPLOY": "false",
         "ALLOW_NETWORKS": "false",
     }
-    for fname in ("entrypoint.sh", ".env.example", "install.sh"):
+    for fname in (".env.example", "install.sh"):
         with open(os.path.join(project, fname), encoding="utf-8") as f:
             text = f.read()
         found = re.findall(r"(ALLOW_(?:ENV_EDIT|SHUTDOWN|DEPLOY|NETWORKS))=(\w+)", text)

@@ -52,5 +52,5 @@ AGENTS.md
 # UI-демо (рабочий файл, не часть проекта)
 /demos.html
 
-# uv.lock — uv не используется (CI/Docker/run.sh на pip)
+# uv.lock — uv не используется (CI/run.sh на pip)
 uv.lock

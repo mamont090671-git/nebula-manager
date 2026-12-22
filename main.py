@@ -101,7 +101,7 @@ async def lifespan(app: FastAPI):
 
 # Версия приложения — единственный источник: pyproject.toml.
 # importlib.metadata читает версию из метаданных установленного пакета
-# (pip install -e ., образ Docker); _FALLBACK_VERSION — для запуска из
+# (pip install -e .); _FALLBACK_VERSION — для запуска из
 # исходников без установки, обязана совпадать с pyproject.toml
 # (якорь-тест tests/test_release_hygiene.py).
 _FALLBACK_VERSION = "0.1.8"
