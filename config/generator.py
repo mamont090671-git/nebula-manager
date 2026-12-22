@@ -213,7 +213,7 @@ class ConfigGenerator:
                 lines.append(f'      local_cidr: "{rule["local_cidr"]}"')
         return "\n".join(lines)
 
-    def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool) -> list:
+    def build_inbound_rules_for_node(self, node_data: dict, is_lighthouse: bool, admin_net_lh: bool = False) -> list:
         """Inbound-правила по СЕРВИСНОЙ модели:
         - каждый сервис узла: group: <service.group> -> port <service.ports>;
         - админ-правило group: admin -> any, если admin_access не выключен флагом;
@@ -226,8 +226,10 @@ class ConfigGenerator:
         # 1. Сервисы: каждая сервис-группа открывает свои порты (не узел целиком)
         for svc in services:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
-        # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью)
-        if node_data.get("admin_access", True):
+        # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью).
+        # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
+        # машина супер-админа, у сети админа к нему доступа нет (только пинг).
+        if node_data.get("admin_access", True) and not admin_net_lh:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
@@ -268,7 +270,13 @@ class ConfigGenerator:
         return out
 
     def build_inbound_rules_explicit(
-        self, node_name: str, node_data: dict, is_lighthouse: bool, all_nodes: dict, access_links: list
+        self,
+        node_name: str,
+        node_data: dict,
+        is_lighthouse: bool,
+        all_nodes: dict,
+        access_links: list,
+        admin_net_lh: bool = False,
     ) -> list:
         """Явный режим: у узла есть входящие access_links.
 
@@ -313,7 +321,9 @@ class ConfigGenerator:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
         # 2. Админ-правило: если admin_access вкл и нет deny-связи от админ-узла
         admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
-        admin_rule_added = node_data.get("admin_access", True) and not admin_deny
+        # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
+        # машина супер-админа, у сети админа к нему доступа нет (только пинг).
+        admin_rule_added = node_data.get("admin_access", True) and not admin_deny and not admin_net_lh
         if admin_rule_added:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
         # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
@@ -335,8 +345,10 @@ class ConfigGenerator:
             if src == node_name or src in deny_from:
                 continue
             src_data = all_nodes.get(src) or {}
-            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and admin_rule_added:
-                continue  # админ-связь покрыта групповым правилом group: admin (оно добавлено)
+            # Админ-связь не материализуется per-node, если покрыта групповым правилом
+            # group: admin, либо если это маяк сети админа (admin_net_lh — доступа нет).
+            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and (admin_rule_added or admin_net_lh):
+                continue
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):
                 _emit(host, port, proto)
@@ -413,6 +425,7 @@ class ConfigGenerator:
         all_nodes: dict | None = None,
         access_links: list | None = None,
         network_name: str = "default",
+        is_admin_network: bool = False,
         routines: int = 4,
         hs_try_interval: str = "100ms",
         hs_retries: int = 10,
@@ -422,6 +435,9 @@ class ConfigGenerator:
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
+        # Маяк сети админа (сеть != default): в firewall нет админ-правила — машина
+        # супер-админа недоступна из сети админа (только пинг). Сеть default не трогаем.
+        admin_net_lh = is_lighthouse and is_admin_network
         is_relay = node_data.get("am_relay", False)  # relay может быть и у hosts
         if is_lighthouse:
             static_map = self.build_static_host_map_for_lighthouse(lighthouses)
@@ -519,10 +535,10 @@ class ConfigGenerator:
         _incoming_access = [lnk for lnk in (access_links or []) if str(lnk.get("to", "") or "") == node_name]
         if _incoming_access:
             fw_rules = self.build_inbound_rules_explicit(
-                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or []
+                node_name, node_data, is_lighthouse, all_nodes or {}, access_links or [], admin_net_lh
             )
         else:
-            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse)
+            fw_rules = self.build_inbound_rules_for_node(node_data, is_lighthouse, admin_net_lh)
         result = result.replace("  # FIREWALL_INBOUND", self.build_firewall_rules(fw_rules))
         result = result.replace("{{NETWORK_DEV}}", network_dev)
         result = result.replace("{{NETWORK_SUBNET}}", network_subnet)

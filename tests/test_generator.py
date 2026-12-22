@@ -338,6 +338,34 @@ class TestConfigGenerator:
         # групп маяка в inbound нет (строгая портовая модель)
         assert not any("group" in r and r["group"] == "home" for r in inbound)
 
+    def test_admin_network_lighthouse_no_admin_rule(self, generator, template, lighthouses, hosts):
+        """Маяк СЕТИ АДМИНА (is_admin_network=True): в firewall нет админ-правила
+        group: admin → any (маяк — машина супер-админа, доступ сети админа запрещён,
+        только пинг). Сеть default (is_admin_network=False) и хосты НЕ затрагиваются."""
+        import yaml
+
+        def inbound_of(out):
+            parsed = yaml.safe_load(out)
+            return [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
+
+        # Маяк сети админа: админ-правила НЕТ (доступ к машине супер-админа запрещён)
+        out = generator.render_config(
+            template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [], is_admin_network=True
+        )
+        assert not any(r.get("group") == "admin" for r in inbound_of(out))
+
+        # Тот же маяк в сети default (is_admin_network=False): админ-правило сохранено
+        out = generator.render_config(
+            template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [], is_admin_network=False
+        )
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound_of(out)
+
+        # Хост сети админа: админ-правило сохранено (хосты не затрагиваются)
+        out = generator.render_config(
+            template, "server-1", hosts["server-1"], "host", lighthouses, [], [], is_admin_network=True
+        )
+        assert {"port": "any", "proto": "any", "group": "admin"} in inbound_of(out)
+
     def test_build_blocklist_empty(self, generator):
         result = generator.build_blocklist([])
         assert "Нет отозванных сертификатов" in result

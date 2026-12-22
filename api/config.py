@@ -272,6 +272,10 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
     net_name = shared.resolve_net_name()
+    # Сеть админа = внутреннее имя сети != default (своя сеть супер-админа — default).
+    # Для маяка такой сети в firewall НЕ генерируется админ-правило group: admin → any:
+    # маяк — машина супер-админа, у сети админа к нему доступа нет (только пинг).
+    is_admin_network = shared.current_network() != "default"
     network_dev = config.get("dev") or net_name
     # routines: глобальная настройка сети (многопоточность обработки пакетов, только Linux)
     routines = config.get("routines", 4)
@@ -310,6 +314,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 all_nodes=all_nodes,
                 access_links=access_links,
                 network_name=net_name,
+                is_admin_network=is_admin_network,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
                 hs_retries=_hs.get("retries", 10),
@@ -350,6 +355,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 all_nodes=all_nodes,
                 access_links=access_links,
                 network_name=net_name,
+                is_admin_network=is_admin_network,
                 routines=routines,
                 hs_try_interval=_hs.get("try_interval", "100ms"),
                 hs_retries=_hs.get("retries", 10),
