@@ -354,6 +354,8 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
+        # inline-узел: deploy.sh ставит только config.yaml (сертификаты внутри)
+        script = script.replace("{{INLINE_CERTS}}", "true" if node_data.get("inline_certs", False) else "false")
         # Имя сервиса = nebula-<имя-сети>.service:
         # у каждой сети свой именованный systemd-юнит на удалённом узле.
         script = script.replace("{{SERVICE_NAME}}", f"nebula-{shared.current_network()}.service")
@@ -394,6 +396,14 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             continue
         node_dir = shared.active_output_dir() / node_name
         node_dir.mkdir(parents=True, exist_ok=True)
+        if node_data.get("inline_certs", False):
+            # inline-узел: config.yaml самодостаточен — ca.crt не копируется,
+            # отдельные .crt/.key удаляются (честный один файл)
+            for _ext in (".crt", ".key"):
+                _stale = node_dir / f"{node_name}{_ext}"
+                if _stale.exists():
+                    _stale.unlink()
+            continue
         if ca_crt.exists() and not (node_dir / "ca.crt").exists():
             shutil.copy2(ca_crt, node_dir / "ca.crt")
 

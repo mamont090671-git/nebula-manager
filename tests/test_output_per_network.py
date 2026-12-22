@@ -420,3 +420,83 @@ def test_parallel_packing_matches_sequential(client, iso, monkeypatch):
     assert "deploy.sh" in runs["par"]["h-no-ssh"]
     assert "deploy.sh" not in runs["par"]["h-with-ssh"]
     assert "ca.crt" in runs["par"]["gw"]
+
+
+def test_generate_inline_node_config_only(client, iso):
+    """inline-узел: config.yaml самодостаточен (инлайн PEM ca/cert/key), отдельных
+    .crt/.key/ca.crt нет, deploy.sh с INLINE_CERTS=true, архив = config + deploy.sh.
+    Обычный узел не затронут: пути pki + отдельные файлы + INLINE_CERTS=false."""
+    import tarfile
+    from pathlib import Path
+
+    cfg = _net_config("default-net", "lh-default")
+    cfg["hosts"] = {
+        "inline-host": {
+            "groups": "home",
+            "nebula_ip": {"ipv4": "192.168.20.102/24"},
+            "ip_suffix": 102,
+            "port": "1194",
+            "inline_certs": True,
+        },
+        "plain-host": {
+            "groups": "home",
+            "nebula_ip": {"ipv4": "192.168.20.103/24"},
+            "ip_suffix": 103,
+            "port": "1195",
+        },
+    }
+    repository.upsert_network("default", cfg)
+    # CA предсоздан: generate пропустит его генерацию, инлайн-рендер читает ca.crt
+    ca_dir = iso["output_dir"] / "ca"
+    ca_dir.mkdir()
+    (ca_dir / "ca.crt").write_text(
+        "-----BEGIN NEBULA CERTIFICATE-----\nCA\n-----END NEBULA CERTIFICATE-----\n", encoding="utf-8"
+    )
+
+    def _fake_cert_tool(cmd, **kwargs):
+        # Эмуляция nebula-cert: создаёт PEM из -out-crt / -out-key
+        cmd = [str(c) for c in cmd]
+        for i, arg in enumerate(cmd):
+            if arg in ("-out-crt", "-out-key") and i + 1 < len(cmd):
+                p = Path(cmd[i + 1])
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(
+                    "-----BEGIN NEBULA CERTIFICATE-----\nHOST\n-----END NEBULA CERTIFICATE-----\n",
+                    encoding="utf-8",
+                )
+        return MagicMock(returncode=0, stderr="")
+
+    with (
+        patch("api.shared.find_nebula_cert", lambda: "/bin/true"),
+        patch("subprocess.run", side_effect=_fake_cert_tool),
+    ):
+        r = client.post("/api/config/generate", headers=SUPER, content=b"")
+    assert r.status_code == 200, r.text
+
+    out = iso["output_dir"]
+    # инлайн-узел: config.yaml с инлайн PEM, отдельных сертификатов нет
+    inline_cfg = (out / "inline-host" / "config.yaml").read_text()
+    assert "ca: |" in inline_cfg
+    assert "cert: |" in inline_cfg
+    assert "key: |" in inline_cfg
+    assert "BEGIN NEBULA CERTIFICATE" in inline_cfg
+    assert not (out / "inline-host" / "inline-host.crt").exists()
+    assert not (out / "inline-host" / "inline-host.key").exists()
+    assert not (out / "inline-host" / "ca.crt").exists()
+    # deploy.sh инлайн-узла: флаг true
+    assert "INLINE_CERTS=true" in (out / "inline-host" / "deploy.sh").read_text()
+    # архив инлайн-узла: config + deploy.sh, без сертификатов
+    with tarfile.open(out / "inline-host" / "inline-host.tar.gz") as tf:
+        names = set(tf.getnames())
+    assert "config.yaml" in names
+    assert "deploy.sh" in names
+    assert "inline-host.crt" not in names
+    assert "inline-host.key" not in names
+    assert "ca.crt" not in names
+    # обычный узел: пути pki + отдельные файлы + флаг false
+    plain_cfg = (out / "plain-host" / "config.yaml").read_text()
+    assert "ca: |" not in plain_cfg
+    assert (out / "plain-host" / "plain-host.crt").exists()
+    assert (out / "plain-host" / "plain-host.key").exists()
+    assert (out / "plain-host" / "ca.crt").exists()
+    assert "INLINE_CERTS=false" in (out / "plain-host" / "deploy.sh").read_text()
