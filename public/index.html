@@ -651,6 +651,22 @@
       }
       .modal .btns button.primary:hover { background: var(--accent-hover); }
 
+      /* Модалка Networks: кнопки строк списка (Issue token / Block / Unblock /
+         Delete / Revoke) — единый стиль с кнопками модалки (нейтральные, тёмная
+         поверхность, без нативных стилей браузера). */
+      #net-modal-list button {
+        padding: 4px 10px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--surface);
+        color: var(--text);
+        transition: all 0.15s;
+      }
+      #net-modal-list button:hover { background: var(--surface-hover); border-color: var(--border-light); }
+
       /* Модалка узла: кнопка «+ Add service» и ✕ строк сервисов —
          единый стиль с кнопками модалки (нейтральные, тёмная поверхность,
          без нативных стилей браузера). */

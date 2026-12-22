@@ -229,3 +229,6 @@ def test_block_ui_wiring():
     assert "async function unblockNetwork(" in js
     assert "BLOCKED_NETS" in js
     assert "/block'" in js and "/unblock'" in js
+    # кнопки строк модалки Networks стилизованы (без нативных стилей браузера)
+    html = (Path(__file__).resolve().parent.parent / "public" / "index.html").read_text(encoding="utf-8")
+    assert "#net-modal-list button" in html
