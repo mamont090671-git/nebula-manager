@@ -1369,10 +1369,17 @@ function renderAccessLinks() {
 //  ACCESS PANEL (панель связей-доступа по фокус-узлу)
 // ═══════════════════════════════════════════
 
-// Маяк СЕТИ АДМИНА (сеть != default): у админа только пинг, доступа нет.
+// Вид СЕТИ АДМИНА: админ сети всегда в сети админа (у него ACTIVE_NETWORK
+// остаётся 'default' — вкладки сетей только у супер-админа), супер-админ —
+// когда ACTIVE_NETWORK != 'default'.
+function isAdminNetworkView() {
+  return SERVER_ROLE === 'network' || ACTIVE_NETWORK !== 'default';
+}
+
+// Маяк СЕТИ АДМИНА: у админа только пинг, доступа нет.
 // Зеркало admin_net_lh генератора. Для такого маяка скрываем UI выдачи доступа.
 function isAdminNetLighthouse(n) {
-  return !!(n && n.is_lh && ACTIVE_NETWORK !== 'default');
+  return !!(n && n.is_lh && isAdminNetworkView());
 }
 
 // Сервисный авто-доступ A→B — UI-эвристика по сервисной модели бэкенда
@@ -1387,10 +1394,11 @@ function groupReachable(aLabel, bLabel) {
   // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   if (b.is_lh) {
-    // Маяк СЕТИ АДМИНА (ACTIVE_NETWORK != 'default'): админ — ТОЛЬКО ПИНГ (icmp),
+    // Маяк СЕТИ АДМИНА (isAdminNetworkView): админ — ТОЛЬКО ПИНГ (icmp),
     // доступа к портам нет. Зеркало admin_net_lh в генераторе: маяк сети админа —
     // машина супер-админа, у сети админа к нему доступа нет (только пинг).
-    if (ACTIVE_NETWORK !== 'default') {
+    // У админа сети ACTIVE_NETWORK остаётся 'default' — поэтому проверка через SERVER_ROLE.
+    if (isAdminNetworkView()) {
       return aGroups.includes('admin') && !deny ? { pingOnly: true, proto: 'icmp' } : null;
     }
     // Маяк сети супер-админа (default): только админ (group: admin) → any.
@@ -1442,9 +1450,9 @@ function pushAdminLink(from, to) {
 }
 function syncAdminLinks(node) {
   const isAdmin = n => (n.groups || []).includes('admin');
-  // Маяк сети админа (ACTIVE_NETWORK != 'default'): админ-связь allow any/any не
+  // Маяк сети админа (isAdminNetworkView): админ-связь allow any/any не
   // создаём — у сети админа к маяку только пинг, доступа нет (зеркало генератора).
-  const adminNetLh = n => n.is_lh && ACTIVE_NETWORK !== 'default';
+  const adminNetLh = n => n.is_lh && isAdminNetworkView();
   if (isAdmin(node)) {
     // узел — админ: он должен видеть все обычные узлы (кроме маяка сети админа)
     nodes.forEach(other => {

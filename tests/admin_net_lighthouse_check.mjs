@@ -42,18 +42,20 @@ function assert(cond, msg) {
 // Свободные переменные функций (nodes, accessLinks, ACTIVE_NETWORK, crypto) —
 // параметры new Function; все четыре функции в одном теле (взаимные вызовы).
 const cryptoMock = globalThis.crypto || { randomUUID: () => 'test-' + Math.random().toString(36).slice(2) };
-function makeEnv(nodes, accessLinks, ACTIVE_NETWORK) {
+function makeEnv(nodes, accessLinks, ACTIVE_NETWORK, SERVER_ROLE) {
+  if (SERVER_ROLE === undefined) SERVER_ROLE = 'super';
   const body = [
+    extractFn('isAdminNetworkView'),
     extractFn('groupReachable'),
     extractFn('effectiveAccess'),
     extractFn('isAdminNetLighthouse'),
     extractFn('hasRealAccess'),
     extractFn('pushAdminLink'),
     extractFn('syncAdminLinks'),
-    'return { groupReachable, effectiveAccess, isAdminNetLighthouse, hasRealAccess, syncAdminLinks };',
+    'return { groupReachable, effectiveAccess, isAdminNetworkView, isAdminNetLighthouse, hasRealAccess, syncAdminLinks };',
   ].join('\n');
-  return new Function('nodes', 'accessLinks', 'ACTIVE_NETWORK', 'crypto', body)(
-    nodes, accessLinks, ACTIVE_NETWORK, cryptoMock
+  return new Function('nodes', 'accessLinks', 'ACTIVE_NETWORK', 'SERVER_ROLE', 'crypto', body)(
+    nodes, accessLinks, ACTIVE_NETWORK, SERVER_ROLE, cryptoMock
   );
 }
 
@@ -133,6 +135,25 @@ const HOST = { id: 'h', label: 'pc-1', is_lh: false, groups: ['user'], admin_acc
   assert(env.hasRealAccess('pc-admin', 'pc-1') === true, 'hasRealAccess: админ → хост (admin_access) → true');
   const envDef = makeEnv([LH, ADMIN], [], 'default');
   assert(envDef.hasRealAccess('pc-admin', 'lh-1') === true, 'hasRealAccess: админ → маяк сети default (any) → true');
+}
+
+// ── 8. Админ сети (SERVER_ROLE='network'): ACTIVE_NETWORK остаётся 'default'
+//      (вкладки сетей только у супер-админа), но маяк — сети админа, поэтому
+//      админ получает pingOnly. Баг: был полный доступ (any). ────────────────────────
+{
+  const env = makeEnv([LH, ADMIN], [], 'default', 'network');
+  assert(env.isAdminNetworkView() === true, 'isAdminNetworkView: админ сети → true (даже при ACTIVE_NETWORK=default)');
+  const r = env.groupReachable('pc-admin', 'lh-1');
+  assert(r && r.pingOnly === true && r.proto === 'icmp',
+    'админ сети: админ → маяк = pingOnly (не полный доступ)');
+  const eff = env.effectiveAccess('pc-admin', 'lh-1');
+  assert(eff.allowed === true && eff.pingOnly === true,
+    'админ сети: effectiveAccess админ→маяк = pingOnly');
+  // Регрессия: супер-админ в default — маяк его собственный, админ → any.
+  const envSuper = makeEnv([LH, ADMIN], [], 'default', 'super');
+  const r2 = envSuper.groupReachable('pc-admin', 'lh-1');
+  assert(r2 && r2.ports === 'any' && !r2.pingOnly,
+    'супер-админ в default: админ → маяк = any (регрессия)');
 }
 
 console.log('admin net lighthouse UI: ' + passed + ' passed, ' + failed + ' failed');
