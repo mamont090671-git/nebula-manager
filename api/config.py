@@ -56,28 +56,42 @@ def render_gateway_setup(
     return script
 
 
-@router.get("")
-def get_config(request: Request):
-    """Get master config (БД — единственное хранилище)."""
-    data = shared._read_network_config(shared.current_network())
-    if not data:
-        raise HTTPException(status_code=404, detail="Network config not found")
-    data = dict(data)  # копия — не мутируем словарь репозитория
+# Чувствительные поля маяка, не показываемые админу сети. Маяк — чёрный ящик:
+# пинг да, доступ нет (публичный адрес / SSH-цель админу скрыты).
+_SENSITIVE_LH_FIELDS = ("ssh_target", "public_ip", "ip_local")
+
+
+def _sanitize_config(data: dict, is_admin: bool) -> dict:
+    """Санитизация сетевого конфига для выдачи — единая точка get_config / export_config.
+
+    - ca_passphrase убирается у всех (никогда не покидает сервер);
+    - админу сети обнуляются чувствительные поля маяка (ssh_target/public_ip/ip_local) —
+      маяк чёрный ящик: пинг да, доступ нет.
+    Возвращает копию — оригинал (словарь репозитория) не мутируем.
+    """
+    data = dict(data)
     data.pop("ca_passphrase", None)
-    # Админ сети не видит чувствительные поля маяка (ssh_target/public_ip/
-    # ip_local) — публичный адрес маяка админу запрещён; маяк — только пинг.
-    if shared.is_network_admin(request):
+    if is_admin:
         lh = data.get("lighthouse")
         if isinstance(lh, dict):
             data["lighthouse"] = {
                 name: (
-                    {k: ("" if k in ("ssh_target", "public_ip", "ip_local") else v) for k, v in entry.items()}
+                    {k: ("" if k in _SENSITIVE_LH_FIELDS else v) for k, v in entry.items()}
                     if isinstance(entry, dict)
                     else entry
                 )
                 for name, entry in lh.items()
             }
     return data
+
+
+@router.get("")
+def get_config(request: Request):
+    """Get master config (БД — единственное хранилище)."""
+    data = shared._read_network_config(shared.current_network())
+    if not data:
+        raise HTTPException(status_code=404, detail="Network config not found")
+    return _sanitize_config(data, shared.is_network_admin(request))
 
 
 @router.post("")
@@ -507,16 +521,19 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
 
 
 @router.get("/export")
-def export_config():
+def export_config(request: Request):
     """Download network config (YAML, рендер из БД).
 
     БД — единственное хранилище; YAML рендерится на лету из БД.
+    Админу сети обнуляются чувствительные поля маяка (та же маскировка, что в
+    get_config): маяк — чёрный ящик, пинг да, доступ нет. Супер-админу — полный дамп.
     """
     from api.repository import get_network_dict
 
     data = get_network_dict(shared.current_network())
     if data is None:
         raise HTTPException(status_code=404, detail="Network config not found")
+    data = _sanitize_config(data, shared.is_network_admin(request))
     rendered = yaml.dump(data, default_flow_style=False, allow_unicode=True)
     return Response(
         content=rendered,

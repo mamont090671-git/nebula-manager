@@ -132,6 +132,30 @@ def test_config_super_lighthouse_full(client, iso):
     assert entry["ip_local"] == "192.168.1.50"
 
 
+# ── /api/config/export: YAML админу без чувствительных полей маяка ──
+
+
+def test_config_export_admin_lighthouse_sensitive_blank(client, iso):
+    resp = client.get("/api/config/export", headers=_admin_headers())
+    assert resp.status_code == 200
+    text = resp.text
+    # публичный адрес и SSH-цель машины супер-админа в дампе админа сети отсутствуют
+    assert "root@203.0.113.10" not in text
+    assert "203.0.113.10" not in text
+    assert "192.168.1.50" not in text
+    # сам экспорт существует; nebula-адрес маяка виден (по нему пинг)
+    assert "192.168.11.101" in text
+
+
+def test_config_export_super_lighthouse_full(client, iso):
+    resp = client.get("/api/config/export", headers=SUPER)
+    assert resp.status_code == 200
+    text = resp.text
+    # супер-админу даётся полный дамп (маскировка только для роли network)
+    assert "root@203.0.113.10" in text
+    assert "203.0.113.10" in text
+
+
 # ── /api/ping: цели маяка для админа — только nebula ──
 
 
