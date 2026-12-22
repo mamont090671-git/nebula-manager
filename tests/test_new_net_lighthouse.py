@@ -101,6 +101,13 @@ def test_settings_post_unknown_lighthouse_400(client, iso):
     assert r.status_code == 400
 
 
+def test_settings_post_unknown_key_rejected(client, iso):
+    # Whitelist SETTING_KEYS: неизвестные ключи тела отклоняются, настройка не применяется
+    r = client.post("/api/settings", headers=SUPER, json={"new_net_lighthouse": "lh-2", "bogus": "x"})
+    assert r.status_code == 400
+    assert client.get("/api/settings", headers=SUPER).json()["new_net_lighthouse"] == ""
+
+
 def test_settings_post_roundtrip_and_reset(client, iso):
     r = client.post("/api/settings", headers=SUPER, json={"new_net_lighthouse": "lh-2"})
     assert r.status_code == 200

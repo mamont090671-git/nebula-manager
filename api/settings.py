@@ -69,6 +69,12 @@ async def set_settings(request: Request):
     """
     _require_super(request)
     body = await shared._json_body(request)
+    unknown = body.keys() - SETTING_KEYS
+    if unknown:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Неизвестные ключи настройки: {', '.join(sorted(unknown))}",
+        )
     lh = str(body.get("new_net_lighthouse", "") or "").strip()
     if lh:
         default_lh = (shared._read_network_config("default") or {}).get("lighthouse") or {}
