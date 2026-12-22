@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - feat(networks): network scaffold (CA + lighthouse config) is generated at creation into `output/<network-name>/` (`generate_scaffold`), not via a separate Generate button
 - feat(output): output artifacts always go to `output/<network-name>` — by display name (net-name), not internal identifier; every network has a folder, including default
 - feat(ui): card transparency — numeric percentage field in the Network Settings window
+- feat(installer): `install.sh` supports `curl -fsSL <url> | bash` — bootstrap downloads the repo to `~/nebula-manager` when run outside a clone and re-runs from the copy; prompts read via `/dev/tty` (stdin is the script pipe under curl|bash); final choice of systemd service (auto-start on boot) or manual run; nebula-cert pre-downloaded (on-demand fallback in the app)
 
 ### UI
 - fix(ui): lighthouse of an ADMIN network (network ≠ default) — "ping only" on the map and in popups instead of full access; the "Grant access to me" section is hidden for ping-only lighthouses; the "acc" counter on node cards does not count ping as access
@@ -21,6 +22,9 @@ All notable changes to this project will be documented in this file.
 ### Fixes
 - fix(security): lighthouse — black box for the network admin: `/api/map/export` and `/api/config` do not expose the lighthouse's `ssh_target` / `public_ip` / `ip_local`; `/api/ping` pings the lighthouse only by nebula address
 - fix(generator): lighthouse of an ADMIN network (network ≠ default) — the `group: admin → any` rule is NOT generated; instead of empty inbound an ICMP rule is generated (`proto: icmp`, `host: any`): lighthouse ping is preserved, the admin network has no access to its ports; the default-network lighthouse is unchanged (admin → any); multi-network RU/EN docs brought in line
+
+### Removed
+- refactor(docker): Docker/container support removed — `Dockerfile`, `docker-compose.yml`, `docker-compose.dev.yml`, `.dockerignore`, `entrypoint.sh` and the `docker-publish` CI workflow deleted; bare metal (`install.sh` + `run.sh`) is now the primary supported deployment. Reason: containerization only added a layer of access-permission problems (container UID vs host file ownership, chmod, SELinux, volume mounts) without simplifying the package — Docker should make working with it simpler and more convenient, not a source of hassle. Docs (README EN/RU, architecture EN/RU, multi-network EN/RU, SECURITY, .env.example), code comments and Docker-bound test anchors brought in line
 
 ## [v0.1.8] - 2026-12-22
 
