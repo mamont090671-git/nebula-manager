@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>try{document.documentElement.dataset.theme=localStorage.getItem('nm-theme')||'dark';}catch(e){}</script>
+    <script>try{document.documentElement.dataset.theme=localStorage.getItem('nm-theme')||'dark';var _na=parseInt(localStorage.getItem('nm-node-alpha'),10);if(!isNaN(_na))document.documentElement.style.setProperty('--node-bg-alpha',Math.max(0,Math.min(100,_na))/100);}catch(e){}</script>
     <title>nebula-manager — Nebula Network Map</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <style>
@@ -32,6 +32,8 @@
         --panel-bg: rgba(13, 17, 23, 0.9);
         --dot-active: #fff;
         --mm-cloud: #161b22;
+        --node-card-rgb: 22, 27, 34;
+        --node-bg-alpha: 1;
       }
       html[data-theme="light"] {
         --bg: #ffffff;
@@ -55,6 +57,7 @@
         --panel-bg: rgba(255, 255, 255, 0.92);
         --dot-active: #1f2328;
         --mm-cloud: #d0d7de;
+        --node-card-rgb: 246, 248, 250;
       }
       * { margin: 0; padding: 0; box-sizing: border-box; }
       body {
@@ -207,7 +210,7 @@
         position: absolute;
         width: var(--node-w);
         height: var(--node-h);
-        background: var(--surface);
+        background: rgba(var(--node-card-rgb), var(--node-bg-alpha));
         border: 1px solid var(--border);
         border-radius: 8px;
         cursor: grab;
@@ -527,6 +530,10 @@
       }
       .modal .row { display: flex; gap: 10px; }
       .modal .row .field { flex: 1; }
+      /* Окно Network Settings — два столбца: весь существующий функционал + новые поля */
+      #net-settings-modal .modal { width: 760px; }
+      .fields-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; align-items: start; }
+      .fields-grid .field { margin-bottom: 0; }
       .modal .btns {
         display: flex;
         gap: 8px;
@@ -899,31 +906,37 @@
     <div class="modal-overlay" id="net-settings-modal">
       <div class="modal">
         <h3>Network Settings</h3>
-        <div class="field"><label>Net Name</label><input id="ns-net-name" maxlength="15" placeholder="my-vpn-network" /></div>
-        <div class="field"><label>Dev</label><input id="ns-dev" readonly placeholder="= net-name (auto)" /></div>
-        <div class="field"><label>CA PEM</label><textarea id="ns-ca-pem" rows="4" placeholder="Paste CA certificate..."></textarea></div>
-        <div class="field"><label>CA Key Delivery</label><input id="ns-in-pub" placeholder="Email or method for CA key delivery" /></div>
-        <div class="field"><label>CA Passphrase</label><input id="ns-ca-passphrase" type="password" placeholder="CA key passphrase (optional)" /></div>
-        <div class="field">
-          <label>Routines (processing threads, 1-8, Linux only)</label>
-          <input type="number" id="ns-routines" min="1" max="8" value="4" />
-          <small>Maximum recommended: CPU cores / 2. Default: 4</small>
-        </div>
-        <div class="field">
-          <label>Handshakes: try_interval (e.g. 100ms, 1s)</label>
-          <input type="text" id="ns-hs-try-interval" value="100ms" />
-        </div>
-        <div class="field">
-          <label>Handshakes: retries (1-100)</label>
-          <input type="number" id="ns-hs-retries" min="1" max="100" value="10" />
-        </div>
-        <div class="field">
-          <label>Handshakes: trigger_buffer (1-65536)</label>
-          <input type="number" id="ns-hs-trigger-buffer" min="1" max="65536" value="64" />
-        </div>
-        <div class="field">
-          <label>Handshakes: query_buffer (1-65536)</label>
-          <input type="number" id="ns-hs-query-buffer" min="1" max="65536" value="1024" />
+        <div class="fields-grid">
+          <div class="field"><label>Net Name</label><input id="ns-net-name" maxlength="15" placeholder="my-vpn-network" /></div>
+          <div class="field"><label>Dev</label><input id="ns-dev" readonly placeholder="= net-name (auto)" /></div>
+          <div class="field"><label>CA PEM</label><textarea id="ns-ca-pem" rows="4" placeholder="Paste CA certificate..."></textarea></div>
+          <div class="field"><label>CA Key Delivery</label><input id="ns-in-pub" placeholder="Email or method for CA key delivery" /></div>
+          <div class="field"><label>CA Passphrase</label><input id="ns-ca-passphrase" type="password" placeholder="CA key passphrase (optional)" /></div>
+          <div class="field">
+            <label>Routines (processing threads, 1-8, Linux only)</label>
+            <input type="number" id="ns-routines" min="1" max="8" value="4" />
+            <small>Maximum recommended: CPU cores / 2. Default: 4</small>
+          </div>
+          <div class="field">
+            <label>Handshakes: try_interval (e.g. 100ms, 1s)</label>
+            <input type="text" id="ns-hs-try-interval" value="100ms" />
+          </div>
+          <div class="field">
+            <label>Handshakes: retries (1-100)</label>
+            <input type="number" id="ns-hs-retries" min="1" max="100" value="10" />
+          </div>
+          <div class="field">
+            <label>Handshakes: trigger_buffer (1-65536)</label>
+            <input type="number" id="ns-hs-trigger-buffer" min="1" max="65536" value="64" />
+          </div>
+          <div class="field">
+            <label>Handshakes: query_buffer (1-65536)</label>
+            <input type="number" id="ns-hs-query-buffer" min="1" max="65536" value="1024" />
+          </div>
+          <div class="field">
+            <label>Node card transparency (%)</label>
+            <input type="number" id="ns-node-alpha" min="0" max="100" value="100" />
+          </div>
         </div>
         <div class="btns">
           <button onclick="closeNetSettings()">Cancel</button>
@@ -1053,6 +1066,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=59"></script>
+    <script src="app.js?v=60"></script>
   </body>
 </html>

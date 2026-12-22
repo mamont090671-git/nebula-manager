@@ -2595,6 +2595,12 @@ async function openNetSettings() {
     // CA passphrase — не храним в браузере, поле пустое
     // Пользователь вводит при необходимости генерации/сохранения
     document.getElementById('ns-ca-passphrase').value = '';
+    // Прозрачность карточек — глобальная настройка (localStorage), дефолт 100
+    const _alphaEl = document.getElementById('ns-node-alpha');
+    if (_alphaEl) {
+      const _savedAlpha = localStorage.getItem('nm-node-alpha');
+      _alphaEl.value = _savedAlpha === null ? 100 : _savedAlpha;
+    }
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
@@ -2605,6 +2611,23 @@ function closeNetSettings() {
   document.getElementById('net-settings-modal').classList.remove('open');
   currentNetSettings = null;
 }
+
+// ── Прозрачность карточек: глобальная UI-настройка (localStorage nm-node-alpha,
+// дефолт 100). Применяется ЖИВО на input — не часть сетевого конфига,
+// в saveNetSettings не входит. Значение до применения читается head-скриптом
+// index.html (без FOUC до загрузки app.js).
+function applyNodeAlpha(raw) {
+  const v = parseInt(raw, 10);
+  if (isNaN(v)) return;
+  const clamped = Math.max(0, Math.min(100, v));
+  document.documentElement.style.setProperty('--node-bg-alpha', clamped / 100);
+  try {
+    localStorage.setItem('nm-node-alpha', String(clamped));
+  } catch (e) {
+    /* localStorage недоступен — значение живёт до перезагрузки */
+  }
+}
+document.getElementById('ns-node-alpha')?.addEventListener('input', e => applyNodeAlpha(e.target.value));
 
 async function saveNetSettings() {
   if (!currentNetSettings) return;
