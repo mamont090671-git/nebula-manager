@@ -15,7 +15,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 
 from config.generator import GENERATE_MAX_WORKERS, NO_DEPLOY_TYPES, PHYSICAL_TYPES, node_remote_dir, run_ca_cmd
-from config.security import NODE_NAME_RE
+from config.security import NODE_NAME_RE, secure_key_file
 from config.server_config import CONFIG_FILENAME, atomic_write_text
 
 from . import shared
@@ -283,6 +283,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 hs_retries=_hs.get("retries", 10),
                 hs_trigger_buffer=_hs.get("trigger_buffer", 64),
                 hs_query_buffer=_hs.get("query_buffer", 1024),
+                output_dir=shared.active_output_dir(),
             )
             node_dir = shared.active_output_dir() / lh_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -322,6 +323,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
                 hs_retries=_hs.get("retries", 10),
                 hs_trigger_buffer=_hs.get("trigger_buffer", 64),
                 hs_query_buffer=_hs.get("query_buffer", 1024),
+                output_dir=shared.active_output_dir(),
             )
             node_dir = shared.active_output_dir() / host_name
             node_dir.mkdir(parents=True, exist_ok=True)
@@ -448,6 +450,11 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     generated["packed_no_ssh"] = packed
 
     shared.secure_output_dir(shared.active_output_dir())
+    # inline_certs: в конфиге приватный ключ внутри → 0600 (secure_output_dir
+    # выше ставит 0644 всем не-.key файлам). Best-effort — как в secure_output_dir.
+    for _inline_name, _inline_data in {**lighthouses, **hosts}.items():
+        if _inline_data.get("inline_certs", False):
+            secure_key_file(shared.active_output_dir() / _inline_name / "config.yaml")
     return generated
 
 
