@@ -245,7 +245,7 @@ def import_map(data: dict, request: Request):
 
 
 @router.get("/export")
-def export_map():
+def export_map(request: Request):
     """Export конфиг сети как map data (nodes/access_links)."""
     config = shared.val.load_config()
     if config is None:
@@ -253,7 +253,16 @@ def export_map():
         if not shared._read_network_config(shared.current_network()):
             raise HTTPException(status_code=404, detail="Network config not found")
         config = {}
-    return _export_map_data(config)
+    data = _export_map_data(config)
+    # Админ сети не видит чувствительные поля маяка: ssh_target (ssh-доступ
+    # к машине супер-админа), public_ip и ip_local. Публичный адрес маяка
+    # админу запрещён; маяк для админа — только пинг по nebula-адресу.
+    if shared.is_network_admin(request):
+        for node in data["nodes"]:
+            if node.get("is_lh"):
+                for key in ("ssh_target", "ip_public", "ip_local"):
+                    node[key] = ""
+    return data
 
 
 def _admin_network_card(name: str, cfg: dict) -> dict:

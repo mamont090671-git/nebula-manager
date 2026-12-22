@@ -57,13 +57,26 @@ def render_gateway_setup(
 
 
 @router.get("")
-def get_config():
+def get_config(request: Request):
     """Get master config (БД — единственное хранилище)."""
     data = shared._read_network_config(shared.current_network())
     if not data:
         raise HTTPException(status_code=404, detail="Network config not found")
     data = dict(data)  # копия — не мутируем словарь репозитория
     data.pop("ca_passphrase", None)
+    # Админ сети не видит чувствительные поля маяка (ssh_target/public_ip/
+    # ip_local) — публичный адрес маяка админу запрещён; маяк — только пинг.
+    if shared.is_network_admin(request):
+        lh = data.get("lighthouse")
+        if isinstance(lh, dict):
+            data["lighthouse"] = {
+                name: (
+                    {k: ("" if k in ("ssh_target", "public_ip", "ip_local") else v) for k, v in entry.items()}
+                    if isinstance(entry, dict)
+                    else entry
+                )
+                for name, entry in lh.items()
+            }
     return data
 
 
