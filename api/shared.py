@@ -116,15 +116,17 @@ for _k, _v in load_env_file(ENV_PATH).items():
 # ── Helper functions ──
 
 
-def save_validated_config(data: dict) -> None:
+def save_validated_config(data: dict, allow_no_lighthouse: bool = False) -> None:
     """Единая точка сохранения мастер-конфига: валидация → БД (единственное хранилище).
 
     ValueError при невалидных данных (роутеры превращают в 400).
     Используется из save_config, import_config, import_map.
     БД — единственное хранилище (транзакция upsert_network). write_lock
     (RLock+flock) сериализует запись между процессами.
+    allow_no_lighthouse — см. ConfigValidator.validate (первичное создание сети
+    по имени из окна настроек, маяка ещё нет).
     """
-    is_valid, error = val.validate(data)
+    is_valid, error = val.validate(data, allow_no_lighthouse=allow_no_lighthouse)
     if not is_valid:
         logger.warning(f"Config validation failed: {error}")
         raise ValueError(error)

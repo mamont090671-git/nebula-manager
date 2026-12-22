@@ -79,8 +79,11 @@ def test_validation_error_logging():
 def test_save_validated_config_logging(client):
     """Проверить что ошибки сохранения конфигурации логируются."""
     with patch("api.shared.logger") as mock_logger:
-        # Сохранить невалидный конфиг (без lighthouse)
-        response = client.post("/api/config", json={"net-name": "test"})
+        # Сохранить невалидный конфиг (невалидный net-name: пробел запрещён NETWORK_NAME_RE).
+        # Примечание: конфиг БЕЗ маяка больше не 400 — на свежей установке имя сети
+        # сохраняется без маяка (кнопка Save в окне настроек), поэтому для проверки
+        # логирования ошибки валидации берётся заведомо невалидный net-name.
+        response = client.post("/api/config", json={"net-name": "bad name"})
         assert response.status_code == 400
 
         # Проверить что логирование было вызвано

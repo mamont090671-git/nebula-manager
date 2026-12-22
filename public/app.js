@@ -2786,7 +2786,9 @@ let currentNetSettings = null;
 async function openNetSettings() {
   try {
     const res = await apiFetch('/api/config');
-    currentNetSettings = await res.json();
+    // Свежая установка: сети ещё нет → GET /api/config даёт 404. Чистая база
+    // (пустой конфиг), а не тело ошибки — иначе ошибка уезжает в сохранённый конфиг.
+    currentNetSettings = res.status === 404 ? {} : await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     // Dev readonly — сервер выводит dev из net-name
     // (api/config.py save_config). Поле — только отображение, синхронизируется

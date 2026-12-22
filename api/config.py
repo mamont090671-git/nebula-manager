@@ -109,8 +109,15 @@ def save_config(data: dict, request: Request):
     # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
     data["dev"] = str(data.get("net-name") or "").strip() or shared.current_net_name()
     old_net_name = shared.current_net_name()  # до сохранения — старый net-name
+    # Свежая установка: супер-админ сохраняет имя сети из окна настроек, когда
+    # сети ещё нет и маяка нет. Валидатор требует маяк, но для первичного
+    # создания сети по имени его ещё нет. Разрешаем сохранение без маяка ТОЛЬКО
+    # если у сети действительно нет маяка (ни в запросе, ни в хранилище) — чтобы
+    # не дать снять уже существующий маяк. маяк на карту НЕ сеется.
+    _stored_lh = (shared._read_network_config(shared.current_network()) or {}).get("lighthouse") or {}
+    _allow_no_lh = not data.get("lighthouse") and not _stored_lh
     try:
-        shared.save_validated_config(data)
+        shared.save_validated_config(data, allow_no_lighthouse=_allow_no_lh)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
     # Выходная папка = net_name: при переименовании сети переносим папку, иначе

@@ -30,22 +30,29 @@ class ConfigValidator:
     """Валидатор конфигурации сети (БД — источник)."""
 
     @staticmethod
-    def validate(config_dict: dict) -> tuple[bool, str]:
-        """Безопасная валидация. Возвращает (is_valid, error)."""
+    def validate(config_dict: dict, allow_no_lighthouse: bool = False) -> tuple[bool, str]:
+        """Безопасная валидация. Возвращает (is_valid, error).
+
+        allow_no_lighthouse=True — разрешить конфиг без маяков: первичное
+        создание сети по имени из окна настроек (маяк добавляется позже через карту).
+        """
         try:
             # Проверка: хотя бы один lighthouse с nebula_ip обязателен
             lighthouses = config_dict.get("lighthouse", {})
             if not lighthouses:
-                logger.warning("Validation failed: no lighthouses in config")
-                return False, "Необходимо хотя бы один lighthouse"
-            has_ip = False
-            for lh in lighthouses.values():
-                lh_ip = lh.get("nebula_ip") or {}
-                if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
-                    has_ip = True
-                    break
-            if not has_ip:
-                return False, "Хотя бы один lighthouse должен иметь nebula_ip (ipv4 или ipv6)"
+                if not allow_no_lighthouse:
+                    logger.warning("Validation failed: no lighthouses in config")
+                    return False, "Необходимо хотя бы один lighthouse"
+                # Первичное создание сети по имени (маяка ещё нет) — проверку маяков пропускаем.
+            else:
+                has_ip = False
+                for lh in lighthouses.values():
+                    lh_ip = lh.get("nebula_ip") or {}
+                    if lh_ip.get("ipv4") or lh_ip.get("ipv6"):
+                        has_ip = True
+                        break
+                if not has_ip:
+                    return False, "Хотя бы один lighthouse должен иметь nebula_ip (ipv4 или ipv6)"
 
             # net-name : формат и длина — как у внутреннего
             # имени сети (NETWORK_NAME_RE {1,15}): net-name уходит в tun.dev
