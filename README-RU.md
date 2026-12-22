@@ -42,7 +42,7 @@
 | **Ротация CA без даунтайма** | ✅ Dual-CA сценарий | ✅ Автоматическая | ✅ Автоматическая | ❌ |
 | **OS-автоматизация шлюза** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
 | **Деплой через архив** | ✅ «Распаковал → запустил → забыл» для узлов без SSH | ❌ | ❌ | ❌ |
-| **API-эндпоинтов** | 43 REST эндпоинта | Полный REST API | Полный REST API | Ограниченный |
+| **API-эндпоинтов** | 45 REST эндпоинтов | Полный REST API | Полный REST API | Ограниченный |
 | **Зависимость от облака** | Нет (чистый self-hosted) | Требуется облако Defined | Опционально облако | Опционально: self-host бесплатно, платно за public network |
 
 > *Примечание: Tunnels (tunnels.is) — на базе WireGuard, другой стек, не Nebula. «❌» в Nebula-строках означает «не применимо», а не «хуже».*
@@ -119,7 +119,7 @@ docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-
 | Архитектура: структура проекта, конфигурация (.env), безопасность, ACL, блокировка записи, Docker | [docs/architecture.md](docs/architecture.md) |
 | Несколько сетей и роли: изоляция, RBAC, скоупинг, хранилище, миграции | [docs/multi-network.md](docs/multi-network.md) |
 | Узел-шлюз и узлы без SSH: ОС-настройка при деплое, gateway-setup.sh, архивная автоматизация | [docs/gateway.md](docs/gateway.md) |
-| REST API: все 43 эндпоинта | [docs/api/README.md](docs/api/README.md) |
+| REST API: все 45 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
 
 ## Бэкапы, восстановление и миграции
 

@@ -101,6 +101,7 @@ function submitToken() {
 // Роль приходит с сервера (GET /api/networks → {role}); скрытие кнопок —
 // только косметика, принуждение выполняется на бэкенде.
 let SERVER_ROLE = 'super';
+let BLOCKED_NETS = []; // заблокированные сети (GET /api/networks → blocked)
 async function loadServerRole() {
   try {
     const res = await apiFetch('/api/networks');
@@ -109,6 +110,7 @@ async function loadServerRole() {
       SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
       NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
       NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
+      BLOCKED_NETS = (d && Array.isArray(d.blocked)) ? d.blocked : [];
     }
   } catch (e) { /* 401 обрабатывает apiFetch */ }
   renderNetTabs();
@@ -177,6 +179,7 @@ async function refreshNetworksModal() {
     SERVER_ROLE = (d && d.role === 'network') ? 'network' : 'super';
     NETWORK_LIST = (d && Array.isArray(d.networks)) ? d.networks : [];
     NET_NAMES = (d && d.net_names && typeof d.net_names === 'object') ? d.net_names : {};
+    BLOCKED_NETS = (d && Array.isArray(d.blocked)) ? d.blocked : [];
     renderNetTabs();
     let html = '';
     if (NETWORK_LIST.length) {
@@ -186,8 +189,14 @@ async function refreshNetworksModal() {
         if (n === 'default') {
           return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">default</span><span style="color:var(--text-dim);font-size:12px">сеть супер-админа — админ-токены не выдаются</span></div>';
         }
+        // Block/Unblock — только супер-админ (бэкенд всё равно вернёт 403)
+        const isBlocked = BLOCKED_NETS.includes(n);
+        const blockBtn = isBlocked
+          ? '<button onclick="unblockNetwork(\'' + n + '\')">Unblock</button>'
+          : '<button onclick="blockNetwork(\'' + n + '\')">Block</button>';
+        const blockedMark = isBlocked ? '<span style="color:var(--red);font-size:11px;font-weight:600">BLOCKED</span>' : '';
         const del = '<button onclick="deleteNetwork(\'' + n + '\')">Delete</button>';
-        return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span><button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + del + '</div>';
+        return '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px"><span style="min-width:140px;font-weight:600">' + n + '</span>' + blockedMark + '<button onclick="issueNetworkToken(\'' + n + '\')">Issue token</button>' + blockBtn + del + '</div>';
       }).join('');
     } else {
       html += '<div style="color:var(--text-dim)">No networks</div>';
@@ -236,6 +245,33 @@ async function deleteNetwork(name) {
       await refreshNetworksModal();
       showStatus('Network deleted: ' + name, true);
       loadMap();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function blockNetwork(name) {
+  if (!await showConfirm('Block network', 'Block network "' + name + '"? Its Nebula service will be stopped on the lighthouse — nodes will lose connectivity. Unblock is available later.')) return;
+  try {
+    const res = await apiFetch('/api/networks/' + encodeURIComponent(name) + '/block', { method: 'POST' });
+    if (res.ok) {
+      await loadServerRole();
+      await refreshNetworksModal();
+      showStatus('Network blocked: ' + name, true);
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);
+    }
+  } catch (e) { showStatus('Error: ' + e.message, false); }
+}
+async function unblockNetwork(name) {
+  try {
+    const res = await apiFetch('/api/networks/' + encodeURIComponent(name) + '/unblock', { method: 'POST' });
+    if (res.ok) {
+      await loadServerRole();
+      await refreshNetworksModal();
+      showStatus('Network unblocked: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));
       showStatus('Error: ' + String(err.detail || err.error || ('HTTP ' + res.status)), false);

@@ -8,10 +8,13 @@
 """
 
 import logging
+import shlex
 import shutil
+import subprocess
 
 from fastapi import APIRouter, HTTPException, Request
 
+from config.deployer import SSH_BASE
 from config.security import validate_network_name
 from config.server_config import write_lock
 
@@ -26,21 +29,62 @@ def _identity(request: Request) -> dict:
     return getattr(request.state, "identity", None) or {"role": "anonymous", "network": None}
 
 
-def _net_name_of(name: str) -> str:
-    """Отображаемое имя сети (net-name из её конфига), fallback — внутреннее имя.
+def _network_service_unit(name: str) -> str:
+    """Systemd-юнит экземпляра сети: nebula-<внутреннее-имя>.service.
 
-    Требование пользователя 2026-12-12: кнопки переключения сетей показывают
-    ИМЯ СЕТИ, которое она показывает (net-name), а не внутренний идентификатор;
-    «default» как надпись — нет.
+    Совпадает с рендером {{SERVICE_NAME}} в templates/deploy.sh
+    (api/config.py: nebula-<current_network()>.service).
     """
+    return f"nebula-{name}.service"
+
+
+def _lighthouse_ssh_host(cfg: dict) -> str:
+    """SSH-хост маяка сети (ssh_target = user@host[:path] — берём user@host).
+
+    Пустая строка — маяк на машине менеджера: systemctl выполняется ЛОКАЛЬНО.
+    """
+    for entry in (cfg.get("lighthouse") or {}).values():
+        if isinstance(entry, dict) and entry.get("ssh_target"):
+            return str(entry["ssh_target"]).split(":", 1)[0].strip()
+    return ""
+
+
+def _service_action(host: str, unit: str, action: str) -> tuple[bool, bool, str]:
+    """Systemctl <action> <unit> на маяке сети: по ssh (host задан) или локально.
+
+    Возвращает (успех, юнит_не_найден, детали ошибки).
+    """
+    if host:
+        cmd = [
+            "ssh",
+            *SSH_BASE,
+            "-o",
+            "ConnectTimeout=10",
+            host,
+            f"systemctl {action} {shlex.quote(unit)}",
+        ]
+    else:
+        cmd = ["systemctl", action, unit]
     try:
-        data = shared._read_network_config(name)
-        nn = str(data.get("net-name") or "").strip()
-        if nn:
-            return nn
-    except Exception:
-        pass
-    return name
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return False, False, f"{action} {unit}: {exc}"
+    if r.returncode == 0:
+        return True, False, ""
+    err = (r.stderr or "").strip()
+    return False, "not found" in err.lower(), err[:300]
+
+
+def _set_blocked(name: str, blocked: bool) -> None:
+    """Установить/снять флаг blocked в конфиге сети (extra-колонка БД —
+    переживает рестарт). Read-modify-write под write_lock (конфиг читается
+    целиком и пишется обратно без изменений, кроме флага)."""
+    cfg = repository.get_network_dict(name)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+    cfg["blocked"] = blocked
+    with write_lock():
+        repository.upsert_network(name, cfg)
 
 
 def _empty_network(name: str, source: dict | None = None) -> dict:
@@ -67,15 +111,27 @@ def get_networks(request: Request):
     """Список сетей. Супер-админ видит все; админ сети — только свою (даже до создания файла).
 
     net_names: отображаемое имя каждой сети (net-name из её конфига) — для кнопок
-    переключения в UI.
+    переключения в UI (fallback — внутреннее имя).
+    blocked: список заблокированных сетей (флаг в конфиге, ставится супер-админом
+    через POST /api/networks/{name}/block).
     """
     ident = _identity(request)
     is_network = ident.get("role") == "network"
     names = [str(ident.get("network") or "")] if is_network else shared.list_networks()
+    net_names: dict[str, str] = {}
+    blocked: list[str] = []
+    for n in names:
+        # конфиг читается ОДИН раз на сеть (net-name + blocked) — не по разу на поле
+        cfg = shared._read_network_config(n)
+        nn = str(cfg.get("net-name") or "").strip()
+        net_names[n] = nn or n
+        if cfg.get("blocked"):
+            blocked.append(n)
     return {
         "role": "network" if is_network else ident.get("role"),
         "networks": names,
-        "net_names": {n: _net_name_of(n) for n in names},
+        "net_names": net_names,
+        "blocked": blocked,
     }
 
 
@@ -189,3 +245,72 @@ def delete_network(request: Request, name: str):
         shutil.rmtree(out)
     logger.info(f"Network deleted successfully: {name}, tokens_purged={tokens_purged}")
     return {"ok": True, "name": name, "tokens_purged": tokens_purged}
+
+
+@router.post("/{name}/block")
+def block_network(request: Request, name: str):
+    """Заблокировать сеть (только супер-админ): остановить сервис экземпляра
+    сети на её маяке (узлы теряют связь) + поставить флаг blocked.
+
+    Сервис: nebula-<имя>.service на маяке — по ssh (если у маяка задан
+    ssh_target) или локально (маяк = машина менеджера). Сеть 'default'
+    блокировке не подлежит (409). Удаление — как прежде (DELETE /{name}).
+    """
+    ident = _identity(request)
+    logger.info(f"Blocking network: user={ident.get('role')}, network={name}")
+
+    if ident.get("role") != "super":
+        logger.warning(f"Network block attempted by non-super user: {ident.get('role')}")
+        raise HTTPException(status_code=403, detail="super-admin required")
+    try:
+        validate_network_name(name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if name == "default":
+        raise HTTPException(status_code=409, detail="Сеть 'default' не блокируется")
+    cfg = repository.get_network_dict(name)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+
+    host = _lighthouse_ssh_host(cfg)
+    unit = _network_service_unit(name)
+    ok, not_found, detail = _service_action(host, unit, "stop")
+    if not ok and not not_found:
+        raise HTTPException(status_code=502, detail=f"Не удалось остановить {unit}: {detail}")
+    # not_found — сервиса нет = сеть уже не работает; флаг ставим (блокировка
+    # достигнута), unblock потом потребует сначала задеплоить сеть
+    _set_blocked(name, True)
+    logger.info(f"Network blocked: {name}, service={'stopped' if ok else 'absent'}")
+    return {"ok": True, "name": name, "blocked": True, "service": "stopped" if ok else "absent"}
+
+
+@router.post("/{name}/unblock")
+def unblock_network(request: Request, name: str):
+    """Разблокировать сеть (только супер-админ): запустить сервис экземпляра
+    сети на её маяке + снять флаг blocked."""
+    ident = _identity(request)
+    logger.info(f"Unblocking network: user={ident.get('role')}, network={name}")
+
+    if ident.get("role") != "super":
+        logger.warning(f"Network unblock attempted by non-super user: {ident.get('role')}")
+        raise HTTPException(status_code=403, detail="super-admin required")
+    try:
+        validate_network_name(name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if name == "default":
+        raise HTTPException(status_code=409, detail="Сеть 'default' не блокировалась")
+    cfg = repository.get_network_dict(name)
+    if cfg is None:
+        raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+
+    host = _lighthouse_ssh_host(cfg)
+    unit = _network_service_unit(name)
+    ok, not_found, detail = _service_action(host, unit, "start")
+    if not ok and not_found:
+        raise HTTPException(status_code=409, detail=f"Сервис {unit} не найден — сначала задеплойте сеть")
+    if not ok:
+        raise HTTPException(status_code=502, detail=f"Не удалось запустить {unit}: {detail}")
+    _set_blocked(name, False)
+    logger.info(f"Network unblocked: {name}, service=started")
+    return {"ok": True, "name": name, "blocked": False, "service": "started"}

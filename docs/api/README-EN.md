@@ -55,6 +55,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/networks](#get-apinetworks)
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
+  - [POST /api/networks/{name}/block](#post-apinetworksnameblock)
+  - [POST /api/networks/{name}/unblock](#post-apinetworksnameunblock)
 - [Global settings (super-admin only)](#settings)
   - [GET /api/settings](#get-apisettings)
   - [POST /api/settings](#post-apisettings)
@@ -108,6 +110,8 @@ Server: `http://127.0.0.1:3000`
 | 41 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 | 42 | GET | `/api/settings` | Global settings + lighthouse list (super-admin only) |
 | 43 | POST | `/api/settings` | Update global settings (super-admin only) |
+| 44 | POST | `/api/networks/{name}/block` | Block a network: stop its service on the lighthouse + blocked flag (super-admin only) |
+| 45 | POST | `/api/networks/{name}/unblock` | Unblock a network: start its service on the lighthouse + clear the flag (super-admin only) |
 
 ---
 
@@ -980,10 +984,10 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 
 **Response:**
 ```json
-{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}}
+{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}, "blocked": ["office"]}
 ```
 
-`net_names` — display name of each network (`net-name` from its config; fallback — internal name). The UI network-switch buttons show exactly this name.
+`net_names` — display name of each network (`net-name` from its config; fallback — internal name). The UI network-switch buttons show exactly this name. `blocked` — list of blocked networks (`blocked` flag in the network config; set by the super-admin via `POST /api/networks/{name}/block`).
 
 </details>
 
@@ -1015,6 +1019,38 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 ```
 
 **Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** network not found · **403:** not super-admin
+
+</details>
+
+<details id="post-apinetworksnameblock">
+<summary>POST `/api/networks/{name}/block`</summary>
+
+Block an admin network (super-admin only): stop the network instance's service `nebula-<name>.service` ON THE NETWORK'S LIGHTHOUSE — nodes lose connectivity — and set the `blocked` flag in the network config (DB; survives restart).
+
+The service is controlled on the lighthouse: via ssh (when the lighthouse `ssh_target` is set) or LOCALLY (lighthouse = the manager machine). The `default` network cannot be blocked (409).
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/block
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": true, "service": "stopped"}` — `service: "absent"` when the unit is not found (the network was not running anyway — the block is achieved).
+**Errors:** **403** not super-admin · **404** network not found · **409** the `default` network · **502** the service command failed (the flag is NOT set).
+
+Unblock: `POST /api/networks/{name}/unblock`. Network deletion is unchanged: `DELETE /api/networks/{name}`.
+
+</details>
+
+<details id="post-apinetworksnameunblock">
+<summary>POST `/api/networks/{name}/unblock`</summary>
+
+Unblock a network (super-admin only): start the network instance's service `nebula-<name>.service` on its lighthouse (via ssh or locally — see block) and clear the `blocked` flag.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/unblock
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": false, "service": "started"}`
+**Errors:** **403** not super-admin · **404** network not found · **409** the `default` network OR the service unit is not found (the network is not deployed — deploy it first) · **502** the service command failed.
 
 </details>
 

@@ -55,6 +55,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/networks](#get-apinetworks)
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
+  - [POST /api/networks/{name}/block](#post-apinetworksnameblock)
+  - [POST /api/networks/{name}/unblock](#post-apinetworksnameunblock)
 - [Глобальные настройки (только супер-админ)](#settings)
   - [GET /api/settings](#get-apisettings)
   - [POST /api/settings](#post-apisettings)
@@ -108,6 +110,8 @@ Server: `http://127.0.0.1:3000`
 | 41 | GET | `/api/flags-status` | Состояние опциональных кнопок (ALLOW_DEPLOY/ALLOW_NETWORKS) |
 | 42 | GET | `/api/settings` | Глобальные настройки + список маяков (только супер-админ) |
 | 43 | POST | `/api/settings` | Обновить глобальные настройки (только супер-админ) |
+| 44 | POST | `/api/networks/{name}/block` | Заблокировать сеть: стоп сервиса на маяке + флаг blocked (только супер-админ) |
+| 45 | POST | `/api/networks/{name}/unblock` | Разблокировать сеть: запуск сервиса на маяке + снятие флага (только супер-админ) |
 
 ---
 
@@ -976,10 +980,10 @@ curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/networks
 
 **Response:**
 ```json
-{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}}
+{"role": "super", "networks": ["default", "office", "guest"], "net_names": {"default": "nebula-net", "office": "MyOffice", "guest": "guest"}, "blocked": ["office"]}
 ```
 
-`net_names` — отображаемое имя каждой сети (`net-name` из её конфига; fallback — внутреннее имя). Кнопки переключения сетей в UI показывают именно это имя.
+`net_names` — отображаемое имя каждой сети (`net-name` из её конфига; fallback — внутреннее имя). Кнопки переключения сетей в UI показывают именно это имя. `blocked` — список заблокированных сетей (флаг `blocked` в конфиге сети; ставится супер-админом через `POST /api/networks/{name}/block`).
 
 </details>
 
@@ -1011,6 +1015,38 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 ```
 
 **Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** сеть не найдена · **403:** не супер-админ
+
+</details>
+
+<details id="post-apinetworksnameblock">
+<summary>POST `/api/networks/{name}/block`</summary>
+
+Заблокировать сеть админа (только супер-админ): остановить сервис экземпляра сети `nebula-<имя>.service` НА МАЯКЕ этой сети — узлы теряют связь — и поставить флаг `blocked` в конфиг сети (БД; переживает рестарт).
+
+Сервис управляется на маяке: по ssh (`ssh_target` маяка задан) или ЛОКАЛЬНО (маяк = машина менеджера). Сеть `default` блокировке не подлежит (409).
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/block
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": true, "service": "stopped"}` — `service: "absent"`, если юнит не найден (сеть и так не работала — блокировка достигнута).
+**Ошибки:** **403** не супер-админ · **404** сеть не найдена · **409** сеть `default` · **502** команда сервиса завершилась с ошибкой (флаг НЕ ставится).
+
+Разблокировка: `POST /api/networks/{name}/unblock`. Удаление сети — как прежде: `DELETE /api/networks/{name}`.
+
+</details>
+
+<details id="post-apinetworksnameunblock">
+<summary>POST `/api/networks/{name}/unblock`</summary>
+
+Разблокировать сеть (только супер-админ): запустить сервис экземпляра сети `nebula-<имя>.service` на её маяке (по ssh или локально — см. block) и снять флаг `blocked`.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/unblock
+```
+
+**Response `200 OK`:** `{"ok": true, "name": "office", "blocked": false, "service": "started"}`
+**Ошибки:** **403** не супер-админ · **404** сеть не найдена · **409** сеть `default` ИЛИ юнит сервиса не найден (сеть не задеплоена — сначала деплой) · **502** команда сервиса завершилась с ошибкой.
 
 </details>
 
