@@ -253,6 +253,10 @@ def list_networks() -> list[str]:
 # ── Multi-network: сеть текущего запроса (ContextVar, ставит middleware) ──
 
 _current_network = contextvars.ContextVar("nm_network", default="default")
+# Кэш net_name текущего запроса: current_net_name() читает БД на каждый вызов,
+# а active_output_dir дёргается на каждый узел в циклах генерации — без кэша
+# это N чтений БД на generate (инвариант: ОДИН резолв net_name на запрос).
+_current_net_name = contextvars.ContextVar("nm_net_name", default=None)
 
 
 def current_network() -> str:
@@ -262,6 +266,7 @@ def current_network() -> str:
 
 def set_current_network(name: str) -> None:
     _current_network.set(name)
+    _current_net_name.set(None)  # сброс кэша net_name — новая сеть
 
 
 def current_net_name() -> str:
@@ -282,15 +287,46 @@ def current_net_name() -> str:
     return internal
 
 
+def resolve_net_name() -> str:
+    """net_name текущей сети с кэшем на запрос.
+
+    current_net_name() читает БД на каждый вызов; циклы генерации дёргают
+    active_output_dir на каждый узел — кэш резолвит net_name ОДИН раз (до
+    сброса в set_current_network). Поднятый в генерации net_name использует
+    эту функцию, чтобы инвариант «один резолв net_name на generate» сохранялся.
+    """
+    cached = _current_net_name.get()
+    if cached is not None:
+        return cached
+    net = current_net_name() or "default"
+    _current_net_name.set(net)
+    return net
+
+
 def active_output_dir() -> Path:
     """Каталог выходных артефактов сети текущего запроса.
 
-    Каждая сеть (включая default) получает изолированный каталог
-    OUTPUT_DIR/<имя-сети>/ — своя папка на сеть, без плоского корня
-    output/<узел>/.
+    Каждая сеть получает изолированный каталог OUTPUT_DIR/<имя-сети>/ — своя
+    папка на сеть, без плоского корня output/<узел>/. Имя папки = ОТОБРАЖАЕМОЕ
+    имя сети (net-name из конфига), а не внутренний идентификатор: у сети
+    супер-админа внутреннее имя «default», но папка — по net-name («net-homelab»).
+    Фолбэк — внутреннее имя (если net-name пуст).
     """
-    net = current_network() or "default"
+    net = resolve_net_name()
     return OUTPUT_DIR / net
+
+
+def rename_output_dir(old_name: str, new_name: str) -> None:
+    """Переименовать выходную папку сети при смене net-name (папка = net_name).
+
+    Defensive: переносим только если старая папка есть, а новой нет (не затираем
+    чужую). Нужно для сохранения CA: иначе старая папка с ca/ осиротела бы, и
+    следующий генератор создал бы НОВЫЙ CA, убивая сертификаты существующих узлов.
+    """
+    old_dir = OUTPUT_DIR / old_name
+    new_dir = OUTPUT_DIR / new_name
+    if old_name and new_name and old_name != new_name and old_dir.exists() and not new_dir.exists():
+        old_dir.rename(new_dir)
 
 
 # ── маяк read-only для админа сети ──

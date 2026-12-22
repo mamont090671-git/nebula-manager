@@ -31,7 +31,7 @@ def rotation_env(tmp_path, monkeypatch):
     """Изолированный output-каталог; конфиг сети default сидируется в БД;
     деплой и подпись замоканы."""
     output_dir = tmp_path / "output"
-    ca_dir = output_dir / "default" / "ca"
+    ca_dir = output_dir / "test-net" / "ca"
     ca_dir.mkdir(parents=True)
 
     from api import repository

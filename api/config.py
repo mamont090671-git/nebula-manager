@@ -94,10 +94,16 @@ def save_config(data: dict, request: Request):
     # переименовании сети в этом же POST). Фолбэк — current_net_name(), если
     # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
     data["dev"] = str(data.get("net-name") or "").strip() or shared.current_net_name()
+    old_net_name = shared.current_net_name()  # до сохранения — старый net-name
     try:
         shared.save_validated_config(data)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Validation error: {exc}")
+    # Выходная папка = net_name: при переименовании сети переносим папку, иначе
+    # старая папка с CA осиротела бы → новый CA убил бы сертификаты узлов.
+    new_net_name = str(data.get("net-name") or "").strip()
+    if new_net_name and new_net_name != old_net_name:
+        shared.rename_output_dir(old_net_name, new_net_name)
     return {"ok": True, "message": "Config saved"}
 
 
@@ -252,7 +258,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     # current_net_name() читает + парсит YAML на КАЖДЫЙ вызов — вынесено в
     # локальную переменную один раз на generate (было O(N) полных чтений: вызовы
     # в циклах ниже). Без модульного кэша: кэш протух бы между запросами.
-    net_name = shared.current_net_name()
+    net_name = shared.resolve_net_name()
     network_dev = config.get("dev") or net_name
     # routines: глобальная настройка сети (многопоточность обработки пакетов, только Linux)
     routines = config.get("routines", 4)

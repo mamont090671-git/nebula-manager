@@ -191,7 +191,7 @@ class TestCertsGenerateHostCerts:
         mock_result = MagicMock()
         mock_result.returncode = 0
 
-        ca_dir = tmp_path / "output" / "default" / "ca"
+        ca_dir = tmp_path / "output" / "test-net" / "ca"
         ca_dir.mkdir(parents=True)
         ca_crt = ca_dir / "ca.crt"
         ca_key = ca_dir / "ca.key"
@@ -223,7 +223,7 @@ class TestDeployDryRun:
 
     def test_dry_run_with_nodes(self, client, tmp_path):
         """Dry-run показывает узлы для деплоя."""
-        output_dir = tmp_path / "output" / "default"
+        output_dir = tmp_path / "output" / "test-net"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         (lh_dir / "config.yaml").write_text("fake")
@@ -244,7 +244,7 @@ class TestDeployDryRun:
 
     def test_dry_run_skip_no_ssh(self, client, tmp_path):
         """Узел без ssh_target пропускается."""
-        output_dir = tmp_path / "output" / "default"
+        output_dir = tmp_path / "output" / "test-net"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         (lh_dir / "config.yaml").write_text("fake")
@@ -271,7 +271,7 @@ class TestDeployDryRun:
         from api import repository
 
         repository.upsert_network("default", config)
-        output_dir = tmp_path / "output" / "default"
+        output_dir = tmp_path / "output" / "test-net"
         (output_dir / "ok-1").mkdir(parents=True)
         (output_dir / "ok-1" / "ok-1.tar.gz").write_text("fake")
         monkeypatch.setattr("api.shared.OUTPUT_DIR", tmp_path / "output")
@@ -288,7 +288,7 @@ class TestDeployPush:
 
     def test_push_success(self, client, tmp_path):
         """Успешный деплой."""
-        output_dir = tmp_path / "output" / "default"
+        output_dir = tmp_path / "output" / "test-net"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         for f in ["config.yaml", "lh-1.crt", "lh-1.key", "lh-1.tar.gz", "deploy.sh"]:

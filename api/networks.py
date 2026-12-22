@@ -220,7 +220,8 @@ async def create_network(request: Request):
 
 @router.delete("/{name}")
 def delete_network(request: Request, name: str):
-    """Удалить сеть (только супер-админ): строка БД + output/<name>/."""
+    """Удалить сеть (только супер-админ): строка БД + выходная папка сети
+    (output/<net-name>/ — по отображаемому имени, не по внутреннему идентификатору)."""
     ident = _identity(request)
     logger.info(f"Deleting network: user={ident.get('role')}, network={name}")
 
@@ -234,13 +235,16 @@ def delete_network(request: Request, name: str):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     # БД — единственное хранилище: 404 если сети нет
-    if repository.get_network_dict(name) is None:
+    cfg = repository.get_network_dict(name)
+    if cfg is None:
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
+    # Папка output строится от net-name — читаем его ДО удаления строки БД
+    net_name = str(cfg.get("net-name") or "").strip() or name
     # Удалить сеть (каскад nodes/access_links) + её токены — иначе токен
     # бывшего админа продолжает аутентифицировать и позволяет воскресить сеть
     # (create_network разрешает админу сети только его имя).
     tokens_purged = repository.delete_network(name)
-    out = shared.OUTPUT_DIR / name
+    out = shared.OUTPUT_DIR / net_name
     if out.exists():
         shutil.rmtree(out)
     logger.info(f"Network deleted successfully: {name}, tokens_purged={tokens_purged}")

@@ -308,7 +308,7 @@ docker run -d \
 
 On first start the container automatically:
 - Creates `.env` with API token in `/opt/nebula-manager-data/.env`
-- Creates `/opt/nebula-manager-output/<network>/ca/` and `/opt/nebula-manager-output/<network>/<node>/` for certificates and configs (one directory per network, including `default/`)
+- Creates `/opt/nebula-manager-output/<net-name>/ca/` and `/opt/nebula-manager-output/<net-name>/<node>/` for certificates and configs (one directory per network, keyed by the network's DISPLAY name net-name, not the internal identifier: the super-admin network has internal name «default» but its folder is by net-name, e.g. `net-homelab/`)
 
 The network state (SQLite `nebula.db`) is created on the first save.
 
@@ -395,7 +395,7 @@ sudo ls -la /opt/nebula-manager-output/
 
 **Why data should be on the host, not inside the container:**
 
-1. **CA key** (`/opt/nebula-manager-output/<network>/ca/ca.key`; for the default network — `/opt/nebula-manager-output/default/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
+1. **CA key** (`/opt/nebula-manager-output/<net-name>/ca/ca.key`; for the super-admin network — by its net-name, e.g. `/opt/nebula-manager-output/net-homelab/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
 2. **API token** (`/opt/nebula-manager-data/.env`) — access to web UI and REST API.
 3. **Network state** (`/opt/nebula-manager-data/nebula.db`) — topology, IP addresses, ports of all nodes.
 

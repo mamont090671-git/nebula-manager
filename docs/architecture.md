@@ -306,7 +306,7 @@ docker run -d \
 
 При первом запуске контейнер автоматически:
 - Создаст `.env` с API-токеном в `/opt/nebula-manager-data/.env`
-- Создаст `/opt/nebula-manager-output/<сеть>/ca/` и `/opt/nebula-manager-output/<сеть>/<узел>/` для сертификатов и конфигов (папка на сеть, включая `default/`)
+- Создаст `/opt/nebula-manager-output/<net-name>/ca/` и `/opt/nebula-manager-output/<net-name>/<узел>/` для сертификатов и конфигов (папка на сеть по её ОТОБРАЖАЕМОМУ имени net-name, а не по внутреннему идентификатору: у сети супер-админа внутреннее имя «default», но папка — по net-name, например `net-homelab/`)
 
 Состояние сети (SQLite `nebula.db`) создаётся при первом сохранении.
 
@@ -393,7 +393,7 @@ sudo ls -la /opt/nebula-manager-output/
 
 **Почему данные должны быть на хосте, а не внутри контейнера:**
 
-1. **CA-ключ** (`/opt/nebula-manager-output/<сеть>/ca/ca.key`, у сети default — `/opt/nebula-manager-output/default/ca/ca.key`) — закрытый ключ сертификата authority. Если скомпрометирован — можно подписать сертификат на любой узел mesh-сети и получить доступ ко всему трафику.
+1. **CA-ключ** (`/opt/nebula-manager-output/<net-name>/ca/ca.key`; у сети супер-админа — по её net-name, например `/opt/nebula-manager-output/net-homelab/ca/ca.key`) — закрытый ключ сертификата authority. Если скомпрометирован — можно подписать сертификат на любой узел mesh-сети и получить доступ ко всему трафику.
 2. **API-токен** (`/opt/nebula-manager-data/.env`) — доступ к веб-интерфейсу и REST API.
 3. **Состояние сети** (`/opt/nebula-manager-data/nebula.db`) — топология, IP-адреса, порты всех узлов.
 

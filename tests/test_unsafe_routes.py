@@ -453,7 +453,7 @@ class TestGenerateIntegration:
         self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
-        out = tmp_path / "output" / "default"
+        out = tmp_path / "output" / "test-net"
 
         with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             r = client.post("/api/config/generate", content=b"")
@@ -485,7 +485,7 @@ class TestGenerateIntegration:
         self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
         monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
-        out = tmp_path / "output" / "default"
+        out = tmp_path / "output" / "test-net"
 
         with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             r = client.post("/api/config/generate", content=b"")
@@ -573,7 +573,7 @@ class TestDeployShGeneration:
         with patch("subprocess.run", side_effect=_fake_cert_tool):
             r = client.post("/api/config/generate", content=b"")
         assert r.status_code == 200, r.text
-        return tmp_path / "output" / "default"
+        return tmp_path / "output" / "test-net"
 
     def test_deploy_sh_for_node_without_ssh(self, client, tmp_path, monkeypatch):
         import tarfile
