@@ -281,7 +281,7 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 LOG_LEVEL = os.getenv("NEBULA_MANAGER_LOG_LEVEL", "INFO").upper()
 
 file_handler = RotatingFileHandler(
-    LOG_FILE,                   # nebula-manager.log
+    LOG_FILE,  # nebula-manager.log
     maxBytes=10 * 1024 * 1024,  # 10 MB
     backupCount=5,
     encoding="utf-8",
