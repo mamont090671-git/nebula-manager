@@ -1381,9 +1381,14 @@ function groupReachable(aLabel, bLabel) {
   // D5: deny-связь A→B гасит админ-правило (админ не «видит» B)
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   if (b.is_lh) {
-    // Маяк: только админ (group: admin) → any. 80/443 убраны — веб-порты не
-    // протокол Nebula (discovery/handshake идут по UDP listen.port), не-админу
-    // к маяку доступа нет.
+    // Маяк СЕТИ АДМИНА (ACTIVE_NETWORK != 'default'): админ — ТОЛЬКО ПИНГ (icmp),
+    // доступа к портам нет. Зеркало admin_net_lh в генераторе: маяк сети админа —
+    // машина супер-админа, у сети админа к нему доступа нет (только пинг).
+    if (ACTIVE_NETWORK !== 'default') {
+      return aGroups.includes('admin') && !deny ? { pingOnly: true, proto: 'icmp' } : null;
+    }
+    // Маяк сети супер-админа (default): только админ (group: admin) → any.
+    // 80/443 убраны — веб-порты не протокол Nebula, не-админу к маяку доступа нет.
     return aGroups.includes('admin') && !deny ? { ports: 'any', proto: 'any' } : null;
   }
   // Админ-доступ к B (если не выключен флагом admin_access и нет deny-связи)
@@ -1406,7 +1411,7 @@ function groupReachable(aLabel, bLabel) {
 // групп Nebula широкие), deny исключает только per-node allow-связь.
 function effectiveAccess(aLabel, bLabel) {
   const reach = groupReachable(aLabel, bLabel);
-  if (reach) return { allowed: true, ports: reach.ports };
+  if (reach) return reach.pingOnly ? { allowed: true, pingOnly: true, proto: 'icmp' } : { allowed: true, ports: reach.ports };
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
   if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
@@ -1424,12 +1429,15 @@ function pushAdminLink(from, to) {
 }
 function syncAdminLinks(node) {
   const isAdmin = n => (n.groups || []).includes('admin');
+  // Маяк сети админа (ACTIVE_NETWORK != 'default'): админ-связь allow any/any не
+  // создаём — у сети админа к маяку только пинг, доступа нет (зеркало генератора).
+  const adminNetLh = n => n.is_lh && ACTIVE_NETWORK !== 'default';
   if (isAdmin(node)) {
-    // узел — админ: он должен видеть все обычные узлы
+    // узел — админ: он должен видеть все обычные узлы (кроме маяка сети админа)
     nodes.forEach(other => {
-      if (other.id !== node.id && !isAdmin(other)) pushAdminLink(node.label, other.label);
+      if (other.id !== node.id && !isAdmin(other) && !adminNetLh(other)) pushAdminLink(node.label, other.label);
     });
-  } else if (node.admin_access !== false) {
+  } else if (node.admin_access !== false && !adminNetLh(node)) {
     // узел обычный и админ-доступ включён: админ-узлы должны его видеть
     nodes.forEach(other => {
       if (other.id !== node.id && isAdmin(other)) pushAdminLink(other.label, node.label);
@@ -1458,6 +1466,11 @@ function renderAccessPanel() {
   });
 
   const portsTxt = p => (p === 'any' ? 'any port' : p);
+  // pingOnly (маяк сети админа): вместо портов — «ping only»; кнопка deny скрыта —
+  // пинг есть всегда (константа генератора), это не переключаемый доступ.
+  const accessTxt = a => (a.pingOnly ? 'ping only (icmp)' : portsTxt(a.ports));
+  const denyBtn = (from, to) =>
+    '<button class="deny" data-act="revoke" data-from="' + from + '" data-to="' + to + '">deny</button>';
   let html = '<h2>' + esc(n.label) + '</h2>' +
     '<div class="sub">' + esc(n.ip_nebula || n.ip_public || '—') +
     (n.groups && n.groups.length ? ' · ' + esc(n.groups.join(', ')) : ' · no groups') + '</div>';
@@ -1467,8 +1480,8 @@ function renderAccessPanel() {
   canTo.forEach(c => {
     html += '<div class="access-row"><span class="dot green"></span>' +
       '<span class="name">' + esc(c.o.label) + '</span>' +
-      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
-      '<button class="deny" data-act="revoke" data-from="' + n.label + '" data-to="' + c.o.label + '">deny</button></div>';
+      '<span class="ports">' + accessTxt(c.a) + '</span>' +
+      (c.a.pingOnly ? '' : denyBtn(n.label, c.o.label)) + '</div>';
   });
   html += '</div>';
 
@@ -1477,8 +1490,8 @@ function renderAccessPanel() {
   canFrom.forEach(c => {
     html += '<div class="access-row"><span class="dot green"></span>' +
       '<span class="name">' + esc(c.o.label) + '</span>' +
-      '<span class="ports">' + portsTxt(c.a.ports) + '</span>' +
-      '<button class="deny" data-act="revoke" data-from="' + c.o.label + '" data-to="' + n.label + '">deny</button></div>';
+      '<span class="ports">' + accessTxt(c.a) + '</span>' +
+      (c.a.pingOnly ? '' : denyBtn(c.o.label, n.label)) + '</div>';
   });
   html += '</div>';
 
