@@ -273,14 +273,28 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 
 ### Настройка логирования
 
-Логирование настраивается в `main.py` через `logging.basicConfig()`:
+Логирование настраивается в `main.py` (единая точка для всего приложения): `RotatingFileHandler`
+пишет в `nebula-manager.log` (ротация: 10 МБ × 5 бэкапов), `StreamHandler` дублирует записи в консоль.
+Уровень — из переменной окружения `NEBULA_MANAGER_LOG_LEVEL` (по умолчанию `INFO`):
 
 ```python
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
+LOG_LEVEL = os.getenv("NEBULA_MANAGER_LOG_LEVEL", "INFO").upper()
+
+file_handler = RotatingFileHandler(
+    LOG_FILE,                   # nebula-manager.log
+    maxBytes=10 * 1024 * 1024,  # 10 MB
+    backupCount=5,
+    encoding="utf-8",
 )
+console_handler = logging.StreamHandler()
+
+root_logger = logging.getLogger()
+root_logger.setLevel(LOG_LEVEL)
+root_logger.addHandler(file_handler)
+root_logger.addHandler(console_handler)
 ```
 
-Для production рекомендуется настроить rotation через `logrotate`.
+Формат у обоих хендлеров: `%(asctime)s [%(levelname)s] %(name)s: %(message)s`
+(`datefmt=%Y-%m-%d %H:%M:%S`). Уровень задаётся через `NEBULA_MANAGER_LOG_LEVEL` в `.env`
+(DEBUG | INFO | WARNING | ERROR | CRITICAL). Ротация файла встроенная (`RotatingFileHandler`) —
+внешний `logrotate` не требуется.

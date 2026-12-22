@@ -234,3 +234,70 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 
 Server on `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (default `127.0.0.1:3000`).
 
+## Logging
+
+The application uses Python's standard `logging` module.
+
+### Logging levels
+
+- **INFO**: normal operations (network creation, deploy, config generation, token creation)
+- **WARNING**: validation errors, access attempts with insufficient privileges, disabled features
+- **ERROR**: exceptions, operation failures
+
+### What is logged
+
+- All API requests (method, path, parameters)
+- Critical operations:
+  - Network creation/deletion (`api/networks.py`)
+  - Token creation/revocation (`api/tokens.py`)
+  - CA and certificate generation (`api/certs.py`)
+  - Deploy to nodes (`api/deploy.py`)
+  - Configuration generation (`api/config.py`)
+  - Shutdown and token rotation (`api/misc.py`)
+- Configuration validation errors (`config/validator.py`)
+- Configuration save errors (`api/shared.py`)
+
+### What is NOT logged
+
+- Tokens, passwords, private keys
+- Full request bodies (only parameters: network name, token hash8)
+- Configuration contents (only validation facts)
+
+### Log examples
+
+```
+2026-12-19 10:30:15 [INFO] api.networks: Creating network: user=super, network=default
+2026-12-19 10:30:15 [INFO] api.networks: Network created successfully: test-net
+2026-12-19 10:31:22 [WARNING] config.validator: Validation failed: no lighthouses in config
+2026-12-19 10:32:45 [INFO] api.tokens: Token creation request: user=super, network=test-net, ttl_days=30
+2026-12-19 10:32:45 [INFO] api.tokens: Token created successfully: network=test-net
+```
+
+### Logging configuration
+
+Logging is configured in `main.py` (a single point for the whole application): `RotatingFileHandler`
+writes to `nebula-manager.log` (rotation: 10 MB × 5 backups), `StreamHandler` mirrors entries to
+the console. The level comes from the `NEBULA_MANAGER_LOG_LEVEL` environment variable (default `INFO`):
+
+```python
+LOG_LEVEL = os.getenv("NEBULA_MANAGER_LOG_LEVEL", "INFO").upper()
+
+file_handler = RotatingFileHandler(
+    LOG_FILE,                   # nebula-manager.log
+    maxBytes=10 * 1024 * 1024,  # 10 MB
+    backupCount=5,
+    encoding="utf-8",
+)
+console_handler = logging.StreamHandler()
+
+root_logger = logging.getLogger()
+root_logger.setLevel(LOG_LEVEL)
+root_logger.addHandler(file_handler)
+root_logger.addHandler(console_handler)
+```
+
+Both handlers use the format: `%(asctime)s [%(levelname)s] %(name)s: %(message)s`
+(`datefmt=%Y-%m-%d %H:%M:%S`). The level is set via `NEBULA_MANAGER_LOG_LEVEL` in `.env`
+(DEBUG | INFO | WARNING | ERROR | CRITICAL). File rotation is built-in (`RotatingFileHandler`) —
+no external `logrotate` needed.
+
