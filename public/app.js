@@ -2786,18 +2786,7 @@ let currentNetSettings = null;
 async function openNetSettings() {
   try {
     const res = await apiFetch('/api/config');
-    // 404 = конфиг текущей сети ещё не создан (свежая установка, сети нет в БД).
-    // Не брать тело ошибки как конфиг — чистая пустая база: поля пустые, Save
-    // создаст сеть на бэкенде (маяк-заглушка). Любой другой не-OK — ошибка загрузки.
-    if (res.status === 404) {
-      currentNetSettings = {};
-    } else if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showStatus('Settings load error: ' + (err.detail || 'HTTP ' + res.status), false);
-      return;
-    } else {
-      currentNetSettings = await res.json();
-    }
+    currentNetSettings = await res.json();
     document.getElementById('ns-net-name').value = currentNetSettings['net-name'] || '';
     // Dev readonly — сервер выводит dev из net-name
     // (api/config.py save_config). Поле — только отображение, синхронизируется

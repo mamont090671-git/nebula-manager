@@ -109,18 +109,6 @@ def save_config(data: dict, request: Request):
     # net-name в теле пуст (валидатор всё равно потребует непустой → 400).
     data["dev"] = str(data.get("net-name") or "").strip() or shared.current_net_name()
     old_net_name = shared.current_net_name()  # до сохранения — старый net-name
-    # Свежая установка / сети ещё нет в БД: это сохранение — первая запись сети
-    # (напр., супер-админ даёт имя сети default из Settings). Валидатор требует
-    # маяк — сею заглушку (тот же каркас, что _empty_network при создании сети),
-    # иначе первое сохранение всегда отдаёт 400 и сеть нельзя создать/переименовать из Settings.
-    if not shared._read_network_config(shared.current_network()) and not data.get("lighthouse"):
-        _seed_net = shared.current_network()
-        data = {
-            "lighthouse": {_seed_net: shared.placeholder_lighthouse(_seed_net)},
-            "hosts": {},
-            "blocklist": [],
-            **data,
-        }
     try:
         shared.save_validated_config(data)
     except ValueError as exc:
