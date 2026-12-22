@@ -79,11 +79,25 @@ def test_validation_error_logging():
 def test_save_validated_config_logging(client):
     """Проверить что ошибки сохранения конфигурации логируются."""
     with patch("api.shared.logger") as mock_logger:
-        # Сохранить невалидный конфиг (без lighthouse)
-        response = client.post("/api/config", json={"net-name": "test"})
+        # Невалидный конфиг: net-name с пробелом (NETWORK_NAME_RE не пропускает).
+        # Раньше пример был «без lighthouse», но на НОВОЙ сети save_config теперь
+        # сеит маяк-заглушку (см. test_save_config_seeds_lighthouse_fresh), так
+        # что отсутствие lighthouse больше не даёт 400.
+        response = client.post("/api/config", json={"net-name": "bad name"})
         assert response.status_code == 400
 
         # Проверить что логирование было вызвано
         mock_logger.warning.assert_called()
         calls = [str(call) for call in mock_logger.warning.call_args_list]
         assert any("Config validation failed" in call for call in calls)
+
+
+def test_save_config_seeds_lighthouse_fresh(client):
+    """Свежая установка (сети нет в БД): первое сохранение конфига без lighthouse
+    сеит маяк-заглушку — сеть создаётся и имя из Settings сохраняется. Фикс
+    «нельзя назвать/переименовать сеть супер-админа на свежей установке»."""
+    response = client.post("/api/config", json={"net-name": "mynet"})
+    assert response.status_code == 200
+    cfg = client.get("/api/config").json()
+    assert cfg["net-name"] == "mynet"
+    assert cfg.get("lighthouse"), "маяк-заглушка должен быть посеем"
