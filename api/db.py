@@ -5,7 +5,7 @@ YAML (config-nebula.yaml, networks/*.yaml) больше не создаётся 
 YAML-экспорт рендерится из БД на лету.
 
 Путь БД: data_dir()/nebula.db — тот же NEBULA_MANAGER_DATA_DIR, что уже
-используется для Docker (./data:/app/data) и тестов (tmp-каталоги).
+используется для выноса каталога состояния и тестов (tmp-каталоги).
 """
 
 import contextlib

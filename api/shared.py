@@ -30,8 +30,8 @@ NEBULA_DEFAULT_PORT = 4242  # стандартный порт Nebula (listen: 0.
 
 # ── Project paths ──
 # Изменяемое состояние (.env, .write.lock, nebula.db) резолвится через data_dir():
-# NEBULA_MANAGER_DATA_DIR override (Docker: ./data:/app/data + directory mounts —
-# rename работает атомарно; одиночные file-mount дают EBUSY на os.replace).
+# NEBULA_MANAGER_DATA_DIR override (монтирование каталогом — rename работает
+# атомарно; одиночный file-mount даёт EBUSY на os.replace).
 # output/, for-all/, templates/ — не состояние, остаются на PROJECT_DIR.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE_PATH = PROJECT_DIR / "templates" / "config.yaml"
@@ -173,7 +173,7 @@ def save_validated_config(data: dict) -> None:
 
 def _read_env() -> str:
     if ENV_PATH.exists():
-        # .env может быть каталогом (docker-монтирование) или недоступен —
+        # .env может быть каталогом или недоступен на чтение —
         # тот же паттерн best-effort, что в security._load_token
         try:
             return ENV_PATH.read_text()
@@ -185,7 +185,7 @@ def _read_env() -> str:
 def _write_env(text: str):
     """best-effort запись .env — паттерн security._write_token_to_env.
 
-    compose монтирует .env как :ro → write_text бросает OSError; без catch
+    .env доступен только на чтение → write_text бросает OSError; без catch
     POST /api/env/set давал бы 500 и значение не попадало даже в os.environ.
     После успешной записи chmod 0600 (файл содержит токены).
     """
@@ -197,7 +197,7 @@ def _write_env(text: str):
 
         sys.stderr.write(
             f"WARNING: cannot write .env ({e}) — значение живёт только в памяти процесса. "
-            "Создайте .env на хосте до запуска (см. docker-compose.yml).\n"
+            "Создайте .env до запуска (см. .env.example или install.sh).\n"
         )
         sys.stderr.flush()
         return

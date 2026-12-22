@@ -42,19 +42,18 @@ def _load_token(env_dir: Path) -> str | None:
 def _write_token_to_env(token: str, expires_at: int) -> None:
     """Единая точка записи супер-токена: .env (0600) + os.environ + модульные переменные.
 
-    запись .env — best-effort. При read-only монтировании (.env:ro в compose)
-    или когда .env — каталог (docker создаёт каталог при монтировании несуществующего
-    файла) OSError не роняет старт: токен живёт в os.environ на время процесса,
-    предупреждение идёт в stderr.
+    запись .env — best-effort. Когда .env недоступен на запись (read-only) или
+    заменён каталогом, OSError не роняет старт: токен живёт в os.environ на время
+    процесса, предупреждение идёт в stderr.
     """
     os.environ["NEBULA_MANAGER_API_TOKEN"] = token
     os.environ["NEBULA_MANAGER_TOKEN_EXPIRES_AT"] = str(expires_at)
     env_path = _get_project_dir() / ENV_FILENAME
     with write_lock():
         lines = []
-        # is_file() + try/except — если .env заменён каталогом (docker-монтирование)
-        # или недоступен на чтение (0600 чужого пользователя в контейнере),
-        # read_text бросил бы OSError до best-effort записи
+        # is_file() + try/except — если .env заменён каталогом или недоступен
+        # на чтение (0600 чужого пользователя), read_text бросил бы OSError
+        # до best-effort записи
         try:
             if env_path.is_file():
                 lines = [
@@ -103,7 +102,7 @@ def ensure_initial_token() -> None:
 
 def _get_project_dir() -> Path:
     # Каталог изменяемого состояния (.env, nebula.db) — через data_dir():
-    # NEBULA_MANAGER_DATA_DIR override (Docker directory-mounts), иначе PROJECT_DIR.
+    # NEBULA_MANAGER_DATA_DIR override (вынос каталога состояния), иначе PROJECT_DIR.
     return data_dir()
 
 
@@ -229,9 +228,9 @@ def rotate_token() -> str:
 
 
 def _chmod_quiet(path, mode: int) -> None:
-    """chmod — best-effort. Bind-монтирования с хоста принадлежат другому uid
-    (host 1000 vs контейнерный nebula 999) → EPERM; усиление прав не должно
-    ронять приложение (тот же паттерн, что contextlib.suppress в ensure_networks_dir)."""
+    """chmod — best-effort. Bind-монтирования могут принадлежать другому uid
+    → EPERM; усиление прав не должно ронять приложение (тот же паттерн, что
+    contextlib.suppress в ensure_networks_dir)."""
     with contextlib.suppress(OSError):
         os.chmod(path, mode)
 
