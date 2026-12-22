@@ -295,6 +295,8 @@ class ConfigGenerator:
         групповое admin-правило добавлено (иначе дубль). При admin_access=false
         или deny от админ-узла группового правила нет — такая связь
         материализуется per-node (F5: синхронизация с UI effectiveAccess).
+        Маяк СЕТИ АДМИНА (admin_net_lh) не материализует НИКАКИХ per-node правил
+        из allow-связей — чёрный ящик: только ICMP-правило (пинг), никаких host-правил.
 
         + local_cidr-правила для объявленных подсетей — по сервис-группам узла
         """
@@ -349,12 +351,18 @@ class ConfigGenerator:
             rules.append({"port": port, "proto": proto, "host": host})
 
         for src, link in allow_links.items():
+            # Маяк СЕТИ АДМИНА (admin_net_lh) — чёрный ящик: НИКАКИХ per-node host-
+            # правил вообще, только ICMP-правило выше (пинг разрешён, доступа нет).
+            # Иначе любая allow-связь от user-узла (без группы admin) материализуется
+            # как host: <узел>, port: any, proto: any на машине супер-админа.
+            if admin_net_lh:
+                continue
             if src == node_name or src in deny_from:
                 continue
             src_data = all_nodes.get(src) or {}
             # Админ-связь не материализуется per-node, если покрыта групповым правилом
-            # group: admin, либо если это маяк сети админа (admin_net_lh — доступа нет).
-            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and (admin_rule_added or admin_net_lh):
+            # group: admin (иначе per-node дубль).
+            if ADMIN_GROUP in _norm_groups(src_data.get("groups", [])) and admin_rule_added:
                 continue
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):

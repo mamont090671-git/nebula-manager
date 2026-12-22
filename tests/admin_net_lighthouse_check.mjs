@@ -156,5 +156,21 @@ const HOST = { id: 'h', label: 'pc-1', is_lh: false, groups: ['user'], admin_acc
     'супер-админ в default: админ → маяк = any (регрессия)');
 }
 
+// ── 9. user-узел → маяк СЕТИ АДМИНА: настоящего доступа нет (зеркало
+//      генератора admin_net_lh: только icmp-правило, без per-node host-правил). ────────
+{
+  const nodes = [LH, ADMIN, HOST]; // HOST = pc-1, groups ['user'] — без admin
+  const links = [{ id: 'x', from: 'pc-1', to: 'lh-1', action: 'allow', ports: 'any', proto: 'any' }];
+  const env = makeEnv(nodes, links, 'test-1');
+  // effectiveAccess: allow-связь на маяк сети админа НЕ даёт доступ — pingOnly
+  const eff = env.effectiveAccess('pc-1', 'lh-1');
+  assert(eff.pingOnly === true, 'user → маяк сети админа: pingOnly (не полный доступ)');
+  // hasRealAccess: false — настоящего доступа нет (чёрный ящик)
+  assert(env.hasRealAccess('pc-1', 'lh-1') === false, 'user → маяк сети админа: hasRealAccess false');
+  // Регрессия: сеть default — связь user-узла материализуется (настоящий доступ есть)
+  const envDef = makeEnv([LH, HOST], links, 'default');
+  assert(envDef.hasRealAccess('pc-1', 'lh-1') === true, 'default: user → маяк = настоящий доступ (регрессия)');
+}
+
 console.log('admin net lighthouse UI: ' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

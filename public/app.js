@@ -1428,7 +1428,13 @@ function effectiveAccess(aLabel, bLabel) {
   if (reach) return reach.pingOnly ? { allowed: true, pingOnly: true, proto: 'icmp' } : { allowed: true, ports: reach.ports };
   const deny = accessLinks.some(l => l.from === aLabel && l.to === bLabel && l.action === 'deny');
   const allow = accessLinks.find(l => l.from === aLabel && l.to === bLabel && l.action === 'allow');
-  if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
+  if (allow && !deny) {
+    // Маяк СЕТИ АДМИНА — чёрный ящик: allow-связь не даёт доступ — зеркало
+    // генератора (admin_net_lh: только icmp-правило, никаких per-node host-правил).
+    const b = nodes.find(n => n.label === bLabel);
+    if (isAdminNetLighthouse(b)) return { allowed: true, pingOnly: true, proto: 'icmp' };
+    return { allowed: true, ports: allow.ports || 'any' };
+  }
   if (deny) return { allowed: false, explicit: true };
   return { allowed: false, explicit: false };
 }
@@ -1866,21 +1872,28 @@ document.addEventListener('mouseup', e => {
         const srcLabel = resolveLabel(linkSourceNode);
         const tgtLabel = resolveLabel(targetId);
         if (srcLabel && tgtLabel && srcLabel !== tgtLabel) {
-          const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
-          if (exists) {
-            showStatus('Access link already exists', false);
+          // Маяк СЕТИ АДМИНА — чёрный ящик: связь-доступа к нему не создаём —
+          // зеркало генератора (admin_net_lh: только icmp-правило, без host-правил).
+          const tgtNode = nodes.find(n => n.label === tgtLabel);
+          if (isAdminNetLighthouse(tgtNode)) {
+            showStatus('Lighthouse is ping-only — access link not created', false);
           } else {
-            accessLinks.push({
-              id: crypto.randomUUID(),
-              from: srcLabel,
-              to: tgtLabel,
-              action: 'allow',
-              ports: 'any',
-              proto: 'any',
-            });
-            saveMap();
-            renderAll();
-            showStatus('Access link created', true);
+            const exists = accessLinks.some(l => l.from === srcLabel && l.to === tgtLabel);
+            if (exists) {
+              showStatus('Access link already exists', false);
+            } else {
+              accessLinks.push({
+                id: crypto.randomUUID(),
+                from: srcLabel,
+                to: tgtLabel,
+                action: 'allow',
+                ports: 'any',
+                proto: 'any',
+              });
+              saveMap();
+              renderAll();
+              showStatus('Access link created', true);
+            }
           }
         }
       }
