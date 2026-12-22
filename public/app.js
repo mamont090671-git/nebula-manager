@@ -1369,6 +1369,12 @@ function renderAccessLinks() {
 //  ACCESS PANEL (панель связей-доступа по фокус-узлу)
 // ═══════════════════════════════════════════
 
+// Маяк СЕТИ АДМИНА (сеть != default): у админа только пинг, доступа нет.
+// Зеркало admin_net_lh генератора. Для такого маяка скрываем UI выдачи доступа.
+function isAdminNetLighthouse(n) {
+  return !!(n && n.is_lh && ACTIVE_NETWORK !== 'default');
+}
+
 // Сервисный авто-доступ A→B — UI-эвристика по сервисной модели бэкенда
 // (build_inbound_rules_for_node, config/generator.py). Общие группы
 // больше НЕ дают доступ (фикс «все ко всем») — доступ дают сервисы B, чья
@@ -1417,6 +1423,13 @@ function effectiveAccess(aLabel, bLabel) {
   if (allow && !deny) return { allowed: true, ports: allow.ports || 'any' };
   if (deny) return { allowed: false, explicit: true };
   return { allowed: false, explicit: false };
+}
+
+// Настоящий доступ (не ping-only): пинг (icmp) — не доступ к портам.
+// Счётчик «acc» на карточках узлов считает только настоящий доступ.
+function hasRealAccess(aLabel, bLabel) {
+  const r = effectiveAccess(aLabel, bLabel);
+  return r.allowed && !r.pingOnly;
 }
 
 // D8: авто-связи админа — ЯВНЫЕ стрелки админ->узел в accessLinks. Админ
@@ -1506,10 +1519,13 @@ function renderAccessPanel() {
   }
 
   const others = nodes.filter(o => o.id !== n.id);
-  html += '<div class="panel-section"><h3>Grant access to me</h3>' +
-    '<div class="grant-row"><select id="grant-select">' +
-    others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
-    '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+  // Маяк только-пинг (сеть админа): выдавать доступ некому — секцию прячем.
+  if (!isAdminNetLighthouse(n)) {
+    html += '<div class="panel-section"><h3>Grant access to me</h3>' +
+      '<div class="grant-row"><select id="grant-select">' +
+      others.map(o => '<option value="' + o.label + '">' + esc(o.label) + '</option>').join('') +
+      '</select><button class="grant" data-act="grant" data-to="' + n.label + '">grant</button></div></div>';
+  }
 
   html += '<div class="default-note">' + blocked + ' more connections denied by default (no shared access, no explicit rules).</div>';
 
@@ -1584,9 +1600,10 @@ function renderNodes() {
     const ssh_target = n.ssh_target || '';
     const download_button = (has_nebula && !ssh_target && !lh_readonly) ? `
         <button class="dld" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); downloadNodeArchive('${n.id}')" data-tooltip="Extract the archive and run: sudo bash deploy.sh">S</button>` : '';
-    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа)
-    const accOut = nodes.filter(o => o.id !== n.id && effectiveAccess(n.label, o.label).allowed).length;
-    const accIn = nodes.filter(o => o.id !== n.id && effectiveAccess(o.label, n.label).allowed).length;
+    // P5: счётчики доступа на карточке (зеркало effectiveAccess — группы + связи-доступа).
+    // Считаем только НАСТОЯЩИЙ доступ: ping-only (маяк сети админа) — не доступ к портам.
+    const accOut = nodes.filter(o => o.id !== n.id && hasRealAccess(n.label, o.label)).length;
+    const accIn = nodes.filter(o => o.id !== n.id && hasRealAccess(o.label, n.label)).length;
     const ips = [];
     if (n.ip_nebula) ips.push('nebula v4: ' + n.ip_nebula + (n.port_nebula ? ':' + n.port_nebula : ''));
     if (n.ipv6_nebula) ips.push('nebula v6: ' + n.ipv6_nebula);

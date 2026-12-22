@@ -46,9 +46,11 @@ function makeEnv(nodes, accessLinks, ACTIVE_NETWORK) {
   const body = [
     extractFn('groupReachable'),
     extractFn('effectiveAccess'),
+    extractFn('isAdminNetLighthouse'),
+    extractFn('hasRealAccess'),
     extractFn('pushAdminLink'),
     extractFn('syncAdminLinks'),
-    'return { groupReachable, effectiveAccess, syncAdminLinks };',
+    'return { groupReachable, effectiveAccess, isAdminNetLighthouse, hasRealAccess, syncAdminLinks };',
   ].join('\n');
   return new Function('nodes', 'accessLinks', 'ACTIVE_NETWORK', 'crypto', body)(
     nodes, accessLinks, ACTIVE_NETWORK, cryptoMock
@@ -113,6 +115,24 @@ const HOST = { id: 'h', label: 'pc-1', is_lh: false, groups: ['user'], admin_acc
   const eff = env.effectiveAccess('pc-admin', 'lh-1');
   assert(eff.pingOnly === true,
     'allow-связь к маяку сети админа не переопределяет pingOnly');
+}
+
+// ── 6. isAdminNetLighthouse: маяк сети админа ──────────────────────────────────────
+{
+  const env = makeEnv([LH, ADMIN], [], 'test-1');
+  assert(env.isAdminNetLighthouse(LH) === true, 'isAdminNetLighthouse: маяк сети админа → true');
+  assert(env.isAdminNetLighthouse(ADMIN) === false, 'isAdminNetLighthouse: хост → false');
+  const envDef = makeEnv([LH, ADMIN], [], 'default');
+  assert(envDef.isAdminNetLighthouse(LH) === false, 'isAdminNetLighthouse: маяк сети default → false');
+}
+
+// ── 7. hasRealAccess: ping-only — не настоящий доступ ───────────────────────────────
+{
+  const env = makeEnv([LH, ADMIN, HOST], [], 'test-1');
+  assert(env.hasRealAccess('pc-admin', 'lh-1') === false, 'hasRealAccess: админ → маяк сети админа (pingOnly) → false');
+  assert(env.hasRealAccess('pc-admin', 'pc-1') === true, 'hasRealAccess: админ → хост (admin_access) → true');
+  const envDef = makeEnv([LH, ADMIN], [], 'default');
+  assert(envDef.hasRealAccess('pc-admin', 'lh-1') === true, 'hasRealAccess: админ → маяк сети default (any) → true');
 }
 
 console.log('admin net lighthouse UI: ' + passed + ' passed, ' + failed + ' failed');

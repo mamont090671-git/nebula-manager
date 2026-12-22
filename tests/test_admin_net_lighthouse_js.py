@@ -27,3 +27,16 @@ def test_admin_net_lighthouse_ui_node_check():
     output = (result.stdout + result.stderr).strip()
     assert result.returncode == 0, "node-якорь маяка сети админа (UI) упал:\n" + output
     assert "0 failed" in output, "неожиданный вывод node-якоря:\n" + output
+
+
+def test_admin_net_lighthouse_ui_wiring():
+    """UI-развёртка: секция grant скрыта для ping-only маяка, счётчик «acc» не считает пинг."""
+    app_js = (ROOT / "public" / "app.js").read_text(encoding="utf-8")
+    # Секция «Grant access to me» под guard'ом isAdminNetLighthouse (маяк только-пинг — не выдаём доступ).
+    assert "if (!isAdminNetLighthouse(n))" in app_js, (
+        "renderAccessPanel: «Grant access to me» должен прятаться для ping-only маяка сети админа"
+    )
+    # Счётчик «acc» на карточках считает только настоящий доступ (hasRealAccess), а не .allowed.
+    assert "hasRealAccess(n.label, o.label)" in app_js and "hasRealAccess(o.label, n.label)" in app_js, (
+        "renderNodes: счётчик «acc» должен считать только настоящий доступ (hasRealAccess)"
+    )
