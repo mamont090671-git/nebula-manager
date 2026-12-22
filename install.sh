@@ -235,6 +235,35 @@ else
     echo "  gcc недоступен или fast_ping.c не найден — fast_ping пропущен, /api/ping вернёт 503"
 fi
 
+# ── 3c. nebula-cert (for-all/ в .gitignore — в свежем клоне/tarball его нет) ──
+# Приложение умеет скачать его on-demand при генерации, но здесь качаем заранее,
+# чтобы бинарник присутствовал сразу после установки (CA/сертификаты не зависят
+# от очерёдности генерации). Версия — из api/config.py (единый источник), arch —
+# uname-маппинг для типичных платформ; редкие архитектуры оставлены on-demand приложению.
+NEBULA_VERSION="$(grep '^NEBULA_VERSION' "$SCRIPT_DIR/api/config.py" | head -1 | grep -oE '[0-9][0-9.]*' || true)"
+case "$(uname -m)" in
+    x86_64)  NEBULA_ARCH="amd64" ;;
+    aarch64) NEBULA_ARCH="arm64" ;;
+    arm64)   NEBULA_ARCH="arm64" ;;
+    *)       NEBULA_ARCH="" ;;
+esac
+if [ -f "$SCRIPT_DIR/for-all/nebula-cert" ]; then
+    echo "nebula-cert уже есть"
+elif [ -n "$NEBULA_VERSION" ] && [ -n "$NEBULA_ARCH" ]; then
+    echo "Скачиваю nebula-cert v$NEBULA_VERSION ($NEBULA_ARCH)..."
+    mkdir -p "$SCRIPT_DIR/for-all"
+    CERT_TGZ="$(mktemp)"
+    if curl -fsSL "https://github.com/slackhq/nebula/releases/download/v${NEBULA_VERSION}/nebula-linux-${NEBULA_ARCH}.tar.gz" -o "$CERT_TGZ" && tar xzf "$CERT_TGZ" -C "$SCRIPT_DIR/for-all" "nebula-cert"; then
+        chmod 755 "$SCRIPT_DIR/for-all/nebula-cert"
+        echo "  nebula-cert готов"
+    else
+        echo "  Предупреждение: nebula-cert не скачан — приложение возьмёт его on-demand при генерации"
+    fi
+    rm -f "$CERT_TGZ"
+else
+    echo "  Предупреждение: неизвестная архитектура ($(uname -m)) или не найдена версия nebula — приложение возьмёт nebula-cert on-demand при генерации"
+fi
+
 # ── 4. Создание/обновление .env ──
 if [ -f "$ENV_FILE" ]; then
     echo ".env уже существует — проверяю флаги..."
