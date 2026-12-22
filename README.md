@@ -80,6 +80,16 @@ These are a different product class: full mesh VPN products with a control plane
 
 ## Quick Start
 
+**One-liner** — downloads the repo to `~/nebula-manager` and installs:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/install.sh | bash
+```
+
+At the end the installer asks how to run the server: as a systemd service (auto-start on boot) or manually.
+
+**Or from a clone:**
+
 ```bash
 git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manager
 ./install.sh        # Python, pip, venv, .env, API token, fast_ping build
@@ -88,25 +98,7 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 
 Server: `http://127.0.0.1:3000`. The API token is generated on first run and written to `.env` (0600).
 
-**Docker** (ready multi-arch image is pulled from GHCR, no build needed):
-
-```bash
-# 1. Create directories and set ownership (UID 999 = nebula user in container)
-sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
-sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
-sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
-
-# 2. Run the container
-docker run -d --name nebula-manager --restart unless-stopped -p 3000:3000 --cap-add NET_RAW -v /opt/nebula-manager-data:/app/data -v /opt/nebula-manager-output:/app/output -e NEBULA_MANAGER_DATA_DIR=/app/data ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-On first start the container automatically creates `.env` with the API token in `/opt/nebula-manager-data/`; the network state (SQLite `nebula.db`) is created on the first save. The token is in the `.env` file (line `NEBULA_MANAGER_API_TOKEN=***
-
-> **IMPORTANT:** the `--cap-add NET_RAW` flag is required for node ping. Without it `fast_ping` cannot create ICMP sockets and all nodes will show as OFFLINE. When running via Cockpit, add capability `NET_RAW` in the Capabilities/Advanced section.
-
-Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag release the `latest` tag is updated in parallel; the version is pinned by the `vX.Y.Z` tag). Build from source via override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build`.
-
-**Full instructions** (Podman, SELinux, Cockpit, troubleshooting, security): [docs/architecture-EN.md](docs/architecture-EN.md) → section "Docker".
+> **Why no Docker?** We tried containerizing nebula-manager, but it backfired: instead of simplifying, it added a whole layer of access-permission problems — container UID vs host file ownership, chmod, SELinux, volume mounts. nebula-manager needs raw sockets, host SSH keys, disk writes and systemd — all harder to arrange through a container. Docker should make working with a package simpler and more convenient, not a source of hassle. That's why bare metal (`install.sh` + `run.sh`) is the primary, supported way to run it.
 
 ## Basic Scenario
 
@@ -120,14 +112,14 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 | Topic | File |
 |-------|------|
 | Usage scenario: authentication, first node, generation, deploy, Ansible | [docs/usage-EN.md](docs/usage-EN.md) |
-| Architecture: project structure, configuration (.env), security, ACL, write locking, Docker | [docs/architecture-EN.md](docs/architecture-EN.md) |
+| Architecture: project structure, configuration (.env), security, ACL, write locking | [docs/architecture-EN.md](docs/architecture-EN.md) |
 | Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
 | REST API: all 46 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
 
 ## Backups, Restore and Migrations
 
-Network state lives in a SQLite database — `nebula.db` in the state directory (`data/` in Docker, the project root for native runs) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are no longer created: the DB is the only storage and input, and the YAML export (`GET /api/config/export`) is rendered on the fly from the DB (no file on disk), so editing YAML by hand has no effect — edit through the UI/API. `.env` holds the API token, CA passphrase, and flags.
+Network state lives in a SQLite database — `nebula.db` in the state directory (the project root by default; override with `NEBULA_MANAGER_DATA_DIR`) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are no longer created: the DB is the only storage and input, and the YAML export (`GET /api/config/export`) is rendered on the fly from the DB (no file on disk), so editing YAML by hand has no effect — edit through the UI/API. `.env` holds the API token, CA passphrase, and flags.
 
 **What to back up:**
 

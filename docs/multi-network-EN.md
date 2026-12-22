@@ -20,7 +20,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. The network name is limited to 15 characters at creation (IFNAMSIZ=16: the Linux kernel limits TUN interface names to 15 characters, and tun.dev = <net-name> = the network name); a longer name is rejected with 400. Dev is enforced server-side on every save: POST /api/config derives dev from the request-body net-name.
 
 **Storage:**
-- The single storage — SQLite `nebula.db` in the state directory (`data/` in Docker, the project root for native runs): all networks (nodes, links, configs) and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are NO LONGER created and NOT read as input; the YAML export (`GET /api/config/export`) is rendered on the fly from the DB — no file appears on disk (hand-editing YAML does not change state).
+- The single storage — SQLite `nebula.db` in the state directory (the project root by default; override with `NEBULA_MANAGER_DATA_DIR`): all networks (nodes, links, configs) and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are NO LONGER created and NOT read as input; the YAML export (`GET /api/config/export`) is rendered on the fly from the DB — no file appears on disk (hand-editing YAML does not change state).
 - Each network is a row in the `nebula.db` tables (including `default`). Network name: `[a-zA-Z0-9_-]+`, 1–15 chars (IFNAMSIZ=16 limit, see «dev = <net-name>» above); the name `ca` is reserved.
 - Network tokens — the `tokens` table in `nebula.db` (only sha256 hashes are stored); the plaintext token is shown ONCE in the issuance response. `tokens.yaml` is no longer read (legacy file; tokens live only in the DB).
 
@@ -40,7 +40,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 
 **API scoping:** any network endpoint is available with the prefix `/api/net/<network-name>/...` (e.g. `/api/net/office/config`). The middleware rewrites the path and puts the network into a ContextVar — sync and async handlers see it identically. Foreign network for an admin → 403, invalid name → 400.
 
-**Docker:** the state directory is mounted as a whole — `./data:/app/data` (`NEBULA_MANAGER_DATA_DIR=/app/data`): inside it are `nebula.db` (the single storage, + `-wal`/`-shm`) and `.env`; recreating the container without this mount loses network data (the DB). Single-file bind mounts are not used — they break atomic writes (os.replace over a mount point → EBUSY).
+**State directory:** holds `nebula.db` (the single storage, + `-wal`/`-shm`) and `.env`; the project root by default, override with `NEBULA_MANAGER_DATA_DIR`. If the state directory is on a separate mount — mount it as a whole: single-file bind mounts break atomic writes (os.replace over a mount point → EBUSY).
 
 ## Group-based access control (ACL)
 

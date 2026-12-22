@@ -2,7 +2,7 @@
 
 🌐 **Язык:** Русский | [English](architecture-EN.md) · [README](../README.md)
 
-> Структура проекта, конфигурация, безопасность, блокировка записи, Docker.
+> Структура проекта, конфигурация, безопасность, блокировка записи.
 
 ## Пайплайн
 
@@ -78,18 +78,14 @@ nebula-manager/
 ├── for-all/                   # Бинарники nebula/nebula-cert
 ├── output/                    # Сгенерированные конфиги + сертификаты (0700)
 ├── nebula.db                  # SQLite — единственное хранилище сетей/узлов/связей/токенов (не в репо)
-├── data/                      # состояние в Docker-раскладке (не в репо): nebula.db (+ -wal/-shm), .env, .write.lock
+├── data/                      # состояние (не в репо): nebula.db (+ -wal/-shm), .env, .write.lock
 ├── tokens.yaml                # Legacy-файл хэшей токенов — больше не читается (токены в nebula.db; не в репо)
 ├── enable-auth.sh             # Управление API-токеном
 ├── install.sh                 # Автоустановка (Python, pip, venv, .env)
 ├── run.sh                     # Запуск с source .env + activate venv
 ├── .env.example               # Шаблон конфигурации
-├── Dockerfile                 # Docker-образ
-├── docker-compose.yml         # Docker Compose (pull из GHCR)
-├── docker-compose.dev.yml     # Docker Compose override (build из исходников)
-├── .dockerignore              # Исключения Docker
 ├── .gitignore                 # исключения git
-├── .github/workflows/         # CI (pytest-матрица 3.11–3.14) + docker publish
+├── .github/workflows/         # CI (pytest-матрица 3.11–3.14)
 ├── pyproject.toml             # зависимости + ruff + pytest
 ├── fast_ping.c                # исходник fast_ping (бинарник в .gitignore)
 ├── README.md                # English (primary)
@@ -111,9 +107,9 @@ nebula-manager/
 | `ALLOW_SHUTDOWN` | `true` | Разрешить POST `/api/shutdown` |
 | `ALLOW_DEPLOY` | `false` | Разрешить массовый деплой POST `/api/deploy/push` (кнопка Deploy) |
 | `ALLOW_NETWORKS` | `false` | Разрешить создание сетей POST `/api/networks` (кнопка Networks) |
-| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (nebula.db + -wal/-shm, .env, .write.lock). В Docker монтируйте только директории: `./data:/app/data` + этот env → `/app/data` |
+| `NEBULA_MANAGER_DATA_DIR` | корень проекта | Каталог изменяемого состояния (nebula.db + -wal/-shm, .env, .write.lock). |
 
-Значения `ALLOW_*` в колонке «По умолчанию» — из генерируемого `.env` (entrypoint.sh / `.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. Если ключа нет в `.env`, фолбэк кода (`_load_bool`) — `false` для всех четырёх флагов (fail-closed).
+Значения `ALLOW_*` в колонке «По умолчанию» — из генерируемого `.env` (`.env.example` / install.sh): ENV_EDIT/SHUTDOWN=`true`, DEPLOY/NETWORKS=`false`. Если ключа нет в `.env`, фолбэк кода (`_load_bool`) — `false` для всех четырёх флагов (fail-closed).
 
 Шаблон: `.env.example`
 
@@ -146,7 +142,7 @@ nebula-manager/
 - Если ключ зашифрован, а passphrase не предоставлен — подписи сертификатов остановятся с явной ошибкой (passphrase не восстанавливается — храните её надёжно)
 - Ротация ключа/CA без даунтайма: dual-CA сценарий (POST `/api/certs/rotate-prepare` → `rotate-deploy` trust/certs → `rotate-finish`); старый ключ переезжает в `ca_v1.key.bak`
 
-**Внешние KMS/Vault:** поддержки внешних хранилищ ключей (HashiCorp Vault, cloud KMS) НЕТ — passphrase живёт в `.env`/env процесса. Рекомендация при жёстких требованиях: держать `.env` на зашифрованном томе (LUKS) и ограничить доступ к каталогу проекта; подкладывание секрета через env контейнера (`docker compose` environment) эквивалентно по уровню защиты.
+**Внешние KMS/Vault:** поддержки внешних хранилищ ключей (HashiCorp Vault, cloud KMS) НЕТ — passphrase живёт в `.env`/env процесса. Рекомендация при жёстких требованиях: держать `.env` на зашифрованном томе (LUKS) и ограничить доступ к каталогу проекта.
 
 **Компрометация passphrase:** единственный путь — полная ротация CA (dual-CA сценарий выше); зашифрованный ключ без passphrase не восстанавливается.
 
@@ -155,8 +151,7 @@ nebula-manager/
 `fast_ping` — отдельный скомпилированный бинарник (из `fast_ping.c`) для ICMP-пинга узлов. Весь процесс FastAPI работает БЕЗ прав root:
 
 - Бинарник пробует `SOCK_DGRAM` ICMP (не привилегированный путь, работает при `net.ipv4.ping_group_range`, покрывающем GID процесса) и fallback'ится на `SOCK_RAW`, которому нужно `CAP_NET_RAW`
-- Минимальная capability закреплена ТОЛЬКО на файле бинарника: `setcap cap_net_raw+ep fast_ping` (install.sh применяет автоматически при запуске от root; Dockerfile — при сборке). Процесс менеджера никаких capabilities не получает
-- Docker: контейнер работает от непривилегированного пользователя `nebula`, `cap_add: [NET_RAW]` в `docker-compose.yml` нужен для fallback-пути raw-сокета внутри контейнера
+- Минимальная capability закреплена ТОЛЬКО на файле бинарника: `setcap cap_net_raw+ep fast_ping` (install.sh применяет автоматически при запуске от root). Процесс менеджера никаких capabilities не получает
 - Без caps и без подходящего `ping_group_range`: `/api/ping` вернёт ошибку сокета для каждого адреса (UI продолжит работать — пинг декоративный); компиляция fast_ping опциональна, при её отсутствии эндпоинт отвечает 503
 - Проверка: `getcap fast_ping` → ожидают `fast_ping cap_net_raw=ep`
 
@@ -237,197 +232,6 @@ uvicorn main:app --host "$NEBULA_MANAGER_HOST" --port "$NEBULA_MANAGER_PORT"
 
 Сервер на `http://$NEBULA_MANAGER_HOST:$NEBULA_MANAGER_PORT` (по умолчанию `127.0.0.1:3000`).
 
-## Docker
-
-### Быстрый старт
-
-`docker-compose.yml` тянет готовый multi-arch образ `ghcr.io/mamont090671-git/nebula-manager:latest` из GHCR — компиляция fast_ping.c и скачивание исходников не нужны:
-
-```bash
-docker compose up -d
-```
-
-При выпуске тега `vX.Y.Z` workflow параллельно обновляет тег `latest` (версия закреплена за тегом `vX.Y.Z`).
-
-### Сборка из исходников
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-```
-
-`docker-compose.dev.yml` переопределяет `image` локальным `nebula-manager:dev` и добавляет `build:` из корня репозитория.
-
-### Параметры монтирования
-
-Монтируются **только директории** — одиночные bind-mount файлов ломают атомарную запись: `os.replace` поверх mount point даёт EBUSY «Device or resource busy» (ядро запрещает rename поверх mount point). Всё изменяемое состояние сети живёт в `./data/`:
-
-| Volume | Назначение |
-|--------|-----------|
-| `./data/` | Всё изменяемое состояние: `nebula.db` (единственное хранилище, + `-wal`/`-shm`), `.env`, `.write.lock` (каталог монтируется целиком → rename атомарен) |
-| `output/` | Сертификаты + сгенерированные конфиги (0700) |
-| `for-all/` | Бинарники nebula/nebula-cert |
-
-Каталог состояния задаётся env `NEBULA_MANAGER_DATA_DIR` (в compose уже проставлен `/app/data`; по умолчанию — корень проекта, native-запуск не затронут). Если состояние лежало в корне проекта (старый расклад) — перенесите его в `data/`: `mkdir -p data && mv nebula.db* .env data/`.
-
-### Права на папки (ВАЖНО)
-
-Контейнер работает от непривилегированного пользователя `nebula` с **UID 999**. Если папки на хосте принадлежат root (или другому UID) — контейнер не сможет писать в них, и данные будут потеряны при перезапуске.
-
-**Перед первым запуском** создайте папки и выставьте владельца:
-
-```bash
-# Создать папки на хосте
-sudo mkdir -p /opt/nebula-manager-data /opt/nebula-manager-output
-
-# Выставить владельца UID 999 (пользователь nebula в контейнере)
-sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output
-
-# Права 700 — только владелец может читать/писать
-sudo chmod 700 /opt/nebula-manager-data /opt/nebula-manager-output
-```
-
-**Почему 999:** в образе создан системный пользователь `nebula` (`useradd -r`), которому назначается первый свободный системный UID — 999. Проверить: `docker run --rm --entrypoint id ghcr.io/mamont090671-git/nebula-manager:latest` → `uid=999(nebula)`.
-
-**Если папки принадлежат другому UID** — контейнер не сможет создать `.env` и `nebula.db`. В логах будет: `[entrypoint] ВНИМАНИЕ: нет прав на запись`. Данные уйдут в `/tmp` внутри контейнера и пропадут при перезапуске.
-
-### Запуск через Docker (терминал)
-
-```bash
-docker run -d \
-  --name nebula-manager \
-  --restart unless-stopped \
-  -p 3000:3000 \
-  --cap-add NET_RAW \
-  -v /opt/nebula-manager-data:/app/data \
-  -v /opt/nebula-manager-output:/app/output \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-При первом запуске контейнер автоматически:
-- Создаст `.env` с API-токеном в `/opt/nebula-manager-data/.env`
-- Создаст `/opt/nebula-manager-output/<net-name>/ca/` и `/opt/nebula-manager-output/<net-name>/<узел>/` для сертификатов и конфигов (папка на сеть по её ОТОБРАЖАЕМОМУ имени net-name, а не по внутреннему идентификатору: у сети супер-админа внутреннее имя «default», но папка — по net-name, например `net-homelab/`)
-
-Состояние сети (SQLite `nebula.db`) создаётся при первом сохранении.
-
-**Токен API** — в файле `/opt/nebula-manager-data/.env` (строка `NEBULA_MANAGER_API_TOKEN=***
-
-### Запуск через Podman
-
-Podman использует SELinux по умолчанию. Если папки на хосте не помечены для контейнера — SELinux заблокирует запись. Решения:
-
-**Вариант 1** — отключить SELinux-метку для тома (рекомендуется):
-```bash
-sudo podman run -d \
-  --name nebula-manager \
-  --restart unless-stopped \
-  -p 3000:3000 \
-  --cap-add NET_RAW \
-  --security-opt label=disable \
-  -v /opt/nebula-manager-data:/app/data \
-  -v /opt/nebula-manager-output:/app/output \
-  -e NEBULA_MANAGER_DATA_DIR=/app/data \
-  ghcr.io/mamont090671-git/nebula-manager:latest
-```
-
-**Вариант 2** — пометить папку как контейнерную (если установлен `semanage`):
-```bash
-sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-data(/.*)?"
-sudo restorecon -R /opt/nebula-manager-data
-# То же для output
-sudo semanage fcontext -a -t container_file_t "/opt/nebula-manager-output(/.*)?"
-sudo restorecon -R /opt/nebula-manager-output
-```
-
-**Вариант 3** — shared label `:z`:
-```bash
--v /opt/nebula-manager-data:/app/data:z
--v /opt/nebula-manager-output:/app/output:z
-```
-
-### Запуск через Cockpit
-
-1. Откройте Cockpit → **Podman/Docker containers** → **Create container**
-2. Заполните:
-   - **Name:** `nebula-manager`
-   - **Image:** `ghcr.io/mamont090671-git/nebula-manager:latest`
-   - **Command:** оставьте пустым
-   - **Restart policy:** `Always`
-3. Вкладка **Ports:** Host `3000` → Container `3000`
-4. Вкладка **Volumes** (или **Integrations** → **Add volume**):
-   - `/opt/nebula-manager-data` → `/app/data`
-   - `/opt/nebula-manager-output` → `/app/output`
-5. Вкладка **Environment:** `NEBULA_MANAGER_DATA_DIR` = `/app/data`
-6. **Capabilities:** добавьте `NET_RAW` (обязательно для пинга узлов — без него все узлы будут OFFLINE)
-7. Нажмите **Create and Run**
-
-**Важно:** перед созданием контейнера выполните команду создания папок с `chown 999:999` (см. раздел «Права на папки»). Cockpit не создаёт папки автоматически и не выставляет правильного владельца.
-
-### Проверка после запуска
-
-```bash
-# Логи — должны быть строки [entrypoint]
-sudo podman logs nebula-manager
-# или
-docker logs nebula-manager
-
-# Файлы на хосте
-sudo ls -la /opt/nebula-manager-data/
-# Ожидаемый вывод: .env, nebula.db (+ -wal/-shm), .write.lock
-
-sudo ls -la /opt/nebula-manager-output/
-# Ожидаемый вывод: ca/, <имя-узла>/
-```
-
-### Частые проблемы
-
-| Симптом | Причина | Решение |
-|---------|---------|---------|
-| `[entrypoint] ВНИМАНИЕ: нет прав на запись` | Папки принадлежат не UID 999 | `sudo chown -R 999:999 /opt/nebula-manager-data /opt/nebula-manager-output` |
-| Файлы не появляются в папках на хосте | Контейнер пишет в `/tmp` внутри себя | Проверить `chown 999:999`, пересоздать контейнер |
-| `Permission denied` при доступе к папкам из-под обычного пользователя | Папки с правами 700 от UID 999 | Использовать `sudo` для чтения, или `sudo chmod 755` |
-| Podman: SELinux блокирует запись | Папки не помечены для контейнера | `--security-opt label=disable` или `:z` |
-| `docker compose up` не работает | Нет `docker-compose.yml` на хосте | Скачать: `wget https://raw.githubusercontent.com/mamont090671-git/nebula-manager/master/docker-compose.yml` |
-
-### Безопасность
-
-**Почему данные должны быть на хосте, а не внутри контейнера:**
-
-1. **CA-ключ** (`/opt/nebula-manager-output/<net-name>/ca/ca.key`; у сети супер-админа — по её net-name, например `/opt/nebula-manager-output/net-homelab/ca/ca.key`) — закрытый ключ сертификата authority. Если скомпрометирован — можно подписать сертификат на любой узел mesh-сети и получить доступ ко всему трафику.
-2. **API-токен** (`/opt/nebula-manager-data/.env`) — доступ к веб-интерфейсу и REST API.
-3. **Состояние сети** (`/opt/nebula-manager-data/nebula.db`) — топология, IP-адреса, порты всех узлов.
-
-При хранении на хосте:
-- Контейнер можно удалить/пересоздать — данные остаются
-- Доступ к файлам контролируется через Unix-права на хосте
-- Бэкап: просто скопировать папки
-- При компрометации контейнера — ключи на хосте под защитой прав root
-
-**Рекомендации:**
-- Держите `/opt/nebula-manager-output` с правами `700` (только UID 999)
-- Не монтируйте `~/.ssh` в контейнер без необходимости
-- Используйте `--cap-add NET_RAW` только если нужен ping из контейнера
-- Регулярно делайте бэкап: `POST /api/backup/create` (super-admin)
-
-### SSH-ключи для деплоя
-
-Для `POST /api/deploy` контейнеру нужны SSH-ключи. По умолчанию OpenSSH ищет ключи в `$HOME/.ssh/` — у нас HOME=/app (пользователь `nebula`), поэтому:
-
-```yaml
-# В docker-compose.yml:
-volumes:
-  - ~/.ssh:/app/.ssh:ro
-```
-
-**Важно:** права и UID. OpenSSH отвергает ключи, если владелец файла не совпадает с UID контейнера. Решения:
-- Совпадение UID: `docker run --user $(id -u):$(id -g) ...`
-- Или права 0600: `chmod 600 ~/.ssh/id_*`
-- И `~/.ssh/` тоже 0700: `chmod 700 ~/.ssh`
-
-Контейнер автоматически подхватит `~/.ssh/id_ed25519` / `~/.ssh/id_rsa`.
-Отпечатки новых серверов пишутся в `/tmp/nebula_known_hosts` (не в read-only том).
-
-
 ## Логирование
 
 Приложение использует стандартный модуль `logging` Python.
@@ -479,4 +283,4 @@ logging.basicConfig(
 )
 ```
 
-Для production рекомендуется настроить rotation через `logrotate` или Docker logging driver.
+Для production рекомендуется настроить rotation через `logrotate`.
