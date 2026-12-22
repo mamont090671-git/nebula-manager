@@ -296,27 +296,28 @@ def active_output_dir() -> Path:
 # ── маяк read-only для админа сети ──
 
 
-def _default_lighthouse_public() -> tuple[str, str]:
-    """(public_ip, ssh_user) маяка сети default — единого маяка всего проекта.
+def _default_lighthouse_public() -> tuple[str, str, str]:
+    """(public_ip, ssh_user, имя_маяка) маяка сети default — единого маяка всего проекта.
 
     Маяк ОДИН: машина, на которой работает это приложение. Публичный IP и
     ssh-хост одинаковы во всех сетях; от сети к сети отличаются только
     nebula IP и порт (задаёт супер-админ). Пустая строка, если в конфиге
-    default нет маяка с public_ip.
+    default нет маяка с public_ip. Третье значение — имя первого маяка с
+    public_ip (какая запись маяка default фактически использована).
     """
     try:
         cfg = _read_network_config("default")
-        for entry in (cfg.get("lighthouse") or {}).values():
+        for lh_name, entry in (cfg.get("lighthouse") or {}).items():
             if isinstance(entry, dict) and entry.get("public_ip"):
                 public_ip = str(entry["public_ip"]).strip()
                 ssh_user = "root"
                 st = str(entry.get("ssh_target") or "")
                 if "@" in st:
                     ssh_user = st.split("@", 1)[0].strip() or ssh_user
-                return public_ip, ssh_user
+                return public_ip, ssh_user, lh_name
     except Exception:
         pass
-    return "", "root"
+    return "", "root", ""
 
 
 def _network_of(addr: str, default_prefix: int):
@@ -562,7 +563,7 @@ def _derive_network_nebula() -> tuple[dict, str, str, int, int]:
     return nebula_ip, base_ipv4, base_ipv6, suffix, listen_port
 
 
-def placeholder_lighthouse(network_name: str) -> dict:
+def placeholder_lighthouse(network_name: str, source: dict | None = None) -> dict:
     """маяк-заглушка — появляется в каждой новой сети автоматически при создании.
 
     Дизайн: маяк ОДИН — машина, где
@@ -574,12 +575,24 @@ def placeholder_lighthouse(network_name: str) -> dict:
     маяк READ-ONLY: вся секция lighthouse принудительно берётся из
     хранилища, ssh_target он изменить не может.
 
+    source — узел-маяк из сети супер-админа, на котором создаётся новая сеть
+    (глобальная настройка «маяк для новых сетей»): публичный IP и ssh берутся
+    ИЗ НЕГО. None — авто-деривация: публичный IP/ssh из первого маяка с
+    public_ip в сети default (прежнее поведение).
+
     Авто-адресация (требование пользователя 2026-12-12): nebula IP новой сети
     выводится из якоря (сети супер-админа) — следующая свободная подсеть того же
     префикса (192.168.10.0/24 → 192.168.11.0/24; fd00:...:abcd:: → fd00:...:abce::),
     хост маяка повторяет ip_suffix якоря. Без якоря — фолбэк 0.0.0.0/32.
     """
-    public_ip, ssh_user = _default_lighthouse_public()
+    if source is not None:
+        public_ip = str(source.get("public_ip") or "").strip()
+        ssh_user = "root"
+        st = str(source.get("ssh_target") or "")
+        if "@" in st:
+            ssh_user = st.split("@", 1)[0].strip() or ssh_user
+    else:
+        public_ip, ssh_user, _ = _default_lighthouse_public()
     # ssh_target = только user@IP (путь убран). Путь деплоя
     # выводится из имени сети: /etc/nebula-<имя_сети>/ (node_remote_dir).
     ssh_target = f"{ssh_user}@{public_ip}" if public_ip else ""

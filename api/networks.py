@@ -43,18 +43,20 @@ def _net_name_of(name: str) -> str:
     return name
 
 
-def _empty_network(name: str) -> dict:
+def _empty_network(name: str, source: dict | None = None) -> dict:
     """Минимальный валидный каркас новой сети (формат конфигурации сети).
 
     маяк появляется в каждой сети автоматически при создании (заглушка;
     точный IP/порт задаёт супер-админ). Для админа сети маяк READ-ONLY.
+    source — маяк из сети супер-админа, на котором создаётся новая сеть
+    (настройка «маяк для новых сетей»); None — авто-деривация.
     """
     return {
         "net-name": name,
         # tun.dev = <net-name> (имя сети), БЕЗ префикса "nebula-".
         # У новой сети net-name == внутреннему имени, поэтому dev = name.
         "dev": name,
-        "lighthouse": {name: shared.placeholder_lighthouse(name)},
+        "lighthouse": {name: shared.placeholder_lighthouse(name, source=source)},
         "hosts": {},
         "blocklist": [],
     }
@@ -125,6 +127,25 @@ async def create_network(request: Request):
             raise HTTPException(status_code=409, detail=f"Имя сети '{name}' конфликтует с каталогом output/{name}")
 
         empty = _empty_network(name)
+        # Маяк для НОВЫХ сетей (глобальная настройка супер-админа): новая сеть
+        # привязывается к выбранному маяку из сети супер-админа — публичный IP
+        # и ssh берутся из него. Настройка не задана (или маяк удалён) —
+        # фолбэк на авто-деривацию (прежнее поведение). СУЩЕСТВУЮЩИЕ сети не
+        # перепривязываются — настройка действует только на создание.
+        lh_setting = str(repository.get_setting("new_net_lighthouse") or "").strip()
+        default_lh = (shared._read_network_config("default") or {}).get("lighthouse") or {}
+        source = default_lh.get(lh_setting) if lh_setting else None
+        if not isinstance(source, dict):
+            source = None
+        if source is not None:
+            empty["lighthouse"][name] = shared.placeholder_lighthouse(name, source=source)
+            empty["bound_lighthouse"] = lh_setting
+        else:
+            # Фиксируем маяк, который фактически использован (первый с public_ip
+            # в сети default) — для отображения привязки на сводной карте.
+            _, _, used_lh = shared._default_lighthouse_public()
+            if used_lh:
+                empty["bound_lighthouse"] = used_lh
         # ЖЁСТКИЙ ЗАПРЕТ: overlay-подсети разных сетей не пересекаются.
         # Авто-адресация обычно уже выдаёт свободную подсеть — это страховка (напр.,
         # две сети без якоря получили бы одинаковый фолбэк 0.0.0.0/32).

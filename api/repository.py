@@ -305,3 +305,28 @@ def list_tokens() -> list:
     ]
     out.sort(key=lambda r: r["created"], reverse=True)
     return out
+
+
+# ── Глобальные настройки (ключ-значение) ──
+
+
+def get_setting(key: str, default: str = "") -> str:
+    """Значение глобальной настройки; default если ключ не задан."""
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else default
+    finally:
+        conn.close()
+
+
+def set_setting(key: str, value: str) -> None:
+    """Записать глобальную настройку (insert-or-update)."""
+
+    def body(conn):
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+    _write_txn(body)

@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS tokens (
 -- issue_token не проверяет существование сети). Каскад при удалении сети —
 -- явный purge_network_tokens (repository.delete_network), а не FK CASCADE.
 
+-- Глобальные настройки супер-админа (ключ-значение): «маяк для новых сетей»
+-- и т.п. — настройки уровня приложения, не привязанные к одной сети.
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
 -- Индексы для горячих сканов (подсети/порты вместо glob+парсинга всех YAML)
 CREATE INDEX IF NOT EXISTS idx_nodes_ipv4 ON nodes (json_extract(data, '$.nebula_ip.ipv4'));
 CREATE INDEX IF NOT EXISTS idx_nodes_port ON nodes (json_extract(data, '$.port'));

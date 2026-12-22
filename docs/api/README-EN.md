@@ -55,6 +55,9 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/networks](#get-apinetworks)
   - [POST /api/networks](#post-apinetworks)
   - [DELETE /api/networks/{name}](#delete-apinetworksname)
+- [Global settings (super-admin only)](#settings)
+  - [GET /api/settings](#get-apisettings)
+  - [POST /api/settings](#post-apisettings)
 - [GET /api/ping](#get-apiping)
 - [Network scoping: /api/net/{network}/...](#network-scoping)
 
@@ -81,28 +84,30 @@ Server: `http://127.0.0.1:3000`
 | 17 | POST | `/api/certs/rotate-deploy` | Deploy CA rotation (phases: trust → certs) |
 | 18 | POST | `/api/certs/rotate-finish` | Finish CA rotation (remove old CA) |
 | 19 | POST | `/api/deploy/dry-run` | Dry-run deploy |
-| 16 | POST | `/api/deploy/push` | Deploy all nodes |
-| 17 | POST | `/api/deploy/deploy-single` | Deploy single node |
-| 18 | POST | `/api/deploy/remove` | Remove Nebula from node |
-| 19 | GET | `/api/map/export` | Topology map (JSON) |
-| 20 | POST | `/api/map/import` | Import map → config |
-| 21 | GET | `/api/env/get` | Server environment (key in query) |
-| 22 | POST | `/api/env/set` | Update env variables |
-| 23 | GET | `/api/env/token-status` | API token expiration status |
-| 24 | POST | `/api/backup/create` | Create backup |
-| 25 | GET | `/api/ansible-inventory` | Node inventory |
-| 26 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
-| 27 | GET | `/api/shutdown-status` | Check shutdown availability |
-| 28 | POST | `/api/shutdown` | Shutdown server |
-| 29 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
-| 30 | GET | `/api/ping` | Ping all node IPv4 addresses (fast_ping) |
-| 31 | GET | `/api/tokens` | List network tokens (super-admin only) |
-| 32 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
-| 33 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
-| 34 | GET | `/api/networks` | List networks (super: all; network admin: own) |
-| 35 | POST | `/api/networks` | Create network (a row in `nebula.db`) |
-| 36 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
-| 37 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
+| 20 | POST | `/api/deploy/push` | Deploy all nodes |
+| 21 | POST | `/api/deploy/deploy-single` | Deploy single node |
+| 22 | POST | `/api/deploy/remove` | Remove Nebula from node |
+| 23 | GET | `/api/map/export` | Topology map (JSON) |
+| 24 | POST | `/api/map/import` | Import map → config |
+| 25 | GET | `/api/env/get` | Server environment (key in query) |
+| 26 | POST | `/api/env/set` | Update env variables |
+| 27 | GET | `/api/env/token-status` | API token expiration status |
+| 28 | POST | `/api/backup/create` | Create backup |
+| 29 | GET | `/api/ansible-inventory` | Node inventory |
+| 30 | GET | `/api/ansible-inventory/download` | Download inventory (JSON) |
+| 31 | GET | `/api/shutdown-status` | Check shutdown availability |
+| 32 | POST | `/api/shutdown` | Shutdown server |
+| 33 | POST | `/api/auth/rotate` | Rotate API token (requires valid token) |
+| 34 | GET | `/api/ping` | Ping all node IPv4 addresses (fast_ping) |
+| 35 | GET | `/api/tokens` | List network tokens (super-admin only) |
+| 36 | POST | `/api/tokens` | Issue a network admin token (super-admin only) |
+| 37 | DELETE | `/api/tokens/{hash8}` | Revoke a token (super-admin only) |
+| 38 | GET | `/api/networks` | List networks (super: all; network admin: own) |
+| 39 | POST | `/api/networks` | Create network (a row in `nebula.db`) |
+| 40 | DELETE | `/api/networks/{name}` | Delete network (super-admin only) |
+| 41 | GET | `/api/flags-status` | Optional toolbar buttons state (ALLOW_DEPLOY/ALLOW_NETWORKS) |
+| 42 | GET | `/api/settings` | Global settings + lighthouse list (super-admin only) |
+| 43 | POST | `/api/settings` | Update global settings (super-admin only) |
 
 ---
 
@@ -131,11 +136,11 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 
 - Network name in path is validated: `[a-zA-Z0-9_-]+`, 1-15 chars (IFNAMSIZ=16 limit, tun.dev = <net-name>); otherwise 400.
 - Network resources (config, map, certs, deploy, ping, networks) are scoped per network.
-- Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (CA rotation), `/api/tokens/*`.
+- Server endpoints — super-admin only (403 for network admin): `POST /api/env/set`, `POST /api/backup/create`, `GET /api/ansible-inventory*`, `POST /api/shutdown`, `GET /api/shutdown-status`, `POST /api/auth/rotate`, `/api/certs/rotate-*` (CA rotation), `/api/tokens/*`, `/api/settings` (global settings).
 - `GET /api/networks` is available to both roles (filtered by identity).
 - Storage: the single storage is SQLite `nebula.db` (networks, nodes, links, tokens); YAML files are no longer created — the YAML export is rendered on the fly from the DB (`GET /api/config/export`, no file on disk). Networks are created via `POST /api/networks`.
 - **Lighthouse read-only for network admin:** the master config `lighthouse` section for a network admin is ALWAYS taken FROM STORAGE — `POST /api/config`, `POST /api/config/import` and `POST /api/map/import` forcibly ignore the admin's payload `lighthouse`. A network admin cannot modify the lighthouse `ssh_target` in any network. **Lighthouse am_relay forced:** lighthouse `am_relay` is ALWAYS `true` in every network — server-side enforcement at the single write point (`save_validated_config`); no write path (POST /api/config, POST /api/config/import, POST /api/map/import, any role) can disable the lighthouse relay. Host `am_relay` remains a choice (checkbox in the node modal).
-- **Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse is seeded automatically with `public_ip`/`ssh_target` pre-filled from the default network; the deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (derived from the network name; `ssh_target` holds only `user@IP`).
+- **Single lighthouse:** there is ONE lighthouse — the machine running this application. The lighthouse `public_ip` and ssh host are IDENTICAL across all networks; lighthouses of different networks differ only in nebula IP and port. On network creation (`POST /api/networks`) a placeholder lighthouse is seeded automatically: its `public_ip`/`ssh_target` come from the lighthouse selected in the global «lighthouse for new networks» setting (`POST /api/settings`, key `new_net_lighthouse`); when the setting is unset — from the first lighthouse with `public_ip` in the default network. The new network's config records the binding in `bound_lighthouse`; EXISTING networks are NOT re-bound when the setting changes. The deploy folder for a new network's config on the lighthouse is `/etc/nebula-<network-name>` (derived from the network name; `ssh_target` holds only `user@IP`).
 - **Auto-addressing of new networks:** the placeholder lighthouse of a new network gets nebula addressing derived from the anchor (the super-admin network): the next FREE subnet of the same prefix (IPv4 /24, IPv6 /64) — `192.168.10.0/24 → 192.168.11.0/24`, `fd00:1234:5678:abcd:: → fd00:1234:5678:abce::`; collisions with existing networks are skipped. The new network's lighthouse host = base + anchor `ip_suffix` (same host number, different subnet). The placeholder also carries `base_ipv4`/`base_ipv6`. Without an anchor — `0.0.0.0/32` fallback.
 - **Unique network ports + named services:** each network's lighthouse listen port is unique (two networks on one machine cannot share one UDP port). The super-admin network (default) keeps port 4242; every new network automatically gets the first free port (4243, 4244, …); manual ports of other networks are respected. Each network's systemd service is named `nebula-<network-name>.service` (deploy.sh rendering; the legacy `nebula.service` unit is removed by the deploy.sh migration on the next deploy; `POST /api/deploy/remove` stops the named service of the current network).
 - **HARD BAN on overlay-subnet overlap + unique names:** overlay subnets of DIFFERENT networks on one lighthouse must not overlap — checked with `ipaddress.ip_network.overlaps()` at `POST /api/networks` and on ANY config save (single write point `save_validated_config`: save_config, import_config, import_map); subnet source: `base_ipv4`/`base_ipv6`/`nebula_ip` of all nodes (lighthouse + hosts) of each network. Overlap → 400 «HARD BAN: overlay-subnet overlap — <mine> ↔ network '<name>': <theirs>» + a recommendation to choose a different subnet. `0.0.0.0`/`::` (the no-anchor fallback) does not count as an overlay subnet. Network names are unique case-insensitively: a duplicate → 409.
@@ -145,7 +150,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - **dev = <net-name>:** the TUN interface name (tun.dev) = the network's DISPLAY name (net-name), WITHOUT the `nebula-` prefix. The default network has net-name = `nebula-net` → dev = `nebula-net` (NOT `nebula-default`, NOT `nebula-nebula-net`); for net-x/net-y the net-name equals the internal name → dev = `net-x`/`net-y`. Dev is enforced server-side on every save: POST /api/config derives dev from the REQUEST-BODY net-name (on network rename dev follows the new net-name in the same save; the UI Dev field is readonly and mirrors Net Name). The network name is limited to 15 characters at creation (IFNAMSIZ=16: tun.dev = <net-name> = the TUN interface name).
 - **Lighthouse deploy — super-admin only:** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
-- **Per-network output:** artifacts are isolated per network — a named network writes `output/<network-name>/<node>/` and its own CA at `output/<network-name>/ca/`; network `default` keeps the flat layout `output/<node>/` (live data is not migrated). The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
+- **Per-network output:** artifacts are isolated per network — EVERY network (including `default`) writes `output/<network-name>/<node>/` and its own CA at `output/<network-name>/ca/`; the flat `output/<node>/` root no longer exists. The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
 - **Node config pki paths = /etc/nebula-<net-name>/:** ALL nodes of one network share the SAME deploy path `/etc/nebula-<net-name>/`, where `<net-name>` is the network's DISPLAY name (the `net-name` field of the config), not the internal name. The default network has `net-name: nebula-net` → path `/etc/nebula-nebula-net/`; for net-x/net-y the net-name equals the internal name. `ssh_target` holds only `<user>@IP` (path removed from the input field; the validator requires the `user@IP` format). The single helper `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` feed the pki paths (`{{REMOTE_DIR}}`) and `NEBULA_DIR` in deploy.sh. NOTE: `tun.dev` = net-name (see above); only the systemd service name (`nebula-<internal>.service`) is still built from the INTERNAL network name.
 
 ---
@@ -1010,6 +1015,48 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 ```
 
 **Response:** `{"ok": true, "name": "office", "tokens_purged": 1}` · **404:** network not found · **403:** not super-admin
+
+</details>
+
+<details id="get-apisettings">
+<summary>GET `/api/settings`</summary>
+
+Global super-admin settings (key-value in `nebula.db`, the `settings` table) + the list of available lighthouses — lighthouse nodes in the super-admin network (`default`). Super-admin access only.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
+```
+
+**Response `200 OK`:**
+```json
+{
+  "new_net_lighthouse": "lh-2",
+  "lighthouses": [
+    {"name": "RU", "public_ip": "203.0.113.10"},
+    {"name": "lh-2", "public_ip": "203.0.113.11"}
+  ]
+}
+```
+
+`new_net_lighthouse` — the name of the lighthouse in the super-admin network on which NEW networks are created (empty string — the setting is unset, new networks get auto-derivation). EXISTING networks are NOT re-bound: the setting takes effect only at network creation.
+
+**Response `403`:** `{"detail": "super-admin required"}` (network admin)
+
+</details>
+
+<details id="post-apisettings">
+<summary>POST `/api/settings`</summary>
+
+Update global settings (super-admin only). Body: `{"new_net_lighthouse": "<lighthouse name>"}` — an empty string resets the setting (new networks go back to auto-derivation). The lighthouse name must exist in the `lighthouse` section of the `default` network — otherwise 400.
+
+```bash
+curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
+  -d '{"new_net_lighthouse": "lh-2"}' http://127.0.0.1:3000/api/settings
+```
+
+**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2"}` · **400:** lighthouse not found in the super-admin network · **403:** not super-admin
+
+On network creation (`POST /api/networks`) the new network's placeholder lighthouse takes `public_ip`/`ssh_target` from the selected lighthouse; the network config records `bound_lighthouse` (which lighthouse the network is bound to).
 
 </details>
 

@@ -47,7 +47,7 @@ let NETWORK_LIST = [];
 // пользователя 2026-12-12: ВСЕ кнопки переключения сетей показывают ИМЯ СЕТИ,
 // которое она показывает; «default» как надпись — нет. Ключ — внутреннее имя.
 let NET_NAMES = {};
-const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory'];
+const SERVER_LEVEL_PREFIXES = ['/api/networks', '/api/tokens', '/api/env/', '/api/shutdown', '/api/auth/rotate', '/api/backup/', '/api/ansible-inventory', '/api/settings'];
 function scopedUrl(url) {
   if (!url.startsWith('/api/')) return url;
   if (SERVER_LEVEL_PREFIXES.some(p => url.startsWith(p))) return url;
@@ -2601,6 +2601,41 @@ async function openNetSettings() {
       const _savedAlpha = localStorage.getItem('nm-node-alpha');
       _alphaEl.value = _savedAlpha === null ? 100 : _savedAlpha;
     }
+    // «Маяк для новых сетей» — поле ТОЛЬКО супер-админа (глобальная настройка,
+    // не сетевой конфиг): видимость по роли + заполнение из /api/settings
+    const _lhField = document.getElementById('ns-lh-field');
+    if (_lhField) _lhField.style.display = SERVER_ROLE === 'super' ? '' : 'none';
+    if (SERVER_ROLE === 'super') {
+      try {
+        const _sRes = await apiFetch('/api/settings');
+        if (_sRes.ok) {
+          const _sd = await _sRes.json();
+          const _sel = document.getElementById('ns-lh-new');
+          _sel.innerHTML = '';
+          const _auto = document.createElement('option');
+          _auto.value = '';
+          _auto.textContent = 'Auto (derive from default network)';
+          _sel.appendChild(_auto);
+          (_sd.lighthouses || []).forEach(lh => {
+            const _o = document.createElement('option');
+            _o.value = lh.name;
+            _o.textContent = lh.name + (lh.public_ip ? ' (' + lh.public_ip + ')' : '');
+            _sel.appendChild(_o);
+          });
+          const _cur = _sd.new_net_lighthouse || '';
+          _sel.value = _cur;
+          // Сохранённый маяк отсутствует в списке (удалён) — добавить опцию,
+          // чтобы значение не потерялось молча
+          if (_cur && _sel.value !== _cur) {
+            const _o = document.createElement('option');
+            _o.value = _cur;
+            _o.textContent = _cur;
+            _sel.appendChild(_o);
+            _sel.value = _cur;
+          }
+        }
+      } catch (e) { /* 401 обрабатывает apiFetch */ }
+    }
     document.getElementById('net-settings-modal').classList.add('open');
   } catch (e) {
     showStatus('Settings load error: ' + e.message, false);
@@ -2672,6 +2707,31 @@ async function saveNetSettings() {
     trigger_buffer: hs_trigger_buffer,
     query_buffer: hs_query_buffer,
   };
+
+  // «Маяк для новых сетей» — глобальная настройка супер-админа (НЕ сетевой
+  // конфиг): отдельное сохранение через /api/settings. Поле видно только
+  // супер-админу. Ошибка сохранения — прерываем (пользователь исправит выбор
+  // и нажмёт Save повторно).
+  if (SERVER_ROLE === 'super') {
+    const _lhSel = document.getElementById('ns-lh-new');
+    if (_lhSel) {
+      try {
+        const _lhRes = await apiFetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ new_net_lighthouse: _lhSel.value }),
+        });
+        if (!_lhRes.ok) {
+          const _lhErr = await _lhRes.json().catch(() => ({}));
+          showStatus('Lighthouse setting error: ' + (_lhErr.detail || ('HTTP ' + _lhRes.status)), false);
+          return;
+        }
+      } catch (e) {
+        showStatus('Failed to save lighthouse setting: ' + e.message, false);
+        return;
+      }
+    }
+  }
 
   // CA passphrase — сохранить в .env
   const pp = document.getElementById('ns-ca-passphrase').value.trim();

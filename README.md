@@ -43,7 +43,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 | **CA rotation without downtime** | ✅ Dual-CA scenario | ✅ Automatic | ✅ Automatic | ❌ |
 | **Gateway OS automation** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
 | **Archive-based deploy** | ✅ "Unpack → run → forget" for SSH-less nodes | ❌ | ❌ | ❌ |
-| **API endpoints** | 41 REST endpoints | Full REST API | Full REST API | Limited |
+| **API endpoints** | 43 REST endpoints | Full REST API | Full REST API | Limited |
 | **Cloud dependency** | None (pure self-hosted) | Requires Defined cloud | Optional cloud | Optional: self-host free, paid for public network |
 
 > *Note: Tunnels (tunnels.is) is WireGuard-based — a different stack, not Nebula. The ❌ in Nebula-specific rows means "not applicable," not "worse."*
@@ -120,7 +120,7 @@ Image: `ghcr.io/mamont090671-git/nebula-manager:latest` (on a `vX.Y.Z` tag relea
 | Architecture: project structure, configuration (.env), security, ACL, write locking, Docker | [docs/architecture-EN.md](docs/architecture-EN.md) |
 | Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
-| REST API: all 41 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+| REST API: all 43 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
 
 ## Backups, Restore and Migrations
 

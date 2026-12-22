@@ -937,6 +937,10 @@
             <label>Node card transparency (%)</label>
             <input type="number" id="ns-node-alpha" min="0" max="100" value="100" />
           </div>
+          <div class="field" id="ns-lh-field" style="display:none">
+            <label>Lighthouse for new networks <small style="color:var(--accent);font-weight:600">super-admin only</small></label>
+            <select id="ns-lh-new"></select>
+          </div>
         </div>
         <div class="btns">
           <button onclick="closeNetSettings()">Cancel</button>
@@ -1066,6 +1070,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=60"></script>
+    <script src="app.js?v=61"></script>
   </body>
 </html>
