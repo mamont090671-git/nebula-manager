@@ -500,3 +500,6 @@ def test_generate_inline_node_config_only(client, iso):
     assert (out / "plain-host" / "plain-host.key").exists()
     assert (out / "plain-host" / "ca.crt").exists()
     assert "INLINE_CERTS=false" in (out / "plain-host" / "deploy.sh").read_text()
+    # права config.yaml: инлайн-узел (ключ внутри) — 0600, обычный — 0644
+    assert oct(os.stat(out / "inline-host" / "config.yaml").st_mode)[-3:] == "600"
+    assert oct(os.stat(out / "plain-host" / "config.yaml").st_mode)[-3:] == "644"
