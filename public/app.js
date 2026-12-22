@@ -1737,6 +1737,7 @@ function renderNetCards() {
           ? `<button class="nc-unblock" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); unblockNetwork('${net.name}')">Unblock</button>`
           : `<button class="nc-block" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); blockNetwork('${net.name}')">Block</button>`}
         <button onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); setActiveNetwork('${net.name}')">Open map</button>
+        <button class="nc-del" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); deleteNetwork('${net.name}')">Delete</button>
       </div>`;
     el.addEventListener('mousedown', e => onNetCardMouseDown(e, net));
     el.addEventListener('click', e => {

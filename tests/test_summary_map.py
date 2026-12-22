@@ -163,3 +163,6 @@ def test_summary_map_ui_wiring():
     assert "function renderNetCards(" in js
     assert "nm-net-card-pos" in js
     assert "SUMMARY_NETS" in js
+    # на карточке — кнопка Delete (существующая deleteNetwork с confirm-модалкой)
+    assert "nc-del" in js
+    assert "deleteNetwork(" in js
