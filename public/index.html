@@ -667,6 +667,35 @@
       }
       #net-modal-list button:hover { background: var(--surface-hover); border-color: var(--border-light); }
 
+      /* Голые контролы строк модалок, НЕ попадающих под контейнерные селекторы
+         (.modal .field input / #net-modal-list button / .modal .btns button):
+         строка токена в модалке Networks (#net-token-once) и строка «New token»
+         в модалке ротации (#token-rotate-result) — без этих правил input/button
+         рендерятся нативными (белыми) стилями браузера вместо темы. */
+      #net-token-once input {
+        padding: 7px 10px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 13px;
+        outline: none;
+      }
+      #net-token-once button,
+      #token-rotate-result button {
+        padding: 6px 10px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 12px;
+        font-weight: 500;
+        background: var(--surface);
+        color: var(--text);
+        transition: all 0.15s;
+      }
+      #net-token-once button:hover,
+      #token-rotate-result button:hover { background: var(--surface-hover); border-color: var(--border-light); }
+
       /* Модалка узла: кнопка «+ Add service» и ✕ строк сервисов —
          единый стиль с кнопками модалки (нейтральные, тёмная поверхность,
          без нативных стилей браузера). */
