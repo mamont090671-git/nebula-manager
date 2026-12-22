@@ -42,11 +42,15 @@ check_cmd() {
 }
 
 # Промпт через /dev/tty (под curl|bash stdin занят трубой скрипта — read из stdin
-# съел бы текст скрипта). Без tty переменная остаётся пустой → вызывающий берёт дефолт.
+# съел бы текст скрипта). Промпт печатаем printf'ом в stdout (под curl|bash stdout =
+# терминал, он виден): read -p слал бы промпт в stderr, а мы глушим 2>/dev/null —
+# промпт не появлялся бы, и установщик выглядел бы зависшим. read -t 30: если tty
+# неактивен (ввода не будет) — таймаут и дефолт, а не вечное висение.
 ask() {
     local __var="$1" __prompt="$2" __reply=""
     if [ -e /dev/tty ] && [ -r /dev/tty ]; then
-        read -r -p "$__prompt" __reply < /dev/tty 2>/dev/null || __reply=""
+        printf '%s' "$__prompt"
+        read -r -t 30 __reply 2>/dev/null </dev/tty || __reply=""
     fi
     printf -v "$__var" '%s' "$__reply"
 }
