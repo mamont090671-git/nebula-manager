@@ -55,6 +55,9 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 - **Multi-threading (routines)** — configure packet processing threads per network (Linux only, 1-8 threads, default 4)
 - **Handshake tuning** — adjust handshake intervals, retries, and buffers per network (default: 100ms/10 retries)
 - **Advertise addresses** — announce additional IP:port addresses for port forwarding and multiple internet paths
+- **Summary map** — super-admin overview of every tenant network: cards with name, address range, bound lighthouse, node count and blocked status (`GET /api/map/export-all`)
+- **Network blocking** — super-admin blocks/unblocks a tenant network by stopping/starting its lighthouse service over SSH (systemctl); the blocked state persists in the DB
+- **Lighthouse privacy (black box)** — network admins get ping to the lighthouse but never its ssh_target / public IP / local IP — masked on every export path
 - **Zero cloud dependency** — everything runs on your hardware, no external control plane
 
 ### Choosing between Tailscale / Headscale / NetBird
