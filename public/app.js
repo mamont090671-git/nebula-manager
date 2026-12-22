@@ -1870,6 +1870,7 @@ function openAddNode() {
   document.getElementById('nm-is-lh').checked = false;
   document.getElementById('nm-is-relay').checked = false;
   document.getElementById('nm-use-relays').checked = false;
+  document.getElementById('nm-inline-certs').checked = false;
   document.getElementById('nm-advanced').checked = false;
   toggleAdvancedFields();
   onLhToggle();
@@ -1966,6 +1967,7 @@ function openEditNode(id) {
   if (n.is_lh) { document.getElementById('nm-type').value = 'server'; }
   document.getElementById('nm-is-relay').checked = !!n.is_relay;
   document.getElementById('nm-use-relays').checked = !!n.use_relays;
+  document.getElementById('nm-inline-certs').checked = !!n.inline_certs;
   // Продвинутые настройки: чекбокс включён если есть advertise_addrs
   const has_adv_addrs = !!(n.advertise_addrs && n.advertise_addrs.length);
   document.getElementById('nm-advanced').checked = has_adv_addrs;
@@ -2087,6 +2089,7 @@ function saveNodeModal() {
   const is_lh = document.getElementById('nm-is-lh').checked;
   const is_relay = document.getElementById('nm-is-relay').checked;
   const use_relays = document.getElementById('nm-use-relays').checked;
+  const inline_certs = document.getElementById('nm-inline-certs').checked;
   const port_nebula = document.getElementById('nm-port-nebula').value.trim();
   const ip_public = document.getElementById('nm-ip-public').value.trim();
   const ip_local = document.getElementById('nm-ip-local').value.trim();
@@ -2221,6 +2224,7 @@ function saveNodeModal() {
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
     editingNode.use_relays = use_relays;
+    editingNode.inline_certs = inline_certs;
     editingNode.ip_public = ip_public; editingNode.ip_local = ip_local;
     editingNode.ssh_target = ssh_target; editingNode.desc = desc;
     editingNode.advertise_addrs = advertise_addrs;
@@ -2240,7 +2244,7 @@ function saveNodeModal() {
       services: services, admin_access: admin_access,
       advertised_routes: adv_routes,
       advertise_addrs: advertise_addrs,
-      port_nebula: finalPort, is_lh, is_relay, use_relays, ip_public, ip_local, ssh_target, desc,
+      port_nebula: finalPort, is_lh, is_relay, use_relays, inline_certs, ip_public, ip_local, ssh_target, desc,
       _node_type: type,
       x: snap(cx), y: snap(cy),
       color: NODE_COLORS[type] || '#4a90d9',
