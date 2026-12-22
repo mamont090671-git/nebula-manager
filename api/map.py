@@ -179,6 +179,9 @@ def import_map(data: dict, request: Request):
         # admin_access флаг (пишем только если задан; дефолт true — в генераторе)
         if "admin_access" in node:
             entry["admin_access"] = bool(node["admin_access"])
+        # inline_certs флаг (пишем только если задан; дефолт false — в генераторе)
+        if "inline_certs" in node:
+            entry["inline_certs"] = bool(node["inline_certs"])
 
         if node.get("is_lh") or node.get("type") == "lighthouse":
             if is_net_admin:
@@ -310,6 +313,7 @@ def export_map():
             "base_ipv6": data.get("base_ipv6", ""),
             "services": data.get("services", []) or [],
             "admin_access": data.get("admin_access", True),
+            "inline_certs": data.get("inline_certs", False),
         }
         if not is_lh:
             entry["deployable"] = data.get("_deployable", True)

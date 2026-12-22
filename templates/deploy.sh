@@ -12,6 +12,7 @@ trap '' HUP PIPE                                   # обрыв SSH не убь�
 NODE_NAME="{{NODE_NAME}}"
 NEBULA_DIR="{{REMOTE_DIR}}"
 NEBULA_VERSION="{{NEBULA_VERSION}}"
+INLINE_CERTS={{INLINE_CERTS}}
 TMP=$(mktemp -d)                                     # рабочая папка загрузок (оба режима)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -29,7 +30,10 @@ fi
 #     manual проверяется ПЕРВЫМ — защита от протухшего архива.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ARCHIVE="$SCRIPT_DIR/{{NODE_NAME}}.tar.gz"
-if [[ -f "$SCRIPT_DIR/config.yaml" && -f "$SCRIPT_DIR/ca.crt" ]]; then
+# manual-режим: config.yaml рядом со скриптом. Для обычного узла дополнительно
+# требуется ca.crt (защита от протухшего архива); inline-узел самодостаточен
+# (сертификаты внутри config.yaml), ca.crt рядом не кладётся.
+if [[ -f "$SCRIPT_DIR/config.yaml" ]] && [[ "$INLINE_CERTS" == "true" || -f "$SCRIPT_DIR/ca.crt" ]]; then
     MODE=manual
     SRC_DIR="$SCRIPT_DIR"
 elif [[ -f "$ARCHIVE" ]]; then
@@ -91,8 +95,14 @@ case "$ARCH" in
 esac
 
 # 2. Проверка источника: в push-режиме архив уже распакован в $TMP (шаг 0a),
-#    в manual — лежит рядом со скриптом ($SRC_DIR).
-for f in config.yaml ca.crt "{{NODE_NAME}}.crt" "{{NODE_NAME}}.key"; do
+#    в manual — лежит рядом со скриптом ($SRC_DIR). inline-узел: только
+#    config.yaml (сертификаты внутри); обычный узел: + ca/crt/key.
+if [[ "$INLINE_CERTS" == "true" ]]; then
+    required_files=(config.yaml)
+else
+    required_files=(config.yaml ca.crt "{{NODE_NAME}}.crt" "{{NODE_NAME}}.key")
+fi
+for f in "${required_files[@]}"; do
     [[ -f "$SRC_DIR/$f" ]] || fail "source file missing: $f (в $SRC_DIR)"
 done
 
@@ -144,11 +154,16 @@ if [[ "$SKIP_DL" == 0 ]]; then
     install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
 fi
 
-# 6. Новые config/ca/crt/key из источника
-install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
-install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
-install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
-install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
+# 6. Новые config/ca/crt/key из источника. inline-узел: config.yaml
+#    самодостаточен (сертификаты внутри) → ставится только он, 0600 (ключ внутри).
+if [[ "$INLINE_CERTS" == "true" ]]; then
+    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
+else
+    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
+    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
+fi
 
 # 6b. Владение каталогом узла: процесс nebula работает от пользователя nebula
 #     (юнит шагом 7: User=nebula). Файлы установлены от root — вернуть

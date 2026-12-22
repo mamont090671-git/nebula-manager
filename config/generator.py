@@ -187,6 +187,16 @@ class ConfigGenerator:
             lines.append(f"  {line}")
         return "\n".join(lines)
 
+    def build_inline_pem_block(self, field: str, pem: str, base_indent: str = "  ") -> str:
+        """Секция `field: |` с PEM для секции pki: field на base_indent, строки PEM на base_indent+2.
+
+        Инлайн-режим (inline_certs): pki.ca/cert/key как инлайн PEM вместо путей
+        к внешним файлам. PEM strip-ится (без хвостового переноса → пустой строки).
+        """
+        pem_lines = pem.strip().split("\n")
+        body = "\n".join(f"{base_indent}  {ln}" for ln in pem_lines)
+        return f"{base_indent}{field}: |\n{body}"
+
     def build_firewall_rules(self, rules: list) -> str:
         """Строит блок firewall.inbound. Пустой список -> 'inbound: []' (deny all)."""
         if not rules:
@@ -408,6 +418,7 @@ class ConfigGenerator:
         hs_retries: int = 10,
         hs_trigger_buffer: int = 64,
         hs_query_buffer: int = 1024,
+        output_dir: Path | None = None,
     ) -> str:
         """Единственная функция рендеринга для любого типа узла."""
         is_lighthouse = node_data.get("am_lighthouse", False) or node_type == "lighthouse"
@@ -465,6 +476,31 @@ class ConfigGenerator:
 
         # Заменяем плейсхолдеры
         result = template
+        # inline_certs: pki.ca/cert/key инлайн PEM-блоками вместо путей к
+        # внешним файлам. PEM читаются из output_dir (сертификаты уже подписаны
+        # generate_host_certs до рендера). Замена сырых строк шаблона — до подстановки
+        # {{REMOTE_DIR}}/{{HOST_NAME}} (инлайн-блоки этих плейсхолдеров не содержат).
+        if node_data.get("inline_certs", False):
+            if output_dir is None:
+                raise ValueError("inline_certs требует output_dir (источник PEM-сертификатов)")
+            _ca_crt = output_dir / "ca" / "ca.crt"
+            _cert_crt = output_dir / node_name / f"{node_name}.crt"
+            _key_file = output_dir / node_name / f"{node_name}.key"
+            for _p in (_ca_crt, _cert_crt, _key_file):
+                if not _p.is_file():
+                    raise ValueError(f"inline_certs: нет файла сертификата: {_p}")
+            result = result.replace(
+                '  ca: "{{REMOTE_DIR}}/ca.crt"',
+                self.build_inline_pem_block("ca", _ca_crt.read_text(encoding="utf-8")),
+            )
+            result = result.replace(
+                '  cert: "{{REMOTE_DIR}}/{{HOST_NAME}}.crt"',
+                self.build_inline_pem_block("cert", _cert_crt.read_text(encoding="utf-8")),
+            )
+            result = result.replace(
+                '  key: "{{REMOTE_DIR}}/{{HOST_NAME}}.key"',
+                self.build_inline_pem_block("key", _key_file.read_text(encoding="utf-8")),
+            )
         result = result.replace("{{REMOTE_DIR}}", node_remote_dir(network_name))
         result = result.replace("{{HOST_NAME}}", node_name)
         result = result.replace("# STATIC_HOST_MAP", static_map or "# Нет static_host_map")

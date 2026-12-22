@@ -199,6 +199,58 @@ class TestMapAPI:
         assert resp.status_code == 200
         assert resp.json()["ok"] is True
 
+    def test_inline_certs_roundtrip(self, client, test_config):
+        """inline_certs проходит round-trip import → export; дефолт false."""
+        map_data = {
+            "nodes": [
+                {
+                    "id": "lh-1",
+                    "label": "Lighthouse",
+                    "type": "lighthouse",
+                    "ip_nebula": "10.0.0.1/24",
+                    "ip_suffix": 1,
+                    "port_nebula": "4242",
+                    "is_lh": True,
+                    "x": 100,
+                    "y": 200,
+                    "created_at": "2025-01-01T00:00:00",
+                },
+                {
+                    "id": "node-inline",
+                    "label": "NodeInline",
+                    "type": "server",
+                    "ip_nebula": "10.0.0.10/24",
+                    "ip_suffix": 10,
+                    "port_nebula": "4242",
+                    "inline_certs": True,
+                    "x": 300,
+                    "y": 400,
+                    "created_at": "2025-01-01T00:00:00",
+                },
+                {
+                    "id": "node-plain",
+                    "label": "NodePlain",
+                    "type": "server",
+                    "ip_nebula": "10.0.0.11/24",
+                    "ip_suffix": 11,
+                    "port_nebula": "4242",
+                    "x": 500,
+                    "y": 400,
+                    "created_at": "2025-01-01T00:00:00",
+                },
+            ],
+            "links": [],
+        }
+        resp = client.post("/api/map/import", json=map_data)
+        assert resp.status_code == 200
+        assert resp.json()["ok"] is True
+
+        resp2 = client.get("/api/map/export")
+        assert resp2.status_code == 200
+        nodes = {n["label"]: n for n in resp2.json()["nodes"]}
+        assert nodes["NodeInline"]["inline_certs"] is True
+        assert nodes["NodePlain"]["inline_certs"] is False
+
 
 class TestCertsAPI:
     """Тесты API сертификатов — требуют отсутствия nebula-cert (skipped если установлен)."""

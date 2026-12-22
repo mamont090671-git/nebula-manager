@@ -541,6 +541,79 @@ class TestPkiRemoteDir:
         assert "203.0.113.42:5555" in parsed["lighthouse"]["advertise_addrs"]
 
 
+class TestInlineCerts:
+    """inline_certs: pki.ca/cert/key инлайн PEM-блоками вместо путей."""
+
+    @pytest.fixture
+    def generator(self):
+        return ConfigGenerator()
+
+    @pytest.fixture
+    def template(self):
+        return ConfigGenerator().load_template()
+
+    @pytest.fixture
+    def pem_dir(self, tmp_path):
+        """output_dir с PEM-сертификатами: ca/ca.crt, <node>/<node>.crt, <node>/<node>.key."""
+        (tmp_path / "ca").mkdir()
+        (tmp_path / "ca" / "ca.crt").write_text(
+            "-----BEGIN NEBULA CERTIFICATE-----\nCABODY\n-----END NEBULA CERTIFICATE-----\n", encoding="utf-8"
+        )
+        node_dir = tmp_path / "comp-1"
+        node_dir.mkdir()
+        (node_dir / "comp-1.crt").write_text(
+            "-----BEGIN NEBULA CERTIFICATE-----\nCERTBODY\n-----END NEBULA CERTIFICATE-----\n", encoding="utf-8"
+        )
+        (node_dir / "comp-1.key").write_text(
+            "-----BEGIN NEBULA CERTIFICATE-----\nKEYBODY\n-----END NEBULA CERTIFICATE-----\n", encoding="utf-8"
+        )
+        return tmp_path
+
+    def test_inline_certs_renders_pem_blocks(self, generator, template, pem_dir):
+        import yaml
+
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242", "inline_certs": True}
+        out = generator.render_config(
+            template, "comp-1", node, "host", {}, [], [], network_name="net-z", output_dir=pem_dir
+        )
+        parsed = yaml.safe_load(out)
+        # pki.ca/cert/key — инлайн PEM (не пути)
+        assert "BEGIN NEBULA CERTIFICATE" in parsed["pki"]["ca"]
+        assert "CABODY" in parsed["pki"]["ca"]
+        assert "CERTBODY" in parsed["pki"]["cert"]
+        assert "KEYBODY" in parsed["pki"]["key"]
+        # путей в pki больше нет
+        assert "/etc/nebula-net-z/ca.crt" not in out
+        # конфиг валидный YAML + соседние поля pki целы
+        assert parsed["pki"]["disconnect_invalid"] is True
+
+    def test_inline_certs_without_output_dir_raises(self, generator, template):
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242", "inline_certs": True}
+        with pytest.raises(ValueError, match="output_dir"):
+            generator.render_config(template, "comp-1", node, "host", {}, [], [], network_name="net-z")
+
+    def test_inline_certs_missing_pem_raises(self, generator, template, tmp_path):
+        # output_dir задан, но сертификатов в нём нет
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242", "inline_certs": True}
+        with pytest.raises(ValueError, match="нет файла сертификата"):
+            generator.render_config(
+                template, "comp-1", node, "host", {}, [], [], network_name="net-z", output_dir=tmp_path
+            )
+
+    def test_no_inline_certs_keeps_paths(self, generator, template, pem_dir):
+        """Без флага inline_certs — пути как раньше (output_dir не мешает)."""
+        import yaml
+
+        node = {"nebula_ip": {"ipv4": "192.168.10.100/24"}, "port": "4242"}
+        out = generator.render_config(
+            template, "comp-1", node, "host", {}, [], [], network_name="net-z", output_dir=pem_dir
+        )
+        parsed = yaml.safe_load(out)
+        assert parsed["pki"]["ca"] == "/etc/nebula-net-z/ca.crt"
+        assert parsed["pki"]["cert"] == "/etc/nebula-net-z/comp-1.crt"
+        assert parsed["pki"]["key"] == "/etc/nebula-net-z/comp-1.key"
+
+
 class TestParallelSigning:
     """Параллельная подпись сертификатов эквивалентна последовательной."""
 

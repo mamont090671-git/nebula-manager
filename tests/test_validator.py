@@ -322,6 +322,29 @@ class TestValidateConfigSafe:
         )
         assert is_valid is True, error
 
+    def test_inline_certs_bool_validated(self):
+        """inline_certs — bool если задан (по образцу admin_access)."""
+        lh = {"lh-1": {"nebula_ip": {"ipv4": "192.168.10.2/24"}, "ip_suffix": 1}}
+        host_base = {"nebula_ip": {"ipv4": "192.168.10.1/24"}, "ip_suffix": 2}
+        for val in (True, False):
+            is_valid, error = ConfigValidator.validate(
+                {
+                    "net-name": "test",
+                    "lighthouse": lh,
+                    "hosts": {"h-1": {**host_base, "inline_certs": val}},
+                }
+            )
+            assert is_valid is True, f"{val!r}: {error}"
+        is_valid, error = ConfigValidator.validate(
+            {
+                "net-name": "test",
+                "lighthouse": lh,
+                "hosts": {"h-1": {**host_base, "inline_certs": "yes"}},
+            }
+        )
+        assert is_valid is False
+        assert "inline_certs" in error
+
 
 class TestRealConfigValidation:
     """Тесты на реальном config-nebula.yaml."""
