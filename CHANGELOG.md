@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Features
+- feat(map): сводная карта супер-админа — `GET /api/map/export-all` (только супер-админ); карточки сетей админов на карте супер-админа; пунктир к привязанному маяку; кнопка Delete на карточке сети
+- feat(networks): блокировка/разблокировка сетей админов — `POST /api/networks/{name}/block|unblock`; блокировка останавливает сервис Nebula на маяке (узлы теряют связность); сеть `default` не блокируется — 409
+- feat(networks): настройка «маяк для новых сетей» — `GET/POST /api/settings` (только супер-админ); поле `bound_lighthouse` в конфиге новой сети; существующие сети не перепривязываются
+- feat(networks): каркас сети (CA + конфиг маяка) генерится при создании в `output/<имя-сети>/` (`generate_scaffold`), а не отдельной кнопкой Generate
+- feat(output): выходные артефакты всегда в `output/<имя-сети>` — по отображаемому имени (net-name), а не по внутреннему идентификатору; папка есть у каждой сети, включая default
+- feat(ui): прозрачность карточек — числовое поле в процентах в окне Network Settings
+
+### UI
+- fix(ui): маяк СЕТИ АДМИНА (сеть ≠ default) — «ping only» на карте и в попапах вместо полного доступа; секция «Grant access to me» скрыта для ping-only маяка; счётчик «acc» на карточках узлов не считает пинг доступом
+- fix(ui): ролевой фикс проверки «маяк сети админа» — у админа сети ACTIVE_NETWORK остаётся 'default' (вкладки сетей только у супер-админа), поэтому проверка идёт через isAdminNetworkView (SERVER_ROLE === 'network' || ACTIVE_NETWORK !== 'default'); раньше под админом сети маяк показывал полный доступ
+- fix(ui): карточка новой сети появляется на карте сразу — createNetwork перезагружает карту
+- fix(ui): стили кнопок в модалке Networks — кнопки строк списка были без CSS (нативный вид браузера)
+
+### Fixes
+- fix(security): маяк — чёрный ящик для админа сети: `/api/map/export` и `/api/config` не отдают `ssh_target` / `public_ip` / `ip_local` маяка; `/api/ping` пингует маяк только по nebula-адресу
+- fix(generator): маяк СЕТИ АДМИНА (сеть ≠ default) — правило `group: admin → any` НЕ генерится; вместо пустого inbound генерится ICMP-правило (`proto: icmp`, `host: any`): пинг маяка сохранён, у сети админа доступа к его портам нет; маяк сети default не изменён (админ → any); доки multi-network RU/EN приведены в соответствие
+
 ## [v0.1.8] - 2026-12-22
 
 ### Features
@@ -18,7 +38,6 @@ All notable changes to this project will be documented in this file.
 - refactor(ui): удаление топологических связей (physical/wifi/virtual/cellular) — заменены связями-доступа (убраны renderLinks, пикер типов, модалка связи, popup)
 - fix(ui): кнопка «+ Add service» и ✕ строк сервисов в модалке узла — вместо нативных браузерных кнопок единый стиль модалки (тёмная поверхность, рамка, hover); cache-bust app.js?v=54
 - fix(ui): чекбоксы модалки узла — единый тёмный стиль (appearance:none: тёмный квадрат с рамкой, отмеченный — акцентная заливка с тёмной галочкой) вместо нативной белой графики браузера
-- fix(ui): маяк СЕТИ АДМИНА (сеть ≠ default) — «ping only» на карте и в попапах вместо полного доступа; секция «Grant access to me» скрыта для ping-only маяка; счётчик «acc» на карточках узлов больше не считает пинг доступом; ролевой фикс: у админа сети ACTIVE_NETWORK остаётся 'default' (вкладки сетей только у супер-админа), поэтому проверка «маяк сети админа» идёт через isAdminNetworkView (SERVER_ROLE === 'network' || ACTIVE_NETWORK !== 'default') — раньше под админом сети маяк показывал полный доступ
 
 ### Fixes
 - refactor(security): удалены мёртвый делегат purge_network_tokens и его функция в repository — ноль вызывающих, удаление токенов сети выполняет repository.delete_network (инлайн в той же транзакции)
@@ -34,7 +53,6 @@ All notable changes to this project will be documented in this file.
 - fix(generator): убраны firewall-правила 80/443 у маяка — веб-порты не являются протоколом Nebula (связь узел↔маяк идёт по UDP listen.port на публичном интерфейсе); не-админ узлам доступа к маяку нет; зеркало groupReachable на фронте и доки multi-network RU/EN приведены в соответствие
 - fix(ui): сохранение узлов типа router/switch/firewall/ap/other — nebula IPv4+IPv6 теперь вычисляется из Base+Suffix для ВСЕХ типов узлов наравне с остальными (старое правило «сетевым устройствам nebula не присваивается» отменено 2026-12-21), suffix сохраняется всегда; валидатор больше не отклоняет сохранение «имеет IP, но без ip_suffix»
 - fix(ping): IPv6-адреса карточек узлов теперь пингуются и подсвечиваются зелёным при доступности (отмена решения D2): collect_ping_targets собирает nebula_ip.ipv6, data-ip на строке v6; бинарник fast_ping IPv6 поддерживал изначально
-- fix(generator): маяк СЕТИ АДМИНА (сеть ≠ default) — правило group: admin → any НЕ генерится; вместо пустого inbound генерится ICMP-правило (proto: icmp, host: any): пинг маяка сохранён, у сети админа доступа к его портам нет; маяк сети default не изменён (админ → any); зеркало UI groupReachable/syncAdminLinks и доки multi-network RU/EN приведены в соответствие
 
 ### Removed
 - refactor(db): YAML-хранилище конфигурации удалено — `config-nebula.yaml` и `networks/*.yaml` больше не создаются и не читаются; `nebula.db` — единственное хранилище и вход. YAML-экспорт (`GET /api/config/export`) рендерится на лету из БД (файл на диске не появляется), ручная правка YAML на состояние не влияет. Удалены: импортёр `api/db_import.py` (стартовый перенос YAML → БД и tokens.yaml → таблица tokens), startup-миграции YAML-артефактов (`migrate_network_dev_names`, `migrate_duplicate_network_ports`, `migrate_lighthouse_am_relay`, `migrate_ssh_target_strip_path`) и бэкап/защита конфига (`_backup_config`/`_protect_config`), пути `CONFIG_PATH`/`NETWORKS_DIR`/`NEBULA_CONFIG_PATH`/`NETWORKS_DIR_OVERRIDE`, хелперы `get_config_path`/`active_config_path`/`ensure_networks_dir`. `entrypoint.sh` при первом запуске создаёт только `.env` (БД — при первом сохранении сети). Бэкап `POST /api/backup/create` — консистентный снимок БД + `output/` (без YAML-конфига). 404 при отсутствующей сети — «Network config not found» (ранее «config-nebula.yaml not found»). Токены админов сетей выдаются и проверяются в БД; импортёр, мигрировавший tokens.yaml при старте, удалён
