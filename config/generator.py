@@ -228,9 +228,13 @@ class ConfigGenerator:
             rules.append({"port": svc["ports"], "proto": svc["proto"], "group": svc["group"]})
         # 2. Админ-доступ (отменяется флагом admin_access=false или deny-связью).
         # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
-        # машина супер-админа, у сети админа к нему доступа нет (только пинг).
+        # машина супер-админа, у сети админа к нему доступа нет. Вместо админ-
+        # правила — ICMP-правило: пинг маяка разрешён (дока Nebula: минимум
+        # inbound-правил для проверки связности — ICMP), доступа к портам нет.
         if node_data.get("admin_access", True) and not admin_net_lh:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        elif admin_net_lh:
+            rules.append({"port": "any", "proto": "icmp", "host": "any"})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
         # к подсетям за шлюзом нужны правила с local_cidr. По сервис-группам узла
@@ -322,10 +326,13 @@ class ConfigGenerator:
         # 2. Админ-правило: если admin_access вкл и нет deny-связи от админ-узла
         admin_deny = any(ADMIN_GROUP in _norm_groups(all_nodes.get(src, {}).get("groups", [])) for src in deny_from)
         # Для маяка сети админа (admin_net_lh) админ-правило НЕ добавляется: маяк —
-        # машина супер-админа, у сети админа к нему доступа нет (только пинг).
+        # машина супер-админа, доступа нет. Вместо админ-правила — ICMP-правило
+        # (пинг разрешён; дока Nebula: минимум inbound-правил для связности — ICMP).
         admin_rule_added = node_data.get("admin_access", True) and not admin_deny and not admin_net_lh
         if admin_rule_added:
             rules.append({"port": "any", "proto": "any", "group": ADMIN_GROUP})
+        elif admin_net_lh:
+            rules.append({"port": "any", "proto": "icmp", "host": "any"})
         # 3. Allow-связи -> per-node правила host: <источник>, минус deny-источники.
         # Источник с группой admin пропускается, ТОЛЬКО если групповое admin-правило
         # добавлено (иначе per-node дубль). При admin_access=false или deny от админ-узла

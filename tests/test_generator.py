@@ -348,11 +348,17 @@ class TestConfigGenerator:
             parsed = yaml.safe_load(out)
             return [{**r, "port": str(r["port"])} for r in parsed["firewall"]["inbound"]]
 
-        # Маяк сети админа: админ-правила НЕТ (доступ к машине супер-админа запрещён)
+        # Маяк сети админа: админ-правила НЕТ (доступ к машине супер-админа запрещён),
+        # но ICMP-правило ЕСТЬ — пинг разрешён (дока Nebula: минимум inbound-правил
+        # для проверки связности — ICMP)
         out = generator.render_config(
             template, "lh-1", lighthouses["lh-1"], "lighthouse", lighthouses, [], [], is_admin_network=True
         )
-        assert not any(r.get("group") == "admin" for r in inbound_of(out))
+        inbound = inbound_of(out)
+        assert not any(r.get("group") == "admin" for r in inbound)
+        assert {"port": "any", "proto": "icmp", "host": "any"} in inbound
+        # правил полного доступа (proto: any) нет — только пинг, доступа к портам нет
+        assert not any(r.get("proto") == "any" for r in inbound)
 
         # Тот же маяк в сети default (is_admin_network=False): админ-правило сохранено
         out = generator.render_config(
