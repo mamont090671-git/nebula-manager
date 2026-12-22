@@ -242,6 +242,9 @@ class ConfigValidator:
                         # admin_access: флаг админ-доступа (bool если задан)
                         if "admin_access" in data and not isinstance(data["admin_access"], bool):
                             return False, f"{label} '{name}': admin_access должен быть true/false"
+                        # inline_certs: флаг однофайлового конфига с инлайн-сертификатами (bool если задан)
+                        if "inline_certs" in data and not isinstance(data["inline_certs"], bool):
+                            return False, f"{label} '{name}': inline_certs должен быть true/false"
 
             # access_links: список связей доступа верхнего уровня {id, from, to, action, ports, proto}.
             # from/to — имена узлов (ключи конфига). Существование не проверяем (lenient):
