@@ -285,13 +285,11 @@ def current_net_name() -> str:
 def active_output_dir() -> Path:
     """Каталог выходных артефактов сети текущего запроса.
 
-    - "default" → OUTPUT_DIR (плоская раскладка output/<узел>/ — существующее
-      поведение и боевые данные не трогаются).
-    - именованная сеть → OUTPUT_DIR/<имя-сети>/ (изоляция: свой CA, свои узлы).
+    Каждая сеть (включая default) получает изолированный каталог
+    OUTPUT_DIR/<имя-сети>/ — своя папка на сеть, без плоского корня
+    output/<узел>/.
     """
-    net = current_network()
-    if not net or net == "default":
-        return OUTPUT_DIR
+    net = current_network() or "default"
     return OUTPUT_DIR / net
 
 

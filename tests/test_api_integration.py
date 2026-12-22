@@ -191,7 +191,7 @@ class TestCertsGenerateHostCerts:
         mock_result = MagicMock()
         mock_result.returncode = 0
 
-        ca_dir = tmp_path / "output" / "ca"
+        ca_dir = tmp_path / "output" / "default" / "ca"
         ca_dir.mkdir(parents=True)
         ca_crt = ca_dir / "ca.crt"
         ca_key = ca_dir / "ca.key"
@@ -223,7 +223,7 @@ class TestDeployDryRun:
 
     def test_dry_run_with_nodes(self, client, tmp_path):
         """Dry-run показывает узлы для деплоя."""
-        output_dir = tmp_path / "output"
+        output_dir = tmp_path / "output" / "default"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         (lh_dir / "config.yaml").write_text("fake")
@@ -233,7 +233,7 @@ class TestDeployDryRun:
         server_dir.mkdir(parents=True)
         (server_dir / "config.yaml").write_text("fake")
 
-        with patch("api.shared.OUTPUT_DIR", output_dir):
+        with patch("api.shared.OUTPUT_DIR", tmp_path / "output"):
             resp = client.post("/api/deploy/dry-run")
             assert resp.status_code == 200
             body = resp.json()
@@ -244,7 +244,7 @@ class TestDeployDryRun:
 
     def test_dry_run_skip_no_ssh(self, client, tmp_path):
         """Узел без ssh_target пропускается."""
-        output_dir = tmp_path / "output"
+        output_dir = tmp_path / "output" / "default"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         (lh_dir / "config.yaml").write_text("fake")
@@ -271,10 +271,10 @@ class TestDeployDryRun:
         from api import repository
 
         repository.upsert_network("default", config)
-        output_dir = tmp_path / "output"
+        output_dir = tmp_path / "output" / "default"
         (output_dir / "ok-1").mkdir(parents=True)
         (output_dir / "ok-1" / "ok-1.tar.gz").write_text("fake")
-        monkeypatch.setattr("api.shared.OUTPUT_DIR", output_dir)
+        monkeypatch.setattr("api.shared.OUTPUT_DIR", tmp_path / "output")
 
         resp = client.post("/api/deploy/dry-run")
         assert resp.status_code == 200
@@ -288,7 +288,7 @@ class TestDeployPush:
 
     def test_push_success(self, client, tmp_path):
         """Успешный деплой."""
-        output_dir = tmp_path / "output"
+        output_dir = tmp_path / "output" / "default"
         lh_dir = output_dir / "lh-1"
         lh_dir.mkdir(parents=True)
         for f in ["config.yaml", "lh-1.crt", "lh-1.key", "lh-1.tar.gz", "deploy.sh"]:
@@ -332,8 +332,8 @@ class TestDeployPush:
         with (
             patch("subprocess.run", side_effect=side_effect),
             patch("subprocess.Popen", mock_popen),
-            patch("config.deployer.PROJECT_DIR", output_dir.parent),
-            patch("api.shared.OUTPUT_DIR", output_dir),
+            patch("config.deployer.PROJECT_DIR", tmp_path),
+            patch("api.shared.OUTPUT_DIR", tmp_path / "output"),
             patch("api.shared.TEMPLATE_PATH", service_template),
         ):
             resp = client.post("/api/deploy/push")

@@ -25,8 +25,7 @@ The manager supports multiple independent Nebula overlay networks. Each network 
 - Network tokens — the `tokens` table in `nebula.db` (only sha256 hashes are stored); the plaintext token is shown ONCE in the issuance response. `tokens.yaml` is no longer read (legacy file; tokens live only in the DB).
 
 **Output artifacts:**
-- Network `default` — flat layout `output/<node>/` (live data is not migrated).
-- Named network — `output/<network-name>/<node>/` + its own CA at `output/<network-name>/ca/`.
+- Every network (including `default`) — its own directory `output/<network-name>/<node>/` + its own CA at `output/<network-name>/ca/`. The flat `output/<node>/` root no longer exists.
 
 **Roles:**
 - **Super-admin** (global `NEBULA_MANAGER_API_TOKEN`): sees all networks; the UI shows the network tab bar and the «Networks» button (create/delete networks, issue/revoke network tokens).

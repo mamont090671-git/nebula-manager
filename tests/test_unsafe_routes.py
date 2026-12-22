@@ -452,8 +452,8 @@ class TestGenerateIntegration:
     def test_generate_creates_gateway_setup_only_for_gateways(self, client, tmp_path, monkeypatch):
         self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
-        out = tmp_path / "output"
-        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
+        out = tmp_path / "output" / "default"
 
         with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             r = client.post("/api/config/generate", content=b"")
@@ -484,8 +484,8 @@ class TestGenerateIntegration:
 
         self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
-        out = tmp_path / "output"
-        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
+        out = tmp_path / "output" / "default"
 
         with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             r = client.post("/api/config/generate", content=b"")
@@ -557,8 +557,7 @@ class TestDeployShGeneration:
     def _generate(self, client, tmp_path, monkeypatch):
         self._config(tmp_path)
         monkeypatch.setattr(api.shared, "find_nebula_cert", lambda: "/bin/true")
-        out = tmp_path / "output"
-        monkeypatch.setattr(api.shared, "OUTPUT_DIR", out)
+        monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
 
         def _fake_cert_tool(cmd, **kwargs):
             # Эмуляция nebula-cert: создаём файлы, указанные в -out-crt / -out-key
@@ -574,7 +573,7 @@ class TestDeployShGeneration:
         with patch("subprocess.run", side_effect=_fake_cert_tool):
             r = client.post("/api/config/generate", content=b"")
         assert r.status_code == 200, r.text
-        return out
+        return tmp_path / "output" / "default"
 
     def test_deploy_sh_for_node_without_ssh(self, client, tmp_path, monkeypatch):
         import tarfile

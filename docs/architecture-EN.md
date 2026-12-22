@@ -140,7 +140,7 @@ Template: `.env.example`
 The root CA key (`ca.key`) is the most critical single point of failure in Nebula: its compromise allows issuing a trusted certificate for any node in the network.
 
 **At rest (on disk):**
-- `output/ca/` — mode 0700, `ca.key` — 0600 (owner read/write only); permissions are hardened automatically at startup and after every generation (`secure_output_dir`)
+- `output/<network>/ca/` — mode 0700, `ca.key` — 0600 (owner read/write only); permissions are hardened automatically at startup and after every generation (`secure_output_dir`)
 - Encryption at rest: `nebula-cert ca -encrypt` — the key is stored encrypted (`ENCRYPTED` marker on the first line); the passphrase is set via `NEBULA_CA_PASSPHRASE` (env / `.env` 0600 / POST `/api/env/set` when `ALLOW_ENV_EDIT=true`) or the `passphrase` field in the request body; the passphrase never lands in configs or YAML
 - Encryption status: GET `/api/certs/ca-key-status` (whether the key is encrypted)
 - If the key is encrypted but no passphrase is provided — certificate signing stops with an explicit error (the passphrase is not recoverable — store it safely)
@@ -205,7 +205,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 - Ansible dynamic inventory
 - Relay servers (nebula-IP)
 - CA key delivery via file (`in_pub` — path to `.pub`/`.pem` file, passed to `nebula-cert sign -in-pub`)
-- Auto-pack `output/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs; + `deploy.sh` only for nodes without SSH target)
+- Auto-pack `output/<network>/<node>/<node>.tar.gz` for all nodes (config + ca.crt + certs; + `deploy.sh` only for nodes without SSH target)
 - Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
 - Deploy single node (`POST /api/deploy/deploy-single`)
 - **Advertised Routes (unsafe_routes):** node modal field — CIDR list of subnets behind the gateway node. The generator automatically: inserts them into `tun.unsafe_routes` of ALL other nodes' configs (via = gateway nebula-IP), adds `-unsafe-networks` to the gateway certificate and `local_cidr` firewall rules (required since Nebula v1.10.0)
@@ -308,7 +308,7 @@ docker run -d \
 
 On first start the container automatically:
 - Creates `.env` with API token in `/opt/nebula-manager-data/.env`
-- Creates `/opt/nebula-manager-output/ca/` and `/opt/nebula-manager-output/<node>/` for certificates and configs
+- Creates `/opt/nebula-manager-output/<network>/ca/` and `/opt/nebula-manager-output/<network>/<node>/` for certificates and configs (one directory per network, including `default/`)
 
 The network state (SQLite `nebula.db`) is created on the first save.
 
@@ -395,7 +395,7 @@ sudo ls -la /opt/nebula-manager-output/
 
 **Why data should be on the host, not inside the container:**
 
-1. **CA key** (`/opt/nebula-manager-output/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
+1. **CA key** (`/opt/nebula-manager-output/<network>/ca/ca.key`; for the default network — `/opt/nebula-manager-output/default/ca/ca.key`) — private key of the certificate authority. If compromised — can sign a certificate for any node in the mesh network and gain access to all traffic.
 2. **API token** (`/opt/nebula-manager-data/.env`) — access to web UI and REST API.
 3. **Network state** (`/opt/nebula-manager-data/nebula.db`) — topology, IP addresses, ports of all nodes.
 
