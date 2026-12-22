@@ -228,6 +228,7 @@ async function createNetwork() {
       input.value = '';
       await loadServerRole();
       await refreshNetworksModal();
+      loadMap();
       showStatus('Network created: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));

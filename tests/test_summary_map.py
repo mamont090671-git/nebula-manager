@@ -166,3 +166,14 @@ def test_summary_map_ui_wiring():
     # на карточке — кнопка Delete (существующая deleteNetwork с confirm-модалкой)
     assert "nc-del" in js
     assert "deleteNetwork(" in js
+
+
+def test_create_network_refreshes_map():
+    """Карточка новой сети появляется на карте СРАЗУ: createNetwork после
+    успеха перезагружает карту (loadMap), а не только модалку/вкладки."""
+    from pathlib import Path
+
+    js = (Path(__file__).resolve().parent.parent / "public" / "app.js").read_text(encoding="utf-8")
+    start = js.index("async function createNetwork(")
+    end = js.index("async function deleteNetwork(")
+    assert "loadMap()" in js[start:end]
