@@ -34,6 +34,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/deploy/deploy-single](#post-apideploydeploy-single)
 - [Карта топологии](#topology-map)
   - [GET /api/map/export](#get-apimapexport)
+  - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
 - [Окружение](#environment)
   - [GET /api/env/get](#get-apienvget)
@@ -112,6 +113,7 @@ Server: `http://127.0.0.1:3000`
 | 43 | POST | `/api/settings` | Обновить глобальные настройки (только супер-админ) |
 | 44 | POST | `/api/networks/{name}/block` | Заблокировать сеть: стоп сервиса на маяке + флаг blocked (только супер-админ) |
 | 45 | POST | `/api/networks/{name}/unblock` | Разблокировать сеть: запуск сервиса на маяке + снятие флага (только супер-админ) |
+| 46 | GET | `/api/map/export-all` | Сводная карта супер-админа: своя сеть + карточки сетей админов (только супер-админ) |
 
 ---
 
@@ -697,6 +699,31 @@ curl http://127.0.0.1:3000/api/map/export
 ```
 
 **Response `404`:** `{"detail": "Network config not found"}`
+
+</details>
+
+<details id="get-apimapexportall">
+<summary>GET `/api/map/export-all`</summary>
+
+Сводная карта супер-админа: полноценная карта СВОЕЙ сети (`default`) + список сетей админов — одной карточкой каждая (имя + диапазон адресов + привязанный маяк + число узлов + флаг blocked). Доступ только супер-админ. Отдельной кнопки «Сводка» в UI нет: сводный обзор и есть карта супер-админа — на её вкладке сети админов рисуются карточками; клик по карточке открывает карту этой сети.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/map/export-all
+```
+
+**Response `200 OK`:**
+```json
+{
+  "network": {"nodes": [...], "access_links": [...], "cloud": {...}, "routines": 4, "handshakes": {}},
+  "admin_networks": [
+    {"name": "office", "net_name": "office", "subnet": "192.168.11.0/24", "lighthouse": "RU", "nodes": 0, "blocked": false}
+  ]
+}
+```
+
+`network` — полный экспорт своей сети (тот же формат, что `GET /api/map/export`). `admin_networks` — карточки сетей админов: `subnet` — диапазон адресов сети (из base_ipv4 её маяка, префикс /24); `lighthouse` — привязанный маяк в сети супер-админа (`bound_lighthouse`); `blocked` — флаг блокировки. Сеть `default` в `admin_networks` не включается.
+
+**Response `403`:** `{"detail": "super-admin required"}` (админ сети видит свою карту через `GET /api/map/export`).
 
 </details>
 

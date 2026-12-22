@@ -34,6 +34,7 @@ Server: `http://127.0.0.1:3000`
   - [POST /api/deploy/deploy-single](#post-apideploydeploy-single)
 - [Topology Map](#topology-map)
   - [GET /api/map/export](#get-apimapexport)
+  - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
 - [Environment](#environment)
   - [GET /api/env/get](#get-apienvget)
@@ -112,6 +113,7 @@ Server: `http://127.0.0.1:3000`
 | 43 | POST | `/api/settings` | Update global settings (super-admin only) |
 | 44 | POST | `/api/networks/{name}/block` | Block a network: stop its service on the lighthouse + blocked flag (super-admin only) |
 | 45 | POST | `/api/networks/{name}/unblock` | Unblock a network: start its service on the lighthouse + clear the flag (super-admin only) |
+| 46 | GET | `/api/map/export-all` | Super-admin summary map: own network + admin-network cards (super-admin only) |
 
 ---
 
@@ -699,6 +701,30 @@ curl http://127.0.0.1:3000/api/map/export
 **Response `404`:** `{"detail": "Network config not found"}`
 </details>
 
+<details id="get-apimapexportall">
+<summary>GET `/api/map/export-all`</summary>
+
+Super-admin summary map: the FULL map of the own network (`default`) + the list of admin networks — one card each (name + address range + bound lighthouse + node count + blocked flag). Super-admin access only. There is no separate «Summary» button in the UI: the summary view IS the super-admin map — on its tab the admin networks are drawn as cards; clicking a card opens that network's map.
+
+```bash
+curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/map/export-all
+```
+
+**Response `200 OK`:**
+```json
+{
+  "network": {"nodes": [...], "access_links": [...], "cloud": {...}, "routines": 4, "handshakes": {}},
+  "admin_networks": [
+    {"name": "office", "net_name": "office", "subnet": "192.168.11.0/24", "lighthouse": "RU", "nodes": 0, "blocked": false}
+  ]
+}
+```
+
+`network` — the full export of the own network (same format as `GET /api/map/export`). `admin_networks` — admin-network cards: `subnet` — the network's address range (from its lighthouse base_ipv4, /24 prefix); `lighthouse` — the lighthouse the network is bound to in the super-admin network (`bound_lighthouse`); `blocked` — the block flag. The `default` network is NOT included in `admin_networks`.
+
+**Response `403`:** `{"detail": "super-admin required"}` (a network admin sees their own map via `GET /api/map/export`).
+
+</details>
 
 <details id="post-apimapimport">
 <summary>POST `/api/map/import`</summary>

@@ -258,6 +258,7 @@ async function blockNetwork(name) {
     if (res.ok) {
       await loadServerRole();
       await refreshNetworksModal();
+      loadMap();
       showStatus('Network blocked: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));
@@ -271,6 +272,7 @@ async function unblockNetwork(name) {
     if (res.ok) {
       await loadServerRole();
       await refreshNetworksModal();
+      loadMap();
       showStatus('Network unblocked: ' + name, true);
     } else {
       const err = await res.json().catch(() => ({}));
@@ -519,6 +521,17 @@ function loadViewport() {
 }
 
 let dragNode = null, dragOffX = 0, dragOffY = 0;
+// Сводная карта: карточки сетей админов на карте супер-админа
+let SUMMARY_NETS = []; // GET /api/map/export-all → admin_networks
+let NET_CARD_POS = {}; // {имя-сети: {x, y}} — позиции карточек (localStorage)
+let dragNetCard = null, dragNetOff = { x: 0, y: 0 }, netCardStart = null, netCardMoved = false;
+const NET_CARD_W = 300, NET_CARD_H = 130;
+function loadNetCardPos() {
+  try { NET_CARD_POS = JSON.parse(localStorage.getItem('nm-net-card-pos')) || {}; } catch { NET_CARD_POS = {}; }
+}
+function saveNetCardPos() {
+  try { localStorage.setItem('nm-net-card-pos', JSON.stringify(NET_CARD_POS)); } catch {}
+}
 let panStart = null, isPanning = false;
 let linkMode = false, linkSourceNode = null, linkSourceSide = null;
 let linkPreviewLine = null;
@@ -836,8 +849,23 @@ function copyRotatedToken() {
 // ═══════════════════════════════════════════
 async function loadMap() {
   try {
-    const res = await apiFetch('/api/map/export');
-    const data = await res.json();
+    // Сводный режим: у супер-админа на вкладке СВОЕЙ сети — полноценная
+    // карта + карточки сетей админов (GET /api/map/export-all). Остальные
+    // вкладки и не-супер — обычная карта одной сети.
+    const summaryMode = SERVER_ROLE === 'super' && ACTIVE_NETWORK === 'default';
+    let data;
+    if (summaryMode) {
+      const res = await apiFetch('/api/map/export-all');
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const all = await res.json();
+      SUMMARY_NETS = (all && all.admin_networks) || [];
+      data = (all && all.network) || {};
+      loadNetCardPos();
+    } else {
+      const res = await apiFetch('/api/map/export');
+      data = await res.json();
+      SUMMARY_NETS = [];
+    }
     nodes = (data.nodes || []).map(n => ({
       ...n,
       label: toASCII(n.label || n.name || 'node'),
@@ -954,6 +982,7 @@ function restoreFromLocalStorage() {
 // ═══════════════════════════════════════════
 function renderAll() {
   renderNodes();
+  renderNetCards();
   renderCloud();
   renderAccessLinks();
   renderAccessPanel();
@@ -1088,7 +1117,7 @@ function createLinkDelButton(NS, cmx, cmy, tooltip, onClick) {
 function renderAccessLinks() {
   svgLayer.innerHTML = '';
   const serviceConns = computeServiceConnections();
-  if (!accessLinks.length && !serviceConns.length) return;
+  if (!accessLinks.length && !serviceConns.length && !SUMMARY_NETS.length) return;
   const NS = 'http://www.w3.org/2000/svg';
   const downColor = cssVar('--text-dim'); // серый мёртвой связи (конц недоступен)
   // Маркерные наконечники стрелок для каждого цвета (включая сервисные и серый)
@@ -1306,6 +1335,33 @@ function renderAccessLinks() {
 
     svgLayer.appendChild(group);
   });
+
+  // Сводная карта: пунктир от карточки сети к её маяку (цвет сервиса)
+  if (SUMMARY_NETS.length) {
+    const lhByLabel = {};
+    nodes.forEach(n => { if (n.is_lh) lhByLabel[n.label] = n; });
+    SUMMARY_NETS.forEach(net => {
+      const pos = NET_CARD_POS[net.name];
+      const lh = lhByLabel[net.lighthouse];
+      if (!pos || !lh) return;
+      const src = { x: pos.x, y: pos.y + NET_CARD_H / 2 };
+      const tgt = getConnPoint(lh.id, 'right');
+      const dx = tgt.x - src.x, dy = tgt.y - src.y;
+      let c1x = src.x, c1y = src.y, c2x = tgt.x, c2y = tgt.y;
+      if (Math.abs(dx) > Math.abs(dy)) { c1x = src.x + dx * 0.4; c2x = tgt.x - dx * 0.4; }
+      else { c1y = src.y + dy * 0.4; c2y = tgt.y - dy * 0.4; }
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', `M${src.x},${src.y} C${c1x},${c1y} ${c2x},${c2y} ${tgt.x},${tgt.y}`);
+      path.setAttribute('stroke', SERVICE_COLOR);
+      path.setAttribute('stroke-width', '2');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke-dasharray', '6,4');
+      path.setAttribute('opacity', '0.85');
+      path.setAttribute('marker-end', 'url(#arrow-service)');
+      path.setAttribute('pointer-events', 'none');
+      svgLayer.appendChild(path);
+    });
+  }
 }
 
 // ═══════════════════════════════════════════
@@ -1651,6 +1707,58 @@ function updateMinimap() {
 // ═══════════════════════════════════════════
 //  MOUSE EVENTS
 // ═══════════════════════════════════════════
+// ═══════════════════════════════════════════
+//  СВОДНАЯ КАРТА: карточки сетей админов на карте супер-админа
+//  Клик по карточке — открыть карту этой сети; драг — перемещение (позиция
+//  сохраняется в localStorage); Block/Unblock — эндпоинты P3.
+// ═══════════════════════════════════════════
+function renderNetCards() {
+  canvas.querySelectorAll('.net-card').forEach(el => el.remove());
+  if (!SUMMARY_NETS.length) return;
+  SUMMARY_NETS.forEach((net, i) => {
+    if (!NET_CARD_POS[net.name]) {
+      // Дефолтная позиция — правее узлов своей сети, столбиком
+      const maxX = nodes.length ? Math.max(...nodes.map(n => n.x)) : 0;
+      NET_CARD_POS[net.name] = { x: snap(maxX + 420), y: snap(80 + i * 180) };
+    }
+    const pos = NET_CARD_POS[net.name];
+    const el = document.createElement('div');
+    el.className = 'net-card' + (net.blocked ? ' blocked' : '');
+    el.dataset.net = net.name;
+    el.style.left = pos.x + 'px';
+    el.style.top = pos.y + 'px';
+    el.innerHTML = `
+      <div class="nc-head"><span class="nc-name">${esc(net.net_name || net.name)}</span><span class="nc-tag">admin network</span></div>
+      <div class="nc-sub">${esc(net.subnet || '—')}</div>
+      <div class="nc-lh">lighthouse: <b>${esc(net.lighthouse || '—')}</b> · nodes: ${net.nodes || 0}</div>
+      ${net.blocked ? '<div class="nc-blocked-mark">BLOCKED · instance service stopped</div>' : ''}
+      <div class="nc-actions">
+        ${net.blocked
+          ? `<button class="nc-unblock" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); unblockNetwork('${net.name}')">Unblock</button>`
+          : `<button class="nc-block" onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); blockNetwork('${net.name}')">Block</button>`}
+        <button onmousedown="event.stopPropagation()" onclick="event.stopPropagation(); setActiveNetwork('${net.name}')">Open map</button>
+      </div>`;
+    el.addEventListener('mousedown', e => onNetCardMouseDown(e, net));
+    el.addEventListener('click', e => {
+      if (netCardMoved) { netCardMoved = false; return; }
+      if (e.target.closest('button')) return;
+      setActiveNetwork(net.name);
+    });
+    canvas.appendChild(el);
+  });
+}
+
+function onNetCardMouseDown(e, net) {
+  if (e.button !== 0 || e.target.closest('button')) return;
+  e.preventDefault(); e.stopPropagation();
+  const wp = screenToWorld(e.clientX, e.clientY);
+  const pos = NET_CARD_POS[net.name] || { x: 0, y: 0 };
+  dragNetCard = net;
+  netCardMoved = false;
+  netCardStart = { x: wp.x, y: wp.y };
+  dragNetOff = { x: wp.x - pos.x, y: wp.y - pos.y };
+}
+
 function onNodeMouseDown(e, node) {
   if (linkMode || e.button !== 0) return;
   e.preventDefault(); e.stopPropagation();
@@ -1665,7 +1773,7 @@ function onNodeMouseDown(e, node) {
 }
 
 wrap.addEventListener('mousedown', e => {
-  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
+  if (e.button === 2 || linkMode || e.target.closest('.node-card') || e.target.closest('.net-card') || e.target.closest('.link-del-btn') || e.target.closest('.link-group') || e.target.closest('.access-panel')) return;
   panStart = { x: e.clientX - panX, y: e.clientY - panY };
   isPanning = true;
   selectedNodeId = null;
@@ -1689,6 +1797,21 @@ document.addEventListener('mousemove', e => {
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
     renderAccessLinks(); updateMinimap();
+    return;
+  }
+  if (dragNetCard) {
+    e.preventDefault();
+    const wp = screenToWorld(e.clientX, e.clientY);
+    if (!netCardMoved && netCardStart && (Math.abs(wp.x - netCardStart.x) > 4 || Math.abs(wp.y - netCardStart.y) > 4)) netCardMoved = true;
+    if (netCardMoved) {
+      const nx = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.x - dragNetOff.x))),
+        ny = Math.max(-SVG_PADD, Math.min(CANVAS_SIZE - SVG_PADD, snap(wp.y - dragNetOff.y)));
+      NET_CARD_POS[dragNetCard.name] = { x: nx, y: ny };
+      const el = canvas.querySelector(`.net-card[data-net="${dragNetCard.name}"]`);
+      if (el) { el.style.left = nx + 'px'; el.style.top = ny + 'px'; }
+      renderAccessLinks(); updateMinimap();
+    }
+    return;
   }
 });
 
@@ -1730,6 +1853,9 @@ document.addEventListener('mouseup', e => {
     const el = canvas.querySelector(`.node-card[data-id="${dragNode.id}"]`);
     if (el) el.classList.remove('dragging');
     saveMap(); dragNode = null;
+  }
+  if (dragNetCard) {
+    saveNetCardPos(); dragNetCard = null; netCardStart = null;
   }
   saveViewport();
 });

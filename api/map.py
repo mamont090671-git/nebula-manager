@@ -253,7 +253,71 @@ def export_map():
         if not shared._read_network_config(shared.current_network()):
             raise HTTPException(status_code=404, detail="Network config not found")
         config = {}
+    return _export_map_data(config)
 
+
+def _admin_network_card(name: str, cfg: dict) -> dict:
+    """Данные сводной карточки сети админа (сводная карта): отображаемое имя,
+    диапазон адресов, привязанный маяк (bound_lighthouse), число узлов
+    и флаг блокировки (blocked).
+
+    Диапазон адресов — из СОБСТВЕННОГО маяка-заглушки сети (ключ секции
+    lighthouse == имя сети; его nebula IP несут подсеть сети). bound_lighthouse —
+    это имя маяка в сети СУПЕР-АДМИНА (на котором сеть создана) — отдельное
+    поле карточки, не ключ секции lighthouse новой сети.
+    """
+    net_name = str(cfg.get("net-name") or "").strip() or name
+    lh_section = cfg.get("lighthouse") or {}
+    own_lh = lh_section.get(name) or next(iter(lh_section.values()), {}) or {}
+    lh_name = str(cfg.get("bound_lighthouse") or "").strip() or next(iter(lh_section), "")
+    # Диапазон адресов: base_ipv4 (адрес сети) с префиксом /24 — конвенция
+    # проекта (та же пара base_ipv4/24 в _overlay_cidrs_of, api/shared.py).
+    # Фолбэк — nebula IP маяка, если в нём явно задана маска.
+    subnet = ""
+    base4 = str(own_lh.get("base_ipv4") or "").strip()
+    if base4:
+        with contextlib.suppress(ValueError):
+            subnet = str(ipaddress.ip_network(f"{base4}/24", strict=False))
+    else:
+        ip_full = str((own_lh.get("nebula_ip") or {}).get("ipv4", "") or "")
+        if "/" in ip_full:
+            with contextlib.suppress(ValueError):
+                subnet = str(ipaddress.ip_network(ip_full, strict=False))
+    return {
+        "name": name,
+        "net_name": net_name,
+        "subnet": subnet,
+        "lighthouse": lh_name,
+        "nodes": len(cfg.get("hosts") or {}),
+        "blocked": bool(cfg.get("blocked")),
+    }
+
+
+@router.get("/export-all")
+def export_all(request: Request):
+    """Сводная карта супер-админа: полноценная карта СВОЕЙ сети (default)
+    + список сетей админов одной карточкой каждая (имя + диапазон адресов +
+    привязанный маяк + число узлов + blocked).
+
+    Только супер-админ — остальным 403 (админ сети видит свою карту через
+    /api/map/export). Отдельной кнопки «Сводка» нет: сводный обзор и есть
+    карта супер-админа с карточками сетей админов.
+    """
+    ident = getattr(request.state, "identity", None) or {}
+    if ident.get("role") != "super":
+        logger.warning(f"export-all attempted by non-super user: {ident.get('role')}")
+        raise HTTPException(status_code=403, detail="super-admin required")
+    own = _export_map_data(shared._read_network_config("default") or {})
+    admin_networks = []
+    for name in shared.list_networks():
+        if name == "default":
+            continue
+        admin_networks.append(_admin_network_card(name, shared._read_network_config(name)))
+    return {"network": own, "admin_networks": admin_networks}
+
+
+def _export_map_data(config: dict) -> dict:
+    """Сборка map data из конфига сети (общая для /export и /export-all)."""
     nodes = []
     access_links = list(config.get("access_links", []) or [])
     local_ips = _local_ipv4_set()
