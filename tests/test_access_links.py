@@ -159,3 +159,58 @@ class TestAccessLinksValidation:
         cfg["access_links"] = "not-a-list"
         ok, _err = ConfigValidator.validate(cfg)
         assert not ok
+
+
+class TestAdminNetworkLighthouseLinkRejection:
+    """Отказ записи связи-доступа (allow) к маяку СЕТИ АДМИНА — чёрный ящик
+    (только пинг). Зеркало генератора (admin_net_lh: только ICMP, без host-правил)
+    и UI-гейта (mouseup). Сеть default (супер-админ) НЕ затрагивается — там связь
+    к маяку легитимна. Отказ в save_validated_config (единая точка записи: все пути
+    save_config/import_config/import_map)."""
+
+    @pytest.fixture(autouse=True)
+    def _reset_network(self):
+        from api import shared
+
+        yield
+        shared.set_current_network("default")  # ContextVar не течёт в другие тесты
+
+    def _cfg(self, net, lh_key, octet, to):
+        return {
+            "net-name": net,
+            "dev": net,
+            "lighthouse": {
+                lh_key: {
+                    "groups": "home",
+                    "nebula_ip": {"ipv4": f"192.168.{octet}.1/24"},
+                    "ip_suffix": 1,
+                    "port": "4242",
+                    "am_lighthouse": True,
+                }
+            },
+            "hosts": {
+                "pc-1": {
+                    "groups": "user",
+                    "nebula_ip": {"ipv4": f"192.168.{octet}.2/24"},
+                    "ip_suffix": 2,
+                }
+            },
+            "access_links": [{"id": "l1", "from": "pc-1", "to": to, "action": "allow", "ports": "any", "proto": "any"}],
+        }
+
+    def test_admin_network_lighthouse_allow_link_rejected(self, tmp_path, monkeypatch):
+        from api import shared
+
+        monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
+        shared.set_current_network("office")
+        cfg = self._cfg("office", "office", 11, "office")  # связь pc-1 → маяк "office"
+        with pytest.raises(ValueError, match="чёрный ящик"):
+            shared.save_validated_config(cfg)
+
+    def test_default_network_lighthouse_allow_link_ok(self, tmp_path, monkeypatch):
+        from api import shared
+
+        monkeypatch.setenv("NEBULA_MANAGER_DATA_DIR", str(tmp_path / "data"))
+        shared.set_current_network("default")
+        cfg = self._cfg("nebula-net", "RU", 10, "RU")  # связь pc-1 → маяк "RU" в сети супер-админа
+        shared.save_validated_config(cfg)  # не бросает: в default связь к маяку легитимна

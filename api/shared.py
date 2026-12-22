@@ -139,6 +139,26 @@ def save_validated_config(data: dict) -> None:
             "(конфликт таблицы маршрутизации ядра: одинаковые подсети на разных TUN-интерфейсах). "
             "Рекомендация: выберите для своей сети ДРУГУЮ overlay-подсеть, не пересекающуюся с занятыми."
         )
+    # Маяк СЕТИ АДМИНА — чёрный ящик: связь-доступа (allow) к нему не допускается
+    # (зеркало генератора admin_net_lh: только ICMP-правило, без per-node host-правил;
+    # и UI-гейта mouseup: связь на маяк сети админа не роняется). Тип сети — по
+    # ВНУТРЕННЕМУ имени: current_network() != "default" (net-name не годится — у сети
+    # супер-админа оно не "default"). Связь из облака ('__cloud__') визуальна — не трогаем.
+    if current_network() != "default":
+        lh_keys = set((data.get("lighthouse") or {}).keys())
+        offenders = sorted(
+            f"{lnk.get('from', '?')} → {lnk.get('to', '?')}"
+            for lnk in (data.get("access_links") or [])
+            if isinstance(lnk, dict)
+            and str(lnk.get("to", "") or "") in lh_keys
+            and lnk.get("action") == "allow"
+            and str(lnk.get("from", "") or "") != "__cloud__"
+        )
+        if offenders:
+            raise ValueError(
+                "Маяк сети админа — чёрный ящик (только пинг, доступа нет): связь-доступа "
+                "к маяку не создаётся. Убрать связь к маяку: " + "; ".join(offenders)
+            )
     # am_relay маяка принудительно true во всех сетях.
     # ЕДИНСТВЕННАЯ точка записи — ни один путь (super/network/evil payload) не выключит relay.
     for _lh in (data.get("lighthouse") or {}).values():
