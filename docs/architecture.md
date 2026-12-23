@@ -202,6 +202,7 @@ nebula-manager/
 - Доставка CA-ключа через файл (`in_pub` — путь к `.pub`/`.pem` файлу, передаётся в `nebula-cert sign -in-pub`)
 - Авто-упаковка `output/<сеть>/<узел>/<узел>.tar.gz` для всех узлов (конфиг + ca.crt + сертификаты; + `deploy.sh` только у узлов без SSH target)
 - **Advertised Routes (unsafe_routes):** поле в модалке узла — CIDR-список подсетей за узлом-шлюзом. Генератор автоматически: подставляет их в `tun.unsafe_routes` конфигов ВСЕХ остальных узлов (via = nebula-IP шлюза), добавляет `-unsafe-networks` в сертификат шлюза и `local_cidr`-правила firewall (необходимы с Nebula v1.10.0)
+- **Subnet access group:** поле в модалке узла (рядом с Advertised Routes) — имя группы, члены которой получают полный доступ (any port) ко всем объявленным подсетям шлюза. Генератор добавляет `local_cidr`-правило firewall на эту группу для каждой advertised-подсети (штатная связка Nebula `group` + `local_cidr`)
 
 ## Установка
 

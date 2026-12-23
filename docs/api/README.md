@@ -737,6 +737,8 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/map/export-all
 
 Поле узла `advertised_routes` — список CIDR подсетей за узлом-шлюзом (unsafe_routes). Нормализуется через `ip_network(strict=False)`; валидатор требует `nebula_ip` у узла с advertised_routes.
 
+Поле узла `subnet_access_group` — имя группы, члены которой получают полный доступ (любой порт) ко всем подсетям из `advertised_routes` этого узла-шлюза. Генератор добавляет firewall-правило для этой группы с `local_cidr: <подсеть>` на каждую объявленную подсеть (порт/протокол — any; штатная связка Nebula `group` + `local_cidr`, необходимая с v1.10.0). Поле необязательно; пустое — правило не генерируется.
+
 Поля узла `services` — список сервисов, которые узел ОТКРЫВАЕТ: `{group, ports, proto}`. `group` — имя сервис-группы (группа сертификата Nebula, `[a-zA-Z0-9_-]`); `ports` — `any` или числа через запятую; `proto` — `any/tcp/udp/icmp`. Узел с сервисом `{group: "llm", ports: "11434", proto: "tcp"}` получает в firewall правило `group: llm → 11434/tcp` — доступ только этой группе и только на этот порт. Поле `admin_access` (bool, по умолчанию `true`) — флаг админ-доступа: `false` отключает на узле правило `group: admin → any`. Общие `groups` узла больше НЕ дают доступ `group: g → any` (фикс «все ко всем») — доступ только через сервисы (`services`) или явные связи (`access_links`).
 
 ```bash

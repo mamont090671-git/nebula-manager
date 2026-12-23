@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Features
+- feat(firewall): `subnet_access_group` node field — the group whose members get full access (any port) to all advertised subnets of the gateway; the generator adds a `local_cidr` firewall rule for that group per advertised subnet (standard Nebula `group` + `local_cidr` pairing, required since v1.10.0); new "Subnet access group" input next to Advertised Routes in the node modal
 - feat(map): super-admin summary map — `GET /api/map/export-all` (super-admin only); admin-network cards on the super-admin map; dashed line to the bound lighthouse; Delete button on the network card
 - feat(networks): block/unblock of admin networks — `POST /api/networks/{name}/block|unblock`; blocking stops the Nebula service on the lighthouse (nodes lose connectivity); the `default` network is not blockable — 409
 - feat(networks): "lighthouse for new networks" setting — `GET/POST /api/settings` (super-admin only); `bound_lighthouse` field in the new network config; existing networks are not re-bound

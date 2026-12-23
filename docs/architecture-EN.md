@@ -204,6 +204,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 - Dry-run deploy (`POST /api/deploy/dry-run`) and Push (`POST /api/deploy/push`)
 - Deploy single node (`POST /api/deploy/deploy-single`)
 - **Advertised Routes (unsafe_routes):** node modal field — CIDR list of subnets behind the gateway node. The generator automatically: inserts them into `tun.unsafe_routes` of ALL other nodes' configs (via = gateway nebula-IP), adds `-unsafe-networks` to the gateway certificate and `local_cidr` firewall rules (required since Nebula v1.10.0)
+- **Subnet access group:** node modal field (next to Advertised Routes) — the name of the group whose members get full access (any port) to all advertised subnets of the gateway. The generator adds a `local_cidr` firewall rule for that group per advertised subnet (the standard Nebula `group` + `local_cidr` pairing)
 
 ## Installation
 

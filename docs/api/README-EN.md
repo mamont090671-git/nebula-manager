@@ -736,6 +736,8 @@ Import topology map data into the network config (DB — the single storage).
 
 Node field `advertised_routes` — list of CIDR subnets behind the gateway node (unsafe_routes). Normalized via `ip_network(strict=False)`; the validator requires `nebula_ip` on a node with advertised_routes.
 
+Node field `subnet_access_group` — the name of the group whose members get full access (any port) to all subnets in this gateway node's `advertised_routes`. The generator adds a firewall rule for that group with `local_cidr: <subnet>` for each advertised subnet (port/proto: any; the standard Nebula `group` + `local_cidr` pairing, required since v1.10.0). Optional; empty — no rule generated.
+
 Node fields `services` — list of services the node OPENS: `{group, ports, proto}`. `group` — service group name (Nebula certificate group, `[a-zA-Z0-9_-]`); `ports` — `any` or comma-separated numbers; `proto` — `any/tcp/udp/icmp`. A node with service `{group: "llm", ports: "11434", proto: "tcp"}` gets firewall rule `group: llm → 11434/tcp` — access for that group only, on that port only. Field `admin_access` (bool, default `true`) — admin access flag: `false` disables the `group: admin → any` rule on the node. The node's shared `groups` no longer grant `group: g → any` access (the "everyone to everyone" fix) — access is only via services (`services`) or explicit links (`access_links`).
 
 ```bash
