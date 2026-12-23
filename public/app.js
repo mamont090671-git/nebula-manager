@@ -472,17 +472,24 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     // Не закрывать token-modal по Escape — токен обязателен
     if (document.getElementById('token-modal').classList.contains('open')) return;
+    // Escape закрывает ТОЛЬКО верхний открытый диалог (один — за нажатие):
+    // стек-порядок — confirm (z-index 250), затем модалки 200 в обратном
+    // DOM-порядке. Без return одно нажатие гасило весь стек открытых диалогов.
     if (document.getElementById('confirm-modal').classList.contains('open')) {
       hideConfirm();
-    }
-    if (document.getElementById('passphrase-modal').classList.contains('open')) {
-      closePassphraseModal();
-    }
-    if (document.getElementById('ca-rotate-modal').classList.contains('open')) {
-      closeCaRotateModal();
+      return;
     }
     if (document.getElementById('token-rotate-modal').classList.contains('open')) {
       closeTokenRotateModal();
+      return;
+    }
+    if (document.getElementById('ca-rotate-modal').classList.contains('open')) {
+      closeCaRotateModal();
+      return;
+    }
+    if (document.getElementById('passphrase-modal').classList.contains('open')) {
+      closePassphraseModal();
+      return;
     }
   }
 });

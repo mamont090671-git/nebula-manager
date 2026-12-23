@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 - fix(ui): a new network's card appears on the map immediately — createNetwork reloads the map
 - fix(ui): button styles in the Networks modal — list-row buttons had no CSS (native browser look)
 - fix(ui): toolbar button labels — "Networks" → "+ Networks", "Nebula" → "Generate Configs" (the purpose of each button is now clear at a glance)
+- fix(ui): confirm modal now stacks above all other modals (explicit z-index 250) — the CA rotation wizard no longer covers the confirmation dialog ("Start" → confirm was visible but unclickable); Escape closes only the topmost dialog instead of the whole stack of open modals
 
 ### Fixes
 - fix(security): lighthouse — black box for the network admin: `/api/map/export` and `/api/config` do not expose the lighthouse's `ssh_target` / `public_ip` / `ip_local`; `/api/ping` pings the lighthouse only by nebula address

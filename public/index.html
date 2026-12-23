@@ -512,6 +512,11 @@
         backdrop-filter: blur(4px);
       }
       .modal-overlay.open { display: flex; }
+      /* Confirm-модалка — ВСЕГДА выше остальных модалок (стек диалогов:
+         подтверждение внутри CA-rotation wizard и т.п.). При равном z-index
+         порядок стопки решает DOM: confirm, стоящий раньше в DOM, оказывался
+         под модалкой-родителем и недоступен для клика. */
+      #confirm-modal { z-index: 250; }
 
       /* ── Оверлей занятости (долгие операции: генерация, деплой) ── */
       #busy-overlay {
@@ -1206,6 +1211,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=69"></script>
+    <script src="app.js?v=70"></script>
   </body>
 </html>
