@@ -104,7 +104,7 @@ async def lifespan(app: FastAPI):
 # (pip install -e .); _FALLBACK_VERSION — для запуска из
 # исходников без установки, обязана совпадать с pyproject.toml
 # (якорь-тест tests/test_release_hygiene.py).
-_FALLBACK_VERSION = "0.1.8"
+_FALLBACK_VERSION = "0.1.9"
 
 
 def _app_version() -> str:

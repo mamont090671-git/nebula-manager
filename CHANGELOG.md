@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [v0.1.9] - 2026-12-24
 
 ### Features
 - feat(firewall): `subnet_access_group` node field — the group whose members get full access (any port) to all advertised subnets of the gateway; the generator adds a `local_cidr` firewall rule for that group per advertised subnet (standard Nebula `group` + `local_cidr` pairing, required since v1.10.0); new "Subnet access group" input next to Advertised Routes in the node modal
