@@ -1005,7 +1005,10 @@
             <input type="checkbox" id="nm-admin-access" checked /> Admin access
           </label>
         </div>
-        <div class="field"><label>Advertised Routes <small style="color:var(--text-muted)">(CIDR comma-separated — subnets behind this gateway)</small></label><input id="nm-adv-routes" placeholder="192.168.1.0/24, 10.0.0.0/8" /></div>
+        <div class="row">
+          <div class="field"><label>Advertised Routes <small style="color:var(--text-muted)">(CIDR comma-separated — subnets behind this gateway)</small></label><input id="nm-adv-routes" placeholder="192.168.1.0/24, 10.0.0.0/8" /></div>
+          <div class="field"><label>Subnet access group <small style="color:var(--text-muted)">(group granted full access to the advertised subnet)</small></label><input id="nm-subnet-group" placeholder="group name" /></div>
+        </div>
         <div class="field"><label>Local IP</label><input id="nm-ip-local" placeholder="192.168.x.x" /></div>
         <div class="field">
           <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
@@ -1211,6 +1214,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=70"></script>
+    <script src="app.js?v=71"></script>
   </body>
 </html>

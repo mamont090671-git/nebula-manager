@@ -2088,6 +2088,7 @@ function openAddNode() {
   renderServiceRows([]);
   document.getElementById('nm-admin-access').checked = true;
   document.getElementById('nm-adv-routes').value = '';
+  document.getElementById('nm-subnet-group').value = '';
   document.getElementById('nm-port-nebula').value = '';
   document.getElementById('nm-is-lh').checked = false;
   document.getElementById('nm-is-relay').checked = false;
@@ -2184,6 +2185,7 @@ function openEditNode(id) {
   renderServiceRows(n.services || []);
   document.getElementById('nm-admin-access').checked = n.admin_access !== false;
   document.getElementById('nm-adv-routes').value = (n.advertised_routes || []).join(', ');
+  document.getElementById('nm-subnet-group').value = n.subnet_access_group || '';
   document.getElementById('nm-port-nebula').value = n.port_nebula || '';
   document.getElementById('nm-is-lh').checked = !!n.is_lh;
   if (n.is_lh) { document.getElementById('nm-type').value = 'server'; }
@@ -2308,6 +2310,7 @@ function saveNodeModal() {
   const admin_access = document.getElementById('nm-admin-access').checked;
   const adv_routes = document.getElementById('nm-adv-routes').value
     .split(',').map(s => s.trim()).filter(Boolean);
+  const subnet_group = document.getElementById('nm-subnet-group').value.trim();
   const is_lh = document.getElementById('nm-is-lh').checked;
   const is_relay = document.getElementById('nm-is-relay').checked;
   const use_relays = document.getElementById('nm-use-relays').checked;
@@ -2443,6 +2446,7 @@ function saveNodeModal() {
     editingNode.groups = groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [];
     editingNode.services = services; editingNode.admin_access = admin_access;
     editingNode.advertised_routes = adv_routes;
+    editingNode.subnet_access_group = subnet_group;
     editingNode.port_nebula = finalPort; editingNode.is_lh = is_lh;
     editingNode.is_relay = is_relay;
     editingNode.use_relays = use_relays;
@@ -2465,6 +2469,7 @@ function saveNodeModal() {
       groups: groups_str ? groups_str.split(',').map(s => s.trim()).filter(Boolean) : [],
       services: services, admin_access: admin_access,
       advertised_routes: adv_routes,
+      subnet_access_group: subnet_group,
       advertise_addrs: advertise_addrs,
       port_nebula: finalPort, is_lh, is_relay, use_relays, inline_certs, ip_public, ip_local, ssh_target, desc,
       _node_type: type,
