@@ -158,7 +158,7 @@ Middleware переписывает `/api/net/office/config` → `/api/config` �
 - **Деплой маяка — только супер-админ:** `POST /api/deploy/deploy-single` и `POST /api/deploy/remove` для узла из секции `lighthouse` → 403 для админа сети; `POST /api/deploy/push` и `dry-run` пропускают маяки с причиной `lighthouse — super-admin only`.
 - **Генерация для админа сети:** `POST /api/config/generate` и `POST /api/certs/generate-host-certs` не генерируют config/deploy.sh/gateway-setup/tar.gz и не перевыпускают certs для маяков; `GET /api/config/export-node/{node_name}` для маяка → 403 для админа сети.
 - **Output per-network:** выходные артефакты изолированы по сетям — КАЖДАЯ сеть пишет `output/<net-name>/<узел>/` и свой CA `output/<net-name>/ca/`; имя папки = ОТОБРАЖАЕМОЕ имя сети (net-name), а не внутренний идентификатор (у сети супер-админа внутреннее имя «default», но папка — по net-name, например `output/net-homelab/`; «default» среди папок output нет); плоского корня `output/<узел>/` больше нет. Имя сети «ca» зарезервировано (400); имя, коллидирующее с существующим каталогом `output/<имя>`, отклоняется (409).
-- **Пути pki в конфиге узла = /etc/nebula-<net-name>/:** ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ деплой-путь `/etc/nebula-<net-name>/`, где `<net-name>` — ОТОБРАЖАЕМОЕ имя сети (поле `net-name` конфига), а не внутреннее. У сети default `net-name: nebula-net` → путь `/etc/nebula-nebula-net/`; у net-x/net-y net-name совпадает с внутренним именем. `ssh_target` содержит только `<пользователь>@IP` (путь убран из поля ввода; валидатор требует формат `user@IP`). Единый хелпер `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` используются для pki-путей (`{{REMOTE_DIR}}`) и `NEBULA_DIR` в deploy.sh. ВНИМАНИЕ: `tun.dev` = net-name (см. выше); от ВНУТРЕННЕГО имени сети остаётся только имя systemd-сервиса (`nebula-<внутреннее>.service`).
+- **Пути pki в конфиге узла = /etc/nebula-<net-name>/:** ВСЕ узлы одной сети имеют ОДИНАКОВЫЙ деплой-путь `/etc/nebula-<net-name>/`, где `<net-name>` — ОТОБРАЖАЕМОЕ имя сети (поле `net-name` конфига), а не внутреннее. У сети default `net-name: nebula-net` → путь `/etc/nebula-nebula-net/`; у net-x/net-y net-name совпадает с внутренним именем. `ssh_target` содержит только `<пользователь>@IP` (путь убран из поля ввода; валидатор требует формат `user@IP`). Единый хелпер `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` используются для pki-путей (`{{REMOTE_DIR}}`) и `NEBULA_DIR` в deploy.sh. ВНИМАНИЕ: `tun.dev` = net-name (см. выше); имя systemd-сервиса — `nebula-<имя-узла>.service` (по имени УЗЛА, не сети); внутреннего имени сети в именах больше не осталось.
 
 ---
 
@@ -1050,7 +1050,7 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 <details id="post-apinetworksnameblock">
 <summary>POST `/api/networks/{name}/block`</summary>
 
-Заблокировать сеть админа (только супер-админ): остановить сервис экземпляра сети `nebula-<имя>.service` НА МАЯКЕ этой сети — узлы теряют связь — и поставить флаг `blocked` в конфиг сети (БД; переживает рестарт).
+Заблокировать сеть админа (только супер-админ): остановить сервис маяка `nebula-<имя-узла-маяка>.service` НА МАЯКЕ этой сети — узлы теряют связь — и поставить флаг `blocked` в конфиг сети (БД; переживает рестарт).
 
 Сервис управляется на маяке: по ssh (`ssh_target` маяка задан) или ЛОКАЛЬНО (маяк = машина менеджера). Сеть `default` блокировке не подлежит (409).
 
@@ -1068,7 +1068,7 @@ curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/
 <details id="post-apinetworksnameunblock">
 <summary>POST `/api/networks/{name}/unblock`</summary>
 
-Разблокировать сеть (только супер-админ): запустить сервис экземпляра сети `nebula-<имя>.service` на её маяке (по ssh или локально — см. block) и снять флаг `blocked`.
+Разблокировать сеть (только супер-админ): запустить сервис маяка `nebula-<имя-узла-маяка>.service` на её маяке (по ssh или локально — см. block) и снять флаг `blocked`.
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/unblock

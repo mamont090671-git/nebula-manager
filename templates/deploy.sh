@@ -144,6 +144,15 @@ if [[ -f /etc/systemd/system/nebula.service && "{{SERVICE_NAME}}" != "nebula.ser
     rm -f /etc/systemd/system/nebula.service
     log "migration: legacy nebula.service removed"
 fi
+# Миграция: старый per-network юнит nebula-<внутреннее_имя_сети>.service → per-host
+# nebula-<имя_узла>.service. Без удаления старый юнит продолжил бы работать с тем
+# же конфигом — два процесса nebula делили бы один tun-интерфейс и один порт.
+if [[ -f /etc/systemd/system/{{OLD_SERVICE_NAME}} && "{{OLD_SERVICE_NAME}}" != "{{SERVICE_NAME}}" ]]; then
+    systemctl stop "{{OLD_SERVICE_NAME}}" 2>/dev/null || true
+    systemctl disable "{{OLD_SERVICE_NAME}}" 2>/dev/null || true
+    rm -f /etc/systemd/system/{{OLD_SERVICE_NAME}}
+    log "migration: old unit {{OLD_SERVICE_NAME}} removed"
+fi
 
 # 5. Установка: при свежем скачивании — чистое удаление старого.
 #    При SKIP_DL бинарники узла не трогаем, конфиг перезаписывается шагом 6.

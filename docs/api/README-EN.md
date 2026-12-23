@@ -158,7 +158,7 @@ Middleware rewrites `/api/net/office/config` → `/api/config` and resolves the 
 - **Lighthouse deploy — super-admin only:** `POST /api/deploy/deploy-single` and `POST /api/deploy/remove` for a node from the `lighthouse` section → 403 for network admin; `POST /api/deploy/push` and dry-run skip lighthouses with reason `lighthouse — super-admin only`.
 - **Generation for network admin:** `POST /api/config/generate` and `POST /api/certs/generate-host-certs` do not generate config/deploy.sh/gateway-setup/tar.gz and do not reissue certs for lighthouses; `GET /api/config/export-node/{node_name}` for a lighthouse → 403 for network admin.
 - **Per-network output:** artifacts are isolated per network — EVERY network writes `output/<net-name>/<node>/` and its own CA at `output/<net-name>/ca/`; the folder name is the network's DISPLAY name (net-name), not the internal identifier (the super-admin network has internal name «default» but its folder is by net-name, e.g. `output/net-homelab/`; there is no «default» among the output folders); the flat `output/<node>/` root no longer exists. The network name «ca» is reserved (400); a name colliding with an existing `output/<name>` directory is rejected (409).
-- **Node config pki paths = /etc/nebula-<net-name>/:** ALL nodes of one network share the SAME deploy path `/etc/nebula-<net-name>/`, where `<net-name>` is the network's DISPLAY name (the `net-name` field of the config), not the internal name. The default network has `net-name: nebula-net` → path `/etc/nebula-nebula-net/`; for net-x/net-y the net-name equals the internal name. `ssh_target` holds only `<user>@IP` (path removed from the input field; the validator requires the `user@IP` format). The single helper `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` feed the pki paths (`{{REMOTE_DIR}}`) and `NEBULA_DIR` in deploy.sh. NOTE: `tun.dev` = net-name (see above); only the systemd service name (`nebula-<internal>.service`) is still built from the INTERNAL network name.
+- **Node config pki paths = /etc/nebula-<net-name>/:** ALL nodes of one network share the SAME deploy path `/etc/nebula-<net-name>/`, where `<net-name>` is the network's DISPLAY name (the `net-name` field of the config), not the internal name. The default network has `net-name: nebula-net` → path `/etc/nebula-nebula-net/`; for net-x/net-y the net-name equals the internal name. `ssh_target` holds only `<user>@IP` (path removed from the input field; the validator requires the `user@IP` format). The single helper `node_remote_dir(net_name)` (config/generator.py) + `shared.current_net_name()` feed the pki paths (`{{REMOTE_DIR}}`) and `NEBULA_DIR` in deploy.sh. NOTE: `tun.dev` = net-name (see above); the systemd service name is `nebula-<node-name>.service` (after the NODE, not the network); no internal network name remains in any name.
 
 ---
 
@@ -1053,7 +1053,7 @@ curl -X DELETE -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/network
 <details id="post-apinetworksnameblock">
 <summary>POST `/api/networks/{name}/block`</summary>
 
-Block an admin network (super-admin only): stop the network instance's service `nebula-<name>.service` ON THE NETWORK'S LIGHTHOUSE — nodes lose connectivity — and set the `blocked` flag in the network config (DB; survives restart).
+Block an admin network (super-admin only): stop the lighthouse's service `nebula-<lighthouse-node-name>.service` ON THE NETWORK'S LIGHTHOUSE — nodes lose connectivity — and set the `blocked` flag in the network config (DB; survives restart).
 
 The service is controlled on the lighthouse: via ssh (when the lighthouse `ssh_target` is set) or LOCALLY (lighthouse = the manager machine). The `default` network cannot be blocked (409).
 
@@ -1071,7 +1071,7 @@ Unblock: `POST /api/networks/{name}/unblock`. Network deletion is unchanged: `DE
 <details id="post-apinetworksnameunblock">
 <summary>POST `/api/networks/{name}/unblock`</summary>
 
-Unblock a network (super-admin only): start the network instance's service `nebula-<name>.service` on its lighthouse (via ssh or locally — see block) and clear the `blocked` flag.
+Unblock a network (super-admin only): start the lighthouse's service `nebula-<lighthouse-node-name>.service` on its lighthouse (via ssh or locally — see block) and clear the `blocked` flag.
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/networks/office/unblock

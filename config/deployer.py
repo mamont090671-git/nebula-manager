@@ -145,7 +145,6 @@ class Deployer:
         hosts: dict,
         bundle_path: Path,
         network_name: str,
-        service_name: str,
         max_workers: int = 5,
     ) -> dict:
         """Trust-фаза ротации CA: push нового ca.crt bundle на все узлы + reload (БЕЗ рестарта).
@@ -186,6 +185,9 @@ class Deployer:
 
         def _trust_one(task):
             node_name, remote_host = task
+            # Юнит называется по имени узла (nebula-<node>.service) — как в
+            # рендеренном deploy.sh (api/config.py {{SERVICE_NAME}}).
+            svc = f"nebula-{node_name}.service"
             remote_crt = f"{remote_base}/ca.crt"
             r = subprocess.run(
                 ["scp", *SSH_BASE, str(bundle_path), f"{remote_host}:{remote_crt}"],
@@ -202,14 +204,14 @@ class Deployer:
                     "-o",
                     "ConnectTimeout=10",
                     remote_host,
-                    f"systemctl reload {shlex.quote(service_name)}",
+                    f"systemctl reload {shlex.quote(svc)}",
                 ],
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             if r.returncode != 0:
-                return {"node": node_name, "ok": False, "error": f"reload {service_name}: {r.stderr.strip()[:300]}"}
+                return {"node": node_name, "ok": False, "error": f"reload {svc}: {r.stderr.strip()[:300]}"}
             return {"node": node_name, "ok": True}
 
         if tasks:
@@ -309,7 +311,7 @@ class Deployer:
     ) -> tuple[bool, str]:
         """Удаляет Nebula с удалённого сервера.
 
-        service_name: имя именованного юнита nebula-<имя-сети>.service.
+        service_name: имя именованного юнита nebula-<имя-узла>.service.
         Legacy-юнит nebula.service намеренно НЕ трогает — его удаляет миграция
         в deploy.sh при следующем деплое (владение legacy-юнитом на машине,
         где живёт несколько сетей, однозначно не определить).

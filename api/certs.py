@@ -394,7 +394,6 @@ async def rotate_deploy(request: Request):
                 hosts,
                 bundle_path=bundle,
                 network_name=shared.current_net_name(),
-                service_name=f"nebula-{shared.current_network()}.service",
             )
         else:
             # certs-фаза: полный деплой с рестартом (новые host-сертификаты).

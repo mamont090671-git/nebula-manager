@@ -252,9 +252,9 @@ def test_generate_garbage_ip_suffix_warning_not_500(client, iso):
     assert any("abc" in w for w in warnings), warnings
 
 
-def test_deploy_sh_service_name_per_network(client, iso):
-    """Имя systemd-сервиса = nebula-<имя-сети>.service:
-    у именованной сети — nebula-<имя>.service, у default — nebula-default.service."""
+def test_deploy_sh_service_name_per_host(client, iso):
+    """Имя systemd-сервиса = nebula-<имя-узла>.service: юнит называется по имени
+    УЗЛА (маяк lh-office → nebula-lh-office.service), а не по имени сети."""
     assert client.post("/api/networks", headers=SUPER, json={"name": "office"}).status_code == 200
     assert client.post("/api/net/office/config", headers=SUPER, json=_net_config()).status_code == 200
     with (
@@ -264,9 +264,12 @@ def test_deploy_sh_service_name_per_network(client, iso):
         r = client.post("/api/net/office/config/generate", headers=SUPER, content=b"")
     assert r.status_code == 200, r.text
     script = (iso["output_dir"] / "office-net" / "lh-office" / "deploy.sh").read_text()
-    assert "/etc/systemd/system/nebula-office.service" in script
-    assert 'systemctl enable "nebula-office.service"' in script
+    assert "/etc/systemd/system/nebula-lh-office.service" in script
+    assert 'systemctl enable "nebula-lh-office.service"' in script
     assert "{{SERVICE_NAME}}" not in script
+    # Миграция старого per-network юнита nebula-<внутреннее-имя-сети> отрендерена
+    assert "{{OLD_SERVICE_NAME}}" not in script
+    assert "old unit nebula-office.service removed" in script
     # Миграция legacy-юнита на месте
     assert "legacy nebula.service removed" in script
 

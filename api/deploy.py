@@ -132,7 +132,7 @@ async def deploy_remove(request: Request):
             remote_host,
             remote_base,
             node_name,
-            service_name=f"nebula-{shared.current_network()}.service",
+            service_name=f"nebula-{node_name}.service",
         )
         return ok, msg
 

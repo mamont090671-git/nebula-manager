@@ -65,7 +65,7 @@ def rotation_env(tmp_path, monkeypatch):
         calls["deploy_configs"] += 1
         return {"deployed": [], "failed": fail_nodes, "skipped": [], "waves": []}
 
-    def fake_trust(lighthouses, hosts, bundle_path=None, network_name=None, service_name=None, max_workers=5, **kw):
+    def fake_trust(lighthouses, hosts, bundle_path=None, network_name=None, max_workers=5, **kw):
         calls["deploy_trust_bundle"] += 1
         return {"deployed": [], "failed": fail_nodes, "skipped": []}
 
@@ -224,14 +224,12 @@ def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
         "lh-1": {"ssh_target": "root@good-host", "nebula_ip": {"ipv4": "10.0.0.1"}},
         "lh-2": {"ssh_target": "root@bad-host", "nebula_ip": {"ipv4": "10.0.0.2"}},
     }
-    result = dep.deploy_trust_bundle(
-        lighthouses, {}, bundle_path=bundle, network_name="mynet", service_name="nebula-mynet.service"
-    )
+    result = dep.deploy_trust_bundle(lighthouses, {}, bundle_path=bundle, network_name="mynet")
 
     assert {d["node"] for d in result["deployed"]} == {"lh-1"}
     assert {f["node"] for f in result["failed"]} == {"lh-2"}
 
-    # scp bundle на правильный удалённый путь + reload правильного юнита
+    # scp bundle на правильный удалённый путь + reload правильного юнита (по имени узла)
     joined = [" ".join(c) for c in commands]
     assert any(c.startswith("scp") and "/etc/nebula-mynet/ca.crt" in c for c in joined)
-    assert any(c.startswith("ssh") and "systemctl reload nebula-mynet.service" in c for c in joined)
+    assert any(c.startswith("ssh") and "systemctl reload nebula-lh-1.service" in c for c in joined)

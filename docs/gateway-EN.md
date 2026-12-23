@@ -24,5 +24,5 @@ Limitations: OS automation is IPv4-only (v6 unsafe_routes work at the nebula lev
 Nodes without `ssh_target` (cannot be deployed over SSH) get `deploy.sh` in their archive — the **"unpack → `sudo bash deploy.sh` → forget"** scenario. The script:
 - detects the launch mode automatically: **manual** (files next to the script — user unpacked the archive) or **push** (archive in the private staging dir `/tmp/nebula-stage-<node>/` — scp'ed by the manager); running as an unprivileged user gives a clear "run as root" error;
 - detects the node architecture (`uname -m`) and downloads nebula v1.12.0 binaries (skips download if the required version is already installed);
-- installs config into `/etc/nebula-<network-name>/` (path derived from the network name; identical for all nodes of a network), creates and enables `nebula-<network-name>.service`;
+- installs config into `/etc/nebula-<network-name>/` (path derived from the network name; identical for all nodes of a network), creates and enables `nebula-<node-name>.service`;
 - if the node is a gateway (advertised_routes filled in), runs `gateway-setup.sh`: ip_forward + firewall (ufw/firewalld/nftables/iptables — auto-detected on the node) + persistence via `nebula-gateway-os.service`.

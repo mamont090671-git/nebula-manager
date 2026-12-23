@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - fix(ui): confirm modal now stacks above all other modals (explicit z-index 250) — the CA rotation wizard no longer covers the confirmation dialog ("Start" → confirm was visible but unclickable); Escape closes only the topmost dialog instead of the whole stack of open modals
 
 ### Fixes
+- fix(deploy): systemd unit now named after the NODE (`nebula-<node>.service`) instead of the network (`nebula-<network>.service`) — the internal network name (e.g. 'default') no longer appears in unit names; deploy.sh migrates away the old per-network unit on the next deploy; block/unblock, CA-rotation trust reload and node remove target the per-node unit
 - fix(security): lighthouse — black box for the network admin: `/api/map/export` and `/api/config` do not expose the lighthouse's `ssh_target` / `public_ip` / `ip_local`; `/api/ping` pings the lighthouse only by nebula address
 - fix(generator): lighthouse of an ADMIN network (network ≠ default) — the `group: admin → any` rule is NOT generated; instead of empty inbound an ICMP rule is generated (`proto: icmp`, `host: any`): lighthouse ping is preserved, the admin network has no access to its ports; the default-network lighthouse is unchanged (admin → any); multi-network RU/EN docs brought in line
 

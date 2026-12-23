@@ -30,13 +30,18 @@ def _identity(request: Request) -> dict:
     return getattr(request.state, "identity", None) or {"role": "anonymous", "network": None}
 
 
-def _network_service_unit(name: str) -> str:
-    """Systemd-юнит экземпляра сети: nebula-<внутреннее-имя>.service.
+def _lighthouse_unit(cfg: dict) -> str:
+    """Systemd-юнит маяка сети: nebula-<имя-узла-маяка>.service.
 
     Совпадает с рендером {{SERVICE_NAME}} в templates/deploy.sh
-    (api/config.py: nebula-<current_network()>.service).
+    (api/config.py: nebula-<node_name>.service): юнит называется по имени
+    УЗЛА (ключ секции lighthouse), а не по имени сети. Пустая строка — у
+    сети нет маяка.
     """
-    return f"nebula-{name}.service"
+    lh = cfg.get("lighthouse") or {}
+    if not lh:
+        return ""
+    return f"nebula-{next(iter(lh))}.service"
 
 
 def _lighthouse_ssh_host(cfg: dict) -> str:
@@ -269,7 +274,7 @@ def block_network(request: Request, name: str):
     """Заблокировать сеть (только супер-админ): остановить сервис экземпляра
     сети на её маяке (узлы теряют связь) + поставить флаг blocked.
 
-    Сервис: nebula-<имя>.service на маяке — по ssh (если у маяка задан
+    Сервис: nebula-<имя-узла-маяка>.service на маяке — по ssh (если у маяка задан
     ssh_target) или локально (маяк = машина менеджера). Сеть 'default'
     блокировке не подлежит (409). Удаление — как прежде (DELETE /{name}).
     """
@@ -290,8 +295,11 @@ def block_network(request: Request, name: str):
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
 
     host = _lighthouse_ssh_host(cfg)
-    unit = _network_service_unit(name)
-    ok, not_found, detail = _service_action(host, unit, "stop")
+    unit = _lighthouse_unit(cfg)
+    if unit:
+        ok, not_found, detail = _service_action(host, unit, "stop")
+    else:
+        ok, not_found, detail = False, True, "у сети нет маяка"
     if not ok and not not_found:
         raise HTTPException(status_code=502, detail=f"Не удалось остановить {unit}: {detail}")
     # not_found — сервиса нет = сеть уже не работает; флаг ставим (блокировка
@@ -322,8 +330,11 @@ def unblock_network(request: Request, name: str):
         raise HTTPException(status_code=404, detail=f"Сеть '{name}' не найдена")
 
     host = _lighthouse_ssh_host(cfg)
-    unit = _network_service_unit(name)
-    ok, not_found, detail = _service_action(host, unit, "start")
+    unit = _lighthouse_unit(cfg)
+    if unit:
+        ok, not_found, detail = _service_action(host, unit, "start")
+    else:
+        ok, not_found, detail = False, True, "у сети нет маяка"
     if not ok and not_found:
         raise HTTPException(status_code=409, detail=f"Сервис {unit} не найден — сначала задеплойте сеть")
     if not ok:

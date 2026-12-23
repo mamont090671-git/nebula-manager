@@ -194,7 +194,7 @@ The root CA key (`ca.key`) is the most critical single point of failure in Nebul
 - CA certificate generation **with optional key encryption** (v2)
 - Host certificate generation (node.crt/node.key)
 - SSH config deployment: fire-and-forget — the manager creates a private staging dir `/tmp/nebula-stage-<node>/` (0700) on the node, puts the archive+script into it and launches it detached (the dir is not deleted, it is overwritten on every deploy); the node itself detects arch and installs nebula v1.12.0 binaries; it checks binary versions (`nebula -version`) and skips the download when the right version is already installed
-- systemd service creation (`nebula-<network-name>.service`; the default network gets `nebula-default.service`)
+- systemd service creation (`nebula-<node-name>.service` — the unit is named after the NODE, not the network; no internal network name in names)
 - Deploy to all nodes (`POST /api/deploy`) or single node
 - Remove Nebula from node (`POST /api/deploy/remove`): stop → rm binaries/files/service → daemon-reload
 - Ansible dynamic inventory

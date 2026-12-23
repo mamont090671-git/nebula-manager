@@ -150,7 +150,7 @@ class TestDeployerDeployConfigs:
         }
         with patch("subprocess.run") as mock_run:
             mock_run.return_value = MagicMock(returncode=0, stderr="")
-            result = deployer.deploy_trust_bundle({}, hosts, bundle, "test-net", "nebula-test-net.service")
+            result = deployer.deploy_trust_bundle({}, hosts, bundle, "test-net")
         assert {d["node"] for d in result["deployed"]} == {"router-1"}
         assert {s["node"] for s in result["skipped"]} == {"no-ip-1", "printer-1"}
 
