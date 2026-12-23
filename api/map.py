@@ -154,6 +154,11 @@ def import_map(data: dict, request: Request):
                 adv_norm.append(str(ipaddress.ip_network(str(raw), strict=False)))
         if adv_norm:
             entry["advertised_routes"] = adv_norm
+        # Subnet access group: группа, получающая полный доступ (any port)
+        # к объявленным подсетям шлюза (правило local_cidr в генераторе).
+        sgroup = str(node.get("subnet_access_group", "") or "").strip()
+        if sgroup:
+            entry["subnet_access_group"] = sgroup
         # Advertise Addrs: список ip:port (для port forwarding / multiple paths)
         adv_addrs_raw = node.get("advertise_addrs") or []
         if isinstance(adv_addrs_raw, str):
@@ -376,6 +381,7 @@ def _export_map_data(config: dict) -> dict:
             "ip_local": data.get("ip_local", ""),
             "desc": data.get("desc", ""),
             "advertised_routes": data.get("advertised_routes", []) or [],
+            "subnet_access_group": data.get("subnet_access_group", "") or "",
             "advertise_addrs": data.get("advertise_addrs", []) or [],
             "has_nebula": bool(nebula_ip.get("ipv4") or nebula_ip.get("ipv6")),
             "is_local": _is_local(data),
