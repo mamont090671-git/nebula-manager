@@ -182,8 +182,9 @@ class TestBuildUnsafeRoutes:
 
 
 class TestFirewallLocalCidr:
-    def test_gateway_rules_have_local_cidr(self, generator):
-        # local_cidr генерится по СЕРВИС-ГРУППАМ узла (по одному на каждую)
+    def test_service_groups_do_not_get_local_cidr(self, generator):
+        # сервис-группи больше НЕ получают local_cidr автоматически —
+        # доступ к подсети даёт только явно заданная subnet_access_group
         node = {
             "groups": "home,ssh",
             "services": [
@@ -193,10 +194,7 @@ class TestFirewallLocalCidr:
             "advertised_routes": ["192.168.1.0/24"],
         }
         rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
-        lc_rules = [r for r in rules if r.get("local_cidr")]
-        assert len(lc_rules) == 2  # по одному на каждую сервис-группу
-        assert {r["group"] for r in lc_rules} == {"llm", "files"}
-        assert all(r["local_cidr"] == "192.168.1.0/24" for r in lc_rules)
+        assert not any(r.get("local_cidr") for r in rules)
 
     def test_subnet_access_group_grants_full_access(self, generator):
         # subnet_access_group: группа получает полный доступ (any port) к объявленной подсети
@@ -250,6 +248,7 @@ class TestFirewallLocalCidr:
             "nebula_ip": {"ipv4": "192.168.10.102/24"},
             "port": "0",
             "advertised_routes": ["192.168.1.0/24"],
+            "subnet_access_group": "home-lan",
         }
         rendered = generator.render_config(template, "gw-1", node, "host", {}, [], [])
         assert 'local_cidr: "192.168.1.0/24"' in rendered

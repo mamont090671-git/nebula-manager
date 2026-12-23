@@ -70,15 +70,18 @@ class TestBuildInboundForNode:
         rules = gen.build_inbound_rules_for_node(_node("web"), True)
         assert not any(r.get("port") in ("80", "443") for r in rules)
 
-    def test_local_cidr_per_service_group(self, gen):
-        # local_cidr генерится по сервис-группам узла
+    def test_local_cidr_only_for_subnet_access_group(self, gen):
+        # local_cidr генерится ТОЛЬКО для явно заданной subnet_access_group, а не для сервис-групп
         node = _node(
             "gw",
             services=[{"group": "llm", "ports": "11434", "proto": "tcp"}],
             advertised_routes=["10.20.0.0/24"],
+            subnet_access_group="home-lan",
         )
         rules = gen.build_inbound_rules_for_node(node, False)
-        assert any(r.get("local_cidr") == "10.20.0.0/24" and r.get("group") == "llm" for r in rules)
+        lc = [r for r in rules if r.get("local_cidr")]
+        assert {r["group"] for r in lc} == {"home-lan"}
+        assert all(r["local_cidr"] == "10.20.0.0/24" for r in lc)
 
 
 class TestBuildInboundExplicit:
@@ -150,18 +153,20 @@ class TestBuildInboundExplicit:
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
         assert any(r.get("host") == "custom-cn" for r in rules)
 
-    def test_advertised_routes_local_cidr_per_service(self, gen):
+    def test_advertised_routes_local_cidr_for_subnet_access_group(self, gen):
         all_nodes = {
             "node-a": _node("home"),
             "node-b": _node(
                 "web",
                 services=[{"group": "llm", "ports": "11434", "proto": "tcp"}],
                 advertised_routes=["10.20.0.0/24"],
+                subnet_access_group="home-lan",
             ),
         }
         links = [{"id": "l1", "from": "node-a", "to": "node-b", "action": "allow", "ports": "22", "proto": "tcp"}]
         rules = gen.build_inbound_rules_explicit("node-b", all_nodes["node-b"], False, all_nodes, links)
-        assert any(r.get("local_cidr") == "10.20.0.0/24" and r.get("group") == "llm" for r in rules)
+        lc = [r for r in rules if r.get("local_cidr")]
+        assert {r["group"] for r in lc} == {"home-lan"}
 
 
 class TestRenderConfigAccessLinks:

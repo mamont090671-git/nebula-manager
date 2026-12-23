@@ -217,7 +217,7 @@ class ConfigGenerator:
         """Inbound-правила по СЕРВИСНОЙ модели:
         - каждый сервис узла: group: <service.group> -> port <service.ports>;
         - админ-правило group: admin -> any, если admin_access не выключен флагом;
-        - local_cidr-правила для объявленных подсетей — по сервис-группам узла
+        - local_cidr-правила для объявленных подсетей — только для явно заданной subnet_access_group
         ГРУППЫ УЗЛА БОЛЬШЕ НЕ генерируют group: g -> any — это фикс «все ко всем»
         (раньше общая группа давала полный реш между узлами).
         """
@@ -237,16 +237,9 @@ class ConfigGenerator:
             rules.append({"port": "any", "proto": "icmp", "host": "any"})
         # с v1.10.0 (default_local_cidr_any=false) правила без local_cidr
         # применяются только к собственным overlay-адресам узла; для маршрутизации
-        # к подсетям за шлюзом нужны правила с local_cidr. По сервис-группам узла
-        for raw in node_data.get("advertised_routes") or []:
-            try:
-                net = str(ipaddress.ip_network(str(raw), strict=False))
-            except ValueError:
-                continue
-            for svc in services:
-                rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
-        # Явный доступ к подсети: группа из subnet_access_group получает полный
-        # доступ (any port) ко всем объявленным подсетям шлюза.
+        # к подсетям за шлюзом нужны правила с local_cidr. Доступ к объявленным
+        # подсетям даётся ТОЛЬКО явно назначенной группе subnet_access_group:
+        # она получает полный доступ (any port) ко всем объявленным подсетям шлюза.
         sgroup = str(node_data.get("subnet_access_group", "") or "").strip()
         if sgroup:
             for raw in node_data.get("advertised_routes") or []:
@@ -308,7 +301,7 @@ class ConfigGenerator:
         Маяк СЕТИ АДМИНА (admin_net_lh) не материализует НИКАКИХ per-node правил
         из allow-связей — чёрный ящик: только ICMP-правило (пинг), никаких host-правил.
 
-        + local_cidr-правила для объявленных подсетей — по сервис-группам узла
+        + local_cidr-правила для объявленных подсетей — только для явно заданной subnet_access_group
         """
         # Связи с облаком ('__cloud__') — только визуальные: Nebula firewall между
         # узлами, интернет-доступ через маршрутизацию, поэтому связь облако->узел
@@ -377,16 +370,8 @@ class ConfigGenerator:
             host = src_data.get("name", src)
             for port, proto in self._effective_pairs(None, link):
                 _emit(host, port, proto)
-        # 4. local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом)
-        # по сервис-группам узла
-        for raw in node_data.get("advertised_routes") or []:
-            try:
-                net = str(ipaddress.ip_network(str(raw), strict=False))
-            except ValueError:
-                continue
-            for svc in services:
-                rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
-        # Явный доступ к подсети: группа из subnet_access_group получает полный
+        # 4. local_cidr-правила для объявленных подсетей (маршрутизация за шлюзом) —
+        # только для явно назначенной группы subnet_access_group: она получает полный
         # доступ (any port) ко всем объявленным подсетям шлюза.
         sgroup = str(node_data.get("subnet_access_group", "") or "").strip()
         if sgroup:
