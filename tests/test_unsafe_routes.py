@@ -198,6 +198,42 @@ class TestFirewallLocalCidr:
         assert {r["group"] for r in lc_rules} == {"llm", "files"}
         assert all(r["local_cidr"] == "192.168.1.0/24" for r in lc_rules)
 
+    def test_subnet_access_group_grants_full_access(self, generator):
+        # subnet_access_group: группа получает полный доступ (any port) к объявленной подсети
+        node = {
+            "groups": "home",
+            "advertised_routes": ["192.168.8.0/24"],
+            "subnet_access_group": "home-lan",
+        }
+        rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
+        assert {
+            "port": "any",
+            "proto": "any",
+            "group": "home-lan",
+            "local_cidr": "192.168.8.0/24",
+        } in rules
+
+    def test_subnet_access_group_explicit_branch(self, generator):
+        # explicit-ветка (build_inbound_rules_explicit) тоже генерит local_cidr для группы
+        node = {
+            "groups": "home",
+            "advertised_routes": ["192.168.8.0/24"],
+            "subnet_access_group": "home-lan",
+        }
+        rules = generator.build_inbound_rules_explicit("gw-1", node, False, {}, [])
+        assert {
+            "port": "any",
+            "proto": "any",
+            "group": "home-lan",
+            "local_cidr": "192.168.8.0/24",
+        } in rules
+
+    def test_subnet_access_group_without_advertised_routes_no_rule(self, generator):
+        # нет объявленных подсетей → нет правил для группы (цикл идёт по маршрутам)
+        node = {"groups": "home", "subnet_access_group": "home-lan"}
+        rules = generator.build_inbound_rules_for_node(node, is_lighthouse=False)
+        assert not any(r.get("group") == "home-lan" for r in rules)
+
     def test_no_advertised_routes_no_local_cidr(self, generator):
         rules = generator.build_inbound_rules_for_node({"groups": "home"}, is_lighthouse=False)
         assert not any(r.get("local_cidr") for r in rules)
@@ -307,6 +343,36 @@ class TestRoundTrip:
         # нормализация host-адреса в сеть (192.168.1.5/24 → 192.168.1.0/24)
         assert exported["gw-1"]["advertised_routes"] == ["192.168.1.0/24"]
         assert exported["cli-1"]["advertised_routes"] == []
+
+    def test_subnet_access_group_roundtrip(self, client):
+        # subnet_access_group переживает round-trip карты (import → export)
+        nodes = [
+            {
+                "id": "lh-1",
+                "label": "lh-1",
+                "type": "lighthouse",
+                "ip_nebula": "192.168.10.101/24",
+                "groups": ["home"],
+                "ip_suffix": 101,
+                "is_lh": True,
+            },
+            {
+                "id": "gw-1",
+                "label": "gw-1",
+                "type": "server",
+                "ip_nebula": "192.168.10.102/24",
+                "groups": ["home"],
+                "ip_suffix": 102,
+                "advertised_routes": ["192.168.8.0/24"],
+                "subnet_access_group": "home-lan",
+            },
+        ]
+        r = client.post("/api/map/import", json={"nodes": nodes, "links": []})
+        assert r.status_code == 200, r.text
+        r = client.get("/api/map/export")
+        assert r.status_code == 200
+        exported = {n["label"]: n for n in r.json()["nodes"]}
+        assert exported["gw-1"]["subnet_access_group"] == "home-lan"
 
     def test_yaml_file_roundtrip(self, client, tmp_path, monkeypatch):
         """PyYAML dump/load сохраняет CIDR-строки (питфолл 10.0.0.1/24 → float).
