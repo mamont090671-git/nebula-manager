@@ -245,6 +245,16 @@ class ConfigGenerator:
                 continue
             for svc in services:
                 rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
+        # Явный доступ к подсети: группа из subnet_access_group получает полный
+        # доступ (any port) ко всем объявленным подсетям шлюза.
+        sgroup = str(node_data.get("subnet_access_group", "") or "").strip()
+        if sgroup:
+            for raw in node_data.get("advertised_routes") or []:
+                try:
+                    net = str(ipaddress.ip_network(str(raw), strict=False))
+                except ValueError:
+                    continue
+                rules.append({"port": "any", "proto": "any", "group": sgroup, "local_cidr": net})
         return rules
 
     @staticmethod
@@ -376,6 +386,16 @@ class ConfigGenerator:
                 continue
             for svc in services:
                 rules.append({"port": "any", "proto": "any", "group": svc["group"], "local_cidr": net})
+        # Явный доступ к подсети: группа из subnet_access_group получает полный
+        # доступ (any port) ко всем объявленным подсетям шлюза.
+        sgroup = str(node_data.get("subnet_access_group", "") or "").strip()
+        if sgroup:
+            for raw in node_data.get("advertised_routes") or []:
+                try:
+                    net = str(ipaddress.ip_network(str(raw), strict=False))
+                except ValueError:
+                    continue
+                rules.append({"port": "any", "proto": "any", "group": sgroup, "local_cidr": net})
         return rules
 
     def build_unsafe_routes(self, all_nodes: dict, current_name: str) -> str | None:
