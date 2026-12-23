@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - fix(ui): role fix for the "admin-network lighthouse" check — for a network admin ACTIVE_NETWORK stays 'default' (network tabs are super-admin only), so the check goes through isAdminNetworkView (SERVER_ROLE === 'network' || ACTIVE_NETWORK !== 'default'); previously under a network admin the lighthouse showed full access
 - fix(ui): a new network's card appears on the map immediately — createNetwork reloads the map
 - fix(ui): button styles in the Networks modal — list-row buttons had no CSS (native browser look)
+- fix(ui): toolbar button labels — "Networks" → "+ Networks", "Nebula" → "Generate Configs" (the purpose of each button is now clear at a glance)
 
 ### Fixes
 - fix(security): lighthouse — black box for the network admin: `/api/map/export` and `/api/config` do not expose the lighthouse's `ssh_target` / `public_ip` / `ip_local`; `/api/ping` pings the lighthouse only by nebula address
