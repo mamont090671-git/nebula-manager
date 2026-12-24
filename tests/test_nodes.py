@@ -11,13 +11,9 @@ from main import app
 
 @pytest.fixture
 def client():
-    """Test client for API with TEST_MODE=1 (bypass auth)."""
-    import os
-
-    os.environ["NEBULA_MANAGER_TEST_MODE"] = "1"
+    """Test client for API (TEST_MODE set by conftest)."""
     client = TestClient(app)
     yield client
-    os.environ.pop("NEBULA_MANAGER_TEST_MODE", None)
 
 
 @pytest.fixture

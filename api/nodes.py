@@ -3,7 +3,7 @@
 import logging
 import subprocess
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 
 from . import shared
 
@@ -11,12 +11,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/node", tags=["node"])
 
-# SSH_BASE дублируется из config/deployer.py (импорт через relative path невозможен в FastAPI-роутерах)
-SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
+from config.deployer import SSH_BASE  # noqa: E402
 
 
 @router.get("/{node_name}/system-info")
-async def get_node_system_info(node_name: str, request: Request):
+async def get_node_system_info(node_name: str):
     """Детекция информации об ОС узла через SSH."""
     config = shared.val.load_config()
     if config is None:
