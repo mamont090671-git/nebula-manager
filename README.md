@@ -2,7 +2,7 @@
 
 Visual topology editor and deployment manager for [Nebula VPN](https://github.com/slackhq/nebula).
 
-🌐 **Language:** English | [Русский](README-RU.md)
+**Language:** English | [Русский](README-RU.md)
 
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -37,16 +37,16 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 
 | Feature | **nebula-manager** | Defined Networking | Nebula Commander | Tunnels |
 |---------|:------------------:|:------------------:|:----------------:|:-------:|
-| **Self-hosted** | ✅ Free, MIT | ❌ Managed ($1/host) | ✅ Self-host or $9/mo | ✅ Self-host free or $4-8/mo |
-| **Visual topology editor** | ✅ Drag-and-drop canvas | ❌ List view only | ❌ List view only | ❌ |
-| **Multi-network + RBAC** | ✅ Isolated networks, per-network admin tokens | ✅ Roles | ✅ OIDC + 2FA | ❌ |
-| **CA rotation without downtime** | ✅ Dual-CA scenario | ✅ Automatic | ✅ Automatic | ❌ |
-| **Gateway OS automation** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
-| **Archive-based deploy** | ✅ "Unpack → run → forget" for SSH-less nodes | ❌ | ❌ | ❌ |
+| **Self-hosted** | Free, MIT | Managed ($1/host) | Self-host or $9/mo | Self-host free or $4-8/mo |
+| **Visual topology editor** | Drag-and-drop canvas | List view only | List view only | — |
+| **Multi-network + RBAC** | Isolated networks, per-network admin tokens | Roles | OIDC + 2FA | — |
+| **CA rotation without downtime** | Dual-CA scenario | Automatic | Automatic | — |
+| **Gateway OS automation** | ip_forward + firewall (ufw/firewalld/nft/iptables) | — | — | — |
+| **Archive-based deploy** | "Unpack → run → forget" for SSH-less nodes | — | — | — |
 | **API endpoints** | 46 REST endpoints | Full REST API | Full REST API | Limited |
 | **Cloud dependency** | None (pure self-hosted) | Requires Defined cloud | Optional cloud | Optional: self-host free, paid for public network |
 
-> *Note: Tunnels (tunnels.is) is WireGuard-based — a different stack, not Nebula. The ❌ in Nebula-specific rows means "not applicable," not "worse."*
+> *Note: Tunnels (tunnels.is) is WireGuard-based — a different stack, not Nebula. The — in Nebula-specific rows means "not applicable," not "worse."*
 
 **Unique advantages:**
 - **Visual topology editor** — drag-and-drop canvas with live ping status, not just a list

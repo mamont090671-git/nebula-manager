@@ -2,7 +2,7 @@
 
 Визуальный редактор топологии и менеджер деплоя для [Nebula VPN](https://github.com/slackhq/nebula).
 
-🌐 **Язык:** Русский | [English](README.md)
+**Язык:** Русский | [English](README.md)
 
 [![CI](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mamont090671-git/nebula-manager/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -36,16 +36,16 @@
 
 | Функция | **nebula-manager** | Defined Networking | Nebula Commander | Tunnels |
 |---------|:------------------:|:------------------:|:----------------:|:-------:|
-| **Self-hosted** | ✅ Бесплатно, MIT | ❌ Managed ($1/хост) | ✅ Self-host или $9/мес | ✅ Self-host бесплатно или $4-8/мес |
-| **Визуальный редактор топологии** | ✅ Drag-and-drop холст | ❌ Только список | ❌ Только список | ❌ |
-| **Мульти-сеть + RBAC** | ✅ Изолированные сети, токены админов сетей | ✅ Роли | ✅ OIDC + 2FA | ❌ |
-| **Ротация CA без даунтайма** | ✅ Dual-CA сценарий | ✅ Автоматическая | ✅ Автоматическая | ❌ |
-| **OS-автоматизация шлюза** | ✅ ip_forward + firewall (ufw/firewalld/nft/iptables) | ❌ | ❌ | ❌ |
-| **Деплой через архив** | ✅ «Распаковал → запустил → забыл» для узлов без SSH | ❌ | ❌ | ❌ |
+| **Self-hosted** | Бесплатно, MIT | Managed ($1/хост) | Self-host или $9/мес | Self-host бесплатно или $4-8/мес |
+| **Визуальный редактор топологии** | Drag-and-drop холст | Только список | Только список | — |
+| **Мульти-сеть + RBAC** | Изолированные сети, токены админов сетей | Роли | OIDC + 2FA | — |
+| **Ротация CA без даунтайма** | Dual-CA сценарий | Автоматическая | Автоматическая | — |
+| **OS-автоматизация шлюза** | ip_forward + firewall (ufw/firewalld/nft/iptables) | — | — | — |
+| **Деплой через архив** | «Распаковал → запустил → забыл» для узлов без SSH | — | — | — |
 | **API-эндпоинтов** | 46 REST эндпоинтов | Полный REST API | Полный REST API | Ограниченный |
 | **Зависимость от облака** | Нет (чистый self-hosted) | Требуется облако Defined | Опционально облако | Опционально: self-host бесплатно, платно за public network |
 
-> *Примечание: Tunnels (tunnels.is) — на базе WireGuard, другой стек, не Nebula. «❌» в Nebula-строках означает «не применимо», а не «хуже».*
+> *Примечание: Tunnels (tunnels.is) — на базе WireGuard, другой стек, не Nebula. «—» в Nebula-строках означает «не применимо», а не «хуже».*
 
 **Уникальные преимущества:**
 - **Визуальный редактор топологии** — drag-and-drop холст с живым статусом пинга, не просто список
