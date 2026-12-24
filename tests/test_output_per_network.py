@@ -115,6 +115,34 @@ def test_delete_network_removes_net_name_folder(client, iso):
     assert not (iso["output_dir"] / "office-display").exists()
 
 
+def test_delete_node_purges_its_output_dir(client, iso):
+    """Удаление узла из конфига сносит его каталог output/<сеть>/<узел>/;
+    ca/ и оставшийся узел не трогаются (дифф старого и нового наборов узлов)."""
+    cfg = _net_config("purge-net", "n1")
+    cfg["hosts"]["n2"] = {
+        "groups": "home",
+        "nebula_ip": {"ipv4": "192.168.20.100/24"},
+        "ip_suffix": 100,
+        "port": "1194",
+        "public_ip": "203.0.113.2",
+    }
+    assert client.post("/api/config", headers=SUPER, json=cfg).status_code == 200
+
+    # Каталоги узлов создаём вручную: в тестах generate_scaffold заглушён,
+    # POST /api/config их не плодит.
+    net_dir = iso["output_dir"] / "purge-net"
+    for d in ("n1", "n2", "ca"):
+        (net_dir / d).mkdir(parents=True)
+    (net_dir / "ca" / "ca.crt").write_text("x")
+
+    # То же сохранение без узла n2 — n2 удалён из конфига
+    assert client.post("/api/config", headers=SUPER, json=_net_config("purge-net", "n1")).status_code == 200
+
+    assert not (net_dir / "n2").exists()  # осиротевший каталог снесён
+    assert (net_dir / "n1").exists()  # живой узел цел
+    assert (net_dir / "ca" / "ca.crt").exists()  # ca/ не тронут
+
+
 # ── reserved name "ca" ──
 
 

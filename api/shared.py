@@ -10,6 +10,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from config.security import (
+    NODE_NAME_RE,  # noqa: E402
     _load_token,  # noqa: E402
     _refresh_token_vars,  # noqa: E402
     secure_output_dir,  # noqa: F401,E402
@@ -168,9 +169,36 @@ def save_validated_config(data: dict, allow_no_lighthouse: bool = False) -> None
             _lh["am_relay"] = True
     from . import repository  # ленивый импорт: shared → repository (без цикла)
 
+    net = current_network()
     with write_lock():
+        # Снимок старого набора узлов и выходного каталога ДО записи:
+        # осиротевшие каталоги output/<сеть>/<узел>/ чистятся после. out_dir
+        # резолвим до upsert (net-name до возможного переименования в этом же
+        # сохранении — каталоги осиротевших узлов ещё в старой папке).
+        old_nodes = repository.get_node_names(net)
+        out_dir = active_output_dir()
         # БД — единственное хранилище (транзакция: networks + nodes + access_links)
-        repository.upsert_network(current_network(), data)
+        repository.upsert_network(net, data)
+    # Чистка осиротевших каталогов узлов (вне write_lock — файловая операция)
+    new_nodes = set((data.get("lighthouse") or {}).keys()) | set((data.get("hosts") or {}).keys())
+    _purge_orphan_node_dirs(out_dir, old_nodes - new_nodes)
+
+
+def _purge_orphan_node_dirs(out_dir: Path, orphans: set[str]) -> None:
+    """Удалить каталоги узлов, удалённых из конфига (output/<сеть>/<узел>/).
+
+    Вызывается из save_validated_config после upsert_network (дифф старого и
+    нового наборов узлов). Безопасность: только существующие каталоги; имя по
+    NODE_NAME_RE (защита от path traversal); ca/ не трогаем — зарезервировано
+    под CA-каталог сети (см. test_network_name_ca_reserved_400).
+    """
+    for name in orphans:
+        if not NODE_NAME_RE.match(name) or name == "ca":
+            continue
+        node_dir = out_dir / name
+        if node_dir.is_dir():
+            shutil.rmtree(node_dir, ignore_errors=True)
+            logger.info(f"Удалён осиротевший каталог узла: {node_dir}")
 
 
 def _read_env() -> str:

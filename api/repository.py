@@ -160,6 +160,20 @@ def list_networks() -> list[str]:
         conn.close()
 
 
+def get_node_names(network: str) -> set[str]:
+    """Имена узлов сети из БД.
+
+    Источник «старого» набора узлов для диффа при чистке осиротевших
+    каталогов output/<сеть>/<узел>/ (save_validated_config): до upsert_network
+    набор в БД — предыдущий, после — новый; разница = удалённые узлы.
+    """
+    conn = _conn()
+    try:
+        return {r["name"] for r in conn.execute("SELECT name FROM nodes WHERE network = ?", (network,))}
+    finally:
+        conn.close()
+
+
 def upsert_network(name: str, cfg: dict, conn: sqlite3.Connection | None = None) -> None:
     """Записать конфиг сети в БД: networks + nodes + access_links.
 
