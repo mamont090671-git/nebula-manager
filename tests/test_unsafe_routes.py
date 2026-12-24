@@ -461,6 +461,21 @@ class TestRenderGatewaySetup:
         assert "gateway-setup.sh" in deploy
         assert "6.5" in deploy
 
+    def test_deploy_openwrt_template_paths_and_cp(self):
+        """OpenWrt шаблон: бинарники в /usr/sbin, cp+chmod вместо install, init-скрипт от root."""
+        tmpl = (Path(__file__).resolve().parent.parent / "templates" / "deploy-openwrt.sh").read_text(encoding="utf-8")
+        # Бинарники в /usr/sbin
+        assert 'NEBULA_DIR="/usr/sbin"' in tmpl
+        assert "/usr/sbin/nebula -config" in tmpl
+        # cp+chmod вместо install (install недоступен на busybox/OpenWrt)
+        assert "install " not in tmpl
+        assert "cp " in tmpl
+        assert "chmod " in tmpl
+        # procd-инстанс от root (нет procd_set_param user в init-скрипте)
+        # (ищем вHEREDOC-блоке init-скрипта, не в комментариях шаблона)
+        init_block = tmpl.split("<<'INITEOF'")[1].split("INITEOF")[0] if "<<'INITEOF'" in tmpl else ""
+        assert "procd_set_param user" not in init_block
+
     def test_template_has_firewalld_branch(self):
         """firewalld (RHEL-семейство): детект через systemctl is-active + нативные direct-правила."""
         tmpl = self.TEMPLATE.read_text(encoding="utf-8")
