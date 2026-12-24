@@ -59,6 +59,18 @@ fail() {
 
 # 1. Архитектура узла — ЛОКАЛЬНО
 ARCH=$(uname -m)
+
+# Детект энддианса MIPS (busybox-sh совместимо)
+# printf '\001\000\000\000' | od -An -tu4 → 1 = LE, 16777216 = BE
+if [ "$ARCH" = "mips" ] || [ "$ARCH" = "mipsb" ]; then
+    ENDIAN=$(printf '\001\000\000\000' | od -An -tu4 | tr -d ' ')
+    if [ "$ENDIAN" = "1" ]; then
+        ARCH=mipsel
+    else
+        ARCH=mips
+    fi
+fi
+
 case "$ARCH" in
     x86_64)        NA=linux-amd64 ;;
     aarch64)       NA=linux-arm64 ;;
@@ -71,7 +83,6 @@ case "$ARCH" in
     mipsel)        NA=linux-mipsle ;;
     mips64)        NA=linux-mips64 ;;
     mips64el)      NA=linux-mips64le ;;
-    mipsb)         NA=linux-mips ;;
     riscv64)       NA=linux-riscv64 ;;
     loongarch64)   NA=linux-loong64 ;;
     *) fail "unsupported arch $ARCH" ;;
@@ -162,7 +173,7 @@ chmod 0700 "$NEBULA_DIR"
 
 # 7. Создание procd init-скрипта
 cat > "/etc/init.d/nebula-$NODE_NAME" <<'INITEOF'
-#!/bin/sh
+#!/bin/sh /etc/rc.common
 
 USE_PROCD=1
 START=99

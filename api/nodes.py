@@ -1,4 +1,4 @@
-"""Node system info endpoint: SSH detection of OS/arch/init-system/root."""
+"""Эндпоинт системной информации узла: детекция ОС/архитектуры/init-системы/root через SSH."""
 
 import logging
 import subprocess

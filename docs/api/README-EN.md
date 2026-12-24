@@ -36,6 +36,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/map/export](#get-apimapexport)
   - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
+- [Node](#node)
+  - [GET /api/node/{name}/system-info](#get-node-system-info)
 - [Environment](#environment)
   - [GET /api/env/get](#get-apienvget)
   - [POST /api/env/set](#post-apienvset)
@@ -114,6 +116,7 @@ Server: `http://127.0.0.1:3000`
 | 44 | POST | `/api/networks/{name}/block` | Block a network: stop its service on the lighthouse + blocked flag (super-admin only) |
 | 45 | POST | `/api/networks/{name}/unblock` | Unblock a network: start its service on the lighthouse + clear the flag (super-admin only) |
 | 46 | GET | `/api/map/export-all` | Super-admin summary map: own network + admin-network cards (super-admin only) |
+| 47 | GET | `/api/node/{name}/system-info` | SSH-based node OS detection: version, architecture, init system, root access |
 
 ---
 

@@ -36,6 +36,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/map/export](#get-apimapexport)
   - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
+- [Узлы](#node)
+  - [GET /api/node/{name}/system-info](#get-node-system-info)
 - [Окружение](#environment)
   - [GET /api/env/get](#get-apienvget)
   - [POST /api/env/set](#post-apienvset)
@@ -114,6 +116,7 @@ Server: `http://127.0.0.1:3000`
 | 44 | POST | `/api/networks/{name}/block` | Заблокировать сеть: стоп сервиса на маяке + флаг blocked (только супер-админ) |
 | 45 | POST | `/api/networks/{name}/unblock` | Разблокировать сеть: запуск сервиса на маяке + снятие флага (только супер-админ) |
 | 46 | GET | `/api/map/export-all` | Сводная карта супер-админа: своя сеть + карточки сетей админов (только супер-админ) |
+| 47 | GET | `/api/node/{name}/system-info` | Детекция ОС узла через SSH: версия, архитектура, init-система, root-доступ |
 
 ---
 
