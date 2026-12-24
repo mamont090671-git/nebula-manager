@@ -83,35 +83,17 @@ def _stop_service(host: str, node_name: str, init_system: str) -> bool:
         return False
 
 
-def _start_service(host: str, node_name: str, init_system: str) -> bool:
-    """Запуск сервиса nebula-<node> на узле."""
-    if init_system == "systemd":
-        cmd = f"systemctl start nebula-{node_name}.service"
-    elif init_system == "openwrt":
-        cmd = f"/etc/init.d/nebula-{node_name} start"
-    else:
-        return False
+def _reload_service(host: str, node_name: str, init_system: str) -> tuple[bool, str]:
+    """Перезагрузка конфигурации сервиса (для ротации CA).
 
-    try:
-        r = subprocess.run(
-            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, cmd],
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        return r.returncode == 0
-    except (subprocess.TimeoutExpired, OSError):
-        return False
-
-
-def _reload_service(host: str, node_name: str, init_system: str) -> bool:
-    """Перезагрузка конфигурации сервиса (для ротации CA)."""
+    Возвращает (успех, stderr при ошибке).
+    """
     if init_system == "systemd":
         cmd = f"systemctl reload nebula-{node_name}.service"
     elif init_system == "openwrt":
         cmd = f"/etc/init.d/nebula-{node_name} reload"
     else:
-        return False
+        return False, "unsupported init system"
 
     try:
         r = subprocess.run(
@@ -120,9 +102,11 @@ def _reload_service(host: str, node_name: str, init_system: str) -> bool:
             text=True,
             timeout=30,
         )
-        return r.returncode == 0
-    except (subprocess.TimeoutExpired, OSError):
-        return False
+        if r.returncode != 0:
+            return False, r.stderr.strip()[:300]
+        return True, ""
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return False, str(e)[:300]
 
 
 class Deployer:
@@ -289,8 +273,9 @@ class Deployer:
 
             # Detect init system and reload service
             init_system = detect_init_system(remote_host)
-            if not _reload_service(remote_host, node_name, init_system):
-                return {"node": node_name, "ok": False, "error": f"reload {svc}: failed"}
+            ok, err = _reload_service(remote_host, node_name, init_system)
+            if not ok:
+                return {"node": node_name, "ok": False, "error": f"reload {svc}: {err}"}
 
             return {"node": node_name, "ok": True}
 
@@ -453,7 +438,7 @@ class Deployer:
             (f"rm -f {shlex.quote(remote_base)}/config.yaml", "config"),
             (f"rm -f {shlex.quote(remote_base)}/*.crt", "certs"),
             (f"rm -f {shlex.quote(remote_base)}/*.key", "keys"),
-            (f"rm -f {shlex.quote(remote_base)}/deploy.sh", "deploy_sh"),
+            (f"rm -f {shlex.quote(remote_base)}/deploy*.sh {shlex.quote(remote_base)}/deploy*.ps1", "deploy_scripts"),
             (f"rm -f {shlex.quote(remote_base)}/config.yaml.bak", "backup"),
         ]
 
@@ -462,8 +447,9 @@ class Deployer:
             steps.append((f"rm -f /etc/systemd/system/{shlex.quote(service_name)}", "service"))
             steps.append(("systemctl daemon-reload", "daemon-reload"))
         elif init_system == "openwrt":
+            steps.append((f"/etc/init.d/{shlex.quote(service_name)} disable", "service_disable"))
             steps.append((f"rm -f /etc/init.d/{shlex.quote(service_name)}", "service"))
-        # Windows: service already stopped, no file to remove (sc.exe delete in _stop_service)
+            steps.append((f"rm -f /etc/rc.d/*{shlex.quote(service_name)}*", "rc_symlinks"))
 
         for cmd, label in steps:
             logger.info(f"Remove: {node_name} -> {label}...")

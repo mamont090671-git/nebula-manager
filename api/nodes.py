@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/node", tags=["node"])
 
+# SSH_BASE дублируется из config/deployer.py (импорт невозможен — config не пакет)
 SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
 
 
@@ -62,20 +63,19 @@ async def get_node_system_info(node_name: str, request: Request):
         supported = init_system in ("systemd", "openwrt")
         has_root = info.get("root") == "0"
 
+        warnings = []
+        if not supported:
+            warnings.append(f"Init system '{init_system}' not supported")
+        if not has_root:
+            warnings.append("No root access")
+
         return {
             "os": info.get("os", "unknown"),
             "arch": info.get("arch", "unknown"),
             "init_system": init_system,
             "supported": supported,
             "has_root": has_root,
-            "warnings": []
-            if (supported and has_root)
-            else [
-                f"Init system '{init_system}' not supported" if not supported else "",
-                "No root access" if not has_root else "",
-            ],
+            "warnings": warnings,
         }
-    except subprocess.TimeoutExpired:
-        return {"error": "ssh timeout"}
-    except Exception as e:
-        return {"error": str(e)}
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return {"error": str(e)[:200]}
