@@ -33,7 +33,11 @@ from main import app  # noqa: E402
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     """TestClient с сетью default в БД (единственное хранилище)."""
+    import os
+
     from api import repository
+
+    os.environ["NEBULA_MANAGER_TEST_MODE"] = "1"
 
     repository.upsert_network(
         "default",
@@ -47,6 +51,7 @@ def client(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(api.shared, "OUTPUT_DIR", tmp_path / "output")
     yield TestClient(app)
+    os.environ.pop("NEBULA_MANAGER_TEST_MODE", None)
 
 
 @pytest.fixture
