@@ -198,7 +198,7 @@ def test_trust_phase_uses_reload_not_full_deploy(rotation_env):
 
 
 def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
-    """deploy_trust_bundle: scp bundle → удалённый ca.crt + systemctl reload <unit>; сбойные узлы в failed."""
+    """deploy_trust_bundle: scp bundle → удалённый ca.crt + reload <service>; сбойные узлы в failed."""
     import config.deployer as dep_mod
 
     bundle = tmp_path / "ca.crt"
@@ -207,14 +207,19 @@ def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
     commands = []
 
     class FakeProc:
-        def __init__(self, rc=0, stderr=""):
+        def __init__(self, rc=0, stderr="", stdout=""):
             self.returncode = rc
             self.stderr = stderr
+            self.stdout = stdout
 
     def fake_run(cmd, **kw):
         commands.append(cmd)
-        if "bad-host" in " ".join(cmd):  # узел bad-host падает на scp
+        cmd_str = " ".join(cmd)
+        if "bad-host" in cmd_str:  # узел bad-host падает на scp
             return FakeProc(rc=1, stderr="scp: connect failed")
+        # detect_init_system returns "systemd"
+        if "openwrt_release" in cmd_str:
+            return FakeProc(rc=0, stdout="systemd\n")
         return FakeProc(rc=0)
 
     monkeypatch.setattr(dep_mod.subprocess, "run", fake_run)
@@ -229,7 +234,7 @@ def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
     assert {d["node"] for d in result["deployed"]} == {"lh-1"}
     assert {f["node"] for f in result["failed"]} == {"lh-2"}
 
-    # scp bundle на правильный удалённый путь + reload правильного юнита (по имени узла)
+    # scp bundle на правильный удалённый путь + reload правильного сервиса (по имени узла)
     joined = [" ".join(c) for c in commands]
     assert any(c.startswith("scp") and "/etc/nebula-mynet/ca.crt" in c for c in joined)
     assert any(c.startswith("ssh") and "systemctl reload nebula-lh-1.service" in c for c in joined)

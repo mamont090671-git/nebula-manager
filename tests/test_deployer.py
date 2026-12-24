@@ -149,7 +149,12 @@ class TestDeployerDeployConfigs:
             },
         }
         with patch("subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stderr="")
+            # scp + detect_init_system + reload (filter phase doesn't call subprocess)
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stderr=""),  # scp
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=0, stderr=""),  # reload service
+            ]
             result = deployer.deploy_trust_bundle({}, hosts, bundle, "test-net")
         assert {d["node"] for d in result["deployed"]} == {"router-1"}
         assert {s["node"] for s in result["skipped"]} == {"no-ip-1", "printer-1"}
@@ -355,19 +360,31 @@ class TestDeployerRemoveNebula:
 
     def test_success(self, deployer):
         with patch.object(subprocess, "run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="ok")
+            # detect_init_system + stop_service + 6 rm steps + service removal + daemon-reload
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=0, stdout="ok"),  # _stop_service
+                MagicMock(returncode=0, stdout="ok"),  # rm binaries
+                MagicMock(returncode=0, stdout="ok"),  # rm config
+                MagicMock(returncode=0, stdout="ok"),  # rm certs
+                MagicMock(returncode=0, stdout="ok"),  # rm keys
+                MagicMock(returncode=0, stdout="ok"),  # rm deploy_sh
+                MagicMock(returncode=0, stdout="ok"),  # rm backup
+                MagicMock(returncode=0, stdout="ok"),  # rm service file
+                MagicMock(returncode=0, stdout="ok"),  # daemon-reload
+            ]
             ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
             assert ok is True
             assert "Nebula removed" in msg
-            assert mock_run.call_count == 9
+            assert mock_run.call_count == 10
 
     def test_step_fails(self, deployer):
         with patch.object(subprocess, "run") as mock_run:
+            # detect_init_system + stop_service + rm binaries (fails)
             mock_run.side_effect = [
-                MagicMock(returncode=0, stdout=""),
-                MagicMock(returncode=0, stdout=""),
-                MagicMock(returncode=1, stderr="rm: failed"),
-                MagicMock(returncode=0, stdout=""),
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=0, stdout=""),  # _stop_service
+                MagicMock(returncode=1, stderr="rm: failed"),  # rm binaries (fails)
             ]
             ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
             assert ok is False
