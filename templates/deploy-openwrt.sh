@@ -154,13 +154,14 @@ if [ "$SKIP_DL" = "0" ]; then
 fi
 
 # 6. Новые config/ca/crt/key из источника.
+log "installing config from $SRC_DIR to $NEBULA_CONFIG_DIR"
 if [ "$INLINE_CERTS" = "true" ]; then
-    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml"
+    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "install config.yaml failed"
 else
-    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml"
-    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_CONFIG_DIR/ca.crt"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key"
+    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "install config.yaml failed"
+    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_CONFIG_DIR/ca.crt" || fail "install ca.crt failed"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt" || fail "install {{NODE_NAME}}.crt failed"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key" || fail "install {{NODE_NAME}}.key failed"
 fi
 
 # 6b. Владение каталога конфигурации: процесс nebula работает от пользователя nebula.
