@@ -1509,6 +1509,12 @@ function renderAccessPanel() {
     '<div class="sub">' + esc(n.ip_nebula || n.ip_public || '—') +
     (n.groups && n.groups.length ? ' · ' + esc(n.groups.join(', ')) : ' · no groups') + '</div>';
 
+  // System info section (only if node has ssh_target)
+  if (n.ssh_target) {
+    html += '<div class="panel-section"><h3>System Information</h3>' +
+      '<div id="system-info-loading" class="empty-note">Loading...</div></div>';
+  }
+
   html += '<div class="panel-section"><h3>Can access</h3>';
   if (!canTo.length) html += '<div class="empty-note">no nodes — all denied</div>';
   canTo.forEach(c => {
@@ -1553,6 +1559,11 @@ function renderAccessPanel() {
   panel.innerHTML = html;
   panel.classList.add('open');
 
+  // Load system info if node has ssh_target
+  if (n.ssh_target) {
+    loadSystemInfo(n.label);
+  }
+
   // Делегирование: один обработчик на все кнопки панели (без inline onclick).
   panel.onclick = e => {
     const btn = e.target.closest('button[data-act]');
@@ -1562,6 +1573,50 @@ function renderAccessPanel() {
     else if (act === 'remove') clearDeny(btn.dataset.from, btn.dataset.to);
     else if (act === 'grant') grantAccess(btn.dataset.to);
   };
+}
+
+// System info cache (browser memory)
+window.systemInfoCache = window.systemInfoCache || {};
+
+// Load system info for node
+async function loadSystemInfo(nodeName) {
+  const infoDiv = document.getElementById('system-info-loading');
+  if (!infoDiv) return;
+
+  // Check cache first
+  if (window.systemInfoCache[nodeName]) {
+    renderSystemInfo(infoDiv, window.systemInfoCache[nodeName]);
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/api/node/' + encodeURIComponent(nodeName) + '/system-info');
+    const data = await res.json();
+
+    if (data.error) {
+      infoDiv.innerHTML = '<div class="empty-note">Error: ' + esc(data.error) + '</div>';
+      return;
+    }
+
+    // Cache the result
+    window.systemInfoCache[nodeName] = data;
+    renderSystemInfo(infoDiv, data);
+  } catch (e) {
+    infoDiv.innerHTML = '<div class="empty-note">Error: ' + esc(e.message) + '</div>';
+  }
+}
+
+// Render system info
+function renderSystemInfo(container, data) {
+  const warnings = data.warnings && data.warnings.length > 0
+    ? '<div style="color: var(--red); margin-top: 8px;">' + data.warnings.map(w => 'WARNING: ' + esc(w)).join('<br>') + '</div>'
+    : '';
+
+  container.innerHTML =
+    '<div class="access-row"><span class="name">OS:</span><span class="ports">' + esc(data.os) + '</span></div>' +
+    '<div class="access-row"><span class="name">Arch:</span><span class="ports">' + esc(data.arch) + '</span></div>' +
+    '<div class="access-row"><span class="name">Init:</span><span class="ports">' + esc(data.init_system) + '</span></div>' +
+    warnings;
 }
 
 // revoke — запретить разрешённую пару: allow-связь → deny, либо создать deny-связь.
