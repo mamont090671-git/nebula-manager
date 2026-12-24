@@ -150,27 +150,34 @@ mkdir -p "$NEBULA_DIR"
 mkdir -p "$NEBULA_CONFIG_DIR"
 if [ "$SKIP_DL" = "0" ]; then
     rm -f "$NEBULA_DIR/nebula" "$NEBULA_DIR/nebula-cert"
-    install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
+    cp "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/" || fail "copy binaries failed"
+    chmod 0755 "$NEBULA_DIR/nebula" "$NEBULA_DIR/nebula-cert" || fail "chmod binaries failed"
 fi
 
 # 6. Новые config/ca/crt/key из источника.
 log "installing config from $SRC_DIR to $NEBULA_CONFIG_DIR"
 if [ "$INLINE_CERTS" = "true" ]; then
-    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "install config.yaml failed"
+    cp "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "copy config.yaml failed"
+    chmod 0600 "$NEBULA_CONFIG_DIR/config.yaml" || fail "chmod config.yaml failed"
 else
-    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "install config.yaml failed"
-    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_CONFIG_DIR/ca.crt" || fail "install ca.crt failed"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt" || fail "install {{NODE_NAME}}.crt failed"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key" || fail "install {{NODE_NAME}}.key failed"
+    cp "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml" || fail "copy config.yaml failed"
+    chmod 0644 "$NEBULA_CONFIG_DIR/config.yaml" || fail "chmod config.yaml failed"
+    cp "$SRC_DIR/ca.crt" "$NEBULA_CONFIG_DIR/ca.crt" || fail "copy ca.crt failed"
+    chmod 0644 "$NEBULA_CONFIG_DIR/ca.crt" || fail "chmod ca.crt failed"
+    cp "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt" || fail "copy {{NODE_NAME}}.crt failed"
+    chmod 0600 "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt" || fail "chmod {{NODE_NAME}}.crt failed"
+    cp "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key" || fail "copy {{NODE_NAME}}.key failed"
+    chmod 0600 "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key" || fail "chmod {{NODE_NAME}}.key failed"
 fi
 
 # 6b. Владение каталога конфигурации: процесс nebula работает от пользователя nebula.
 # Файлы установлены от root — вернуть владение, иначе процесс не прочитает свой ключ 0600.
-if ! id -u nebula >/dev/null 2>&1; then
-    # OpenWrt: создаём пользователя через adduser (если ещё нет)
-    adduser -DH -s /bin/false nebula 2>/dev/null || true
+# На OpenWrt пользователь nebula может не существовать — пропускаем chown если его нет.
+if id -u nebula >/dev/null 2>&1; then
+    chown -R nebula:nebula "$NEBULA_CONFIG_DIR" || log "WARNING: chown nebula:nebula failed (user may not exist)"
+else
+    log "WARNING: user 'nebula' not found, skipping chown (files remain owned by root)"
 fi
-chown -R nebula:nebula "$NEBULA_CONFIG_DIR"
 chmod 0700 "$NEBULA_CONFIG_DIR"
 
 # 7. Создание procd init-скрипта
