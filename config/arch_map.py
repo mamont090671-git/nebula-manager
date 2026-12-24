@@ -16,7 +16,6 @@ NEBULA_ARCH_MAP: dict[str, str] = {
     "riscv64": "riscv64",
     "loongarch64": "loong64",
     "mips": "mips",
-    "mipsb": "mips",
     "mipsel": "mipsle",
     "mipsle": "mipsle",
     "mips64": "mips64",
@@ -25,6 +24,7 @@ NEBULA_ARCH_MAP: dict[str, str] = {
     "mips64le": "mips64le",
     "ppc64le": "ppc64le",
     # ppc64 (big-endian) намеренно не маппим: nebula не релизит linux-ppc64 (только ppc64le)
+    # mipsb не маппим: невалидное значение os.uname().machine (MIPS энддианс определяется в deploy.sh)
 }
 
 SUPPORTED_PLATFORMS = ", ".join(sorted(set(NEBULA_ARCH_MAP.values())))

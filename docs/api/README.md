@@ -36,6 +36,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/map/export](#get-apimapexport)
   - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
+- [Узлы](#node)
+  - [GET /api/node/{name}/system-info](#get-node-system-info)
 - [Окружение](#environment)
   - [GET /api/env/get](#get-apienvget)
   - [POST /api/env/set](#post-apienvset)
@@ -114,6 +116,7 @@ Server: `http://127.0.0.1:3000`
 | 44 | POST | `/api/networks/{name}/block` | Заблокировать сеть: стоп сервиса на маяке + флаг blocked (только супер-админ) |
 | 45 | POST | `/api/networks/{name}/unblock` | Разблокировать сеть: запуск сервиса на маяке + снятие флага (только супер-админ) |
 | 46 | GET | `/api/map/export-all` | Сводная карта супер-админа: своя сеть + карточки сетей админов (только супер-админ) |
+| 47 | GET | `/api/node/{name}/system-info` | Детекция ОС узла через SSH: версия, архитектура, init-система, root-доступ |
 
 ---
 
@@ -1142,6 +1145,41 @@ curl http://127.0.0.1:3000/api/ping
 **Response `503`:** `{"detail": "fast_ping not built — run install.sh"}` (бинарник отсутствует)
 
 Таймаут всего вызова fast_ping — 5 секунд; при превышении возвращается `{"results": {}, "error": "fast_ping timeout"}`.
+
+</details>
+
+---
+<details id="get-node-system-info">
+<summary>GET `/api/node/{name}/system-info`</summary>
+
+Детекция информации об ОС узла через SSH: версия ОС, архитектура, init-система, наличие root-доступа.
+
+```bash
+curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/node/my-node/system-info
+```
+
+**Response `200 OK`:**
+```json
+{
+  "os": "Ubuntu 24.04.1 LTS",
+  "arch": "x86_64",
+  "init_system": "systemd",
+  "supported": true,
+  "has_root": true,
+  "warnings": []
+}
+```
+
+**Поля:**
+- `os` — версия ОС из `/etc/os-release` (PRETTY_NAME) или `uname -s`
+- `arch` — архитектура ЦП (`uname -m`)
+- `init_system` — `systemd` | `openwrt` | `unknown`
+- `supported` — поддерживается ли деплой (`systemd` или `openwrt`)
+- `has_root` — есть ли root-доступ (`id -u == 0`)
+- `warnings` — предупреждения (пустой массив если всё ок)
+
+**Response `404`:** узел не найден или конфиг сети не загружен  
+**Response `200` с `{"error": "..."}`:** нет `ssh_target` у узла или ошибка SSH
 
 </details>
 

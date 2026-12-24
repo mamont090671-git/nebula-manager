@@ -391,11 +391,15 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         except Exception as e:
             generated["errors"].append(f"host {host_name}: {e}")
 
-    # Generate deploy.sh
+    # Генерация deploy.sh
     template_path = shared.TEMPLATES_DIR / "deploy.sh"
     if not template_path.exists():
         raise HTTPException(status_code=500, detail="deploy.sh template not found")
     deploy_script_template = template_path.read_text(encoding="utf-8")
+
+    # Шаблоны для других платформ
+    openwrt_template_path = shared.TEMPLATES_DIR / "deploy-openwrt.sh"
+    openwrt_template = openwrt_template_path.read_text(encoding="utf-8") if openwrt_template_path.exists() else None
 
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")
@@ -410,21 +414,28 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         # /etc/nebula-<имя_сети> (путь из имени сети, не из ssh_target).
         remote_base = node_remote_dir(net_name)
         remote_base_q = shlex.quote(remote_base)
+
+        # Генерируются все шаблоны; deployer.py выбирает нужный по детекции init-системы
+
+        # Генерация deploy.sh (systemd)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
-        # inline-узел: deploy.sh ставит только config.yaml (сертификаты внутри)
         script = script.replace("{{INLINE_CERTS}}", "true" if node_data.get("inline_certs", False) else "false")
-        # Имя сервиса = nebula-<имя_узла>.service: юнит называется по ИМЕНИ УЗЛА,
-        # а не сети (правило пользователя: в имени не должно быть внутреннего
-        # имени сети, напр. «default»). node_name — ключ узла в конфиге.
         script = script.replace("{{SERVICE_NAME}}", f"nebula-{node_name}.service")
-        # Миграция: удалить старый per-network юнит nebula-<внутреннее_имя_сети>.service
-        # (существовал на узлах прошлых деплоев; иначе два юнита делят один конфиг
-        # и один tun-интерфейс). OLD_SERVICE_NAME рендерится в templates/deploy.sh.
         script = script.replace("{{OLD_SERVICE_NAME}}", f"nebula-{shared.current_network()}.service")
         atomic_write_text(node_dir / "deploy.sh", script, mode=0o755)
         node_dir.joinpath("deploy.sh").chmod(0o755)
+
+        # Генерация deploy-openwrt.sh (если шаблон существует)
+        if openwrt_template:
+            script = openwrt_template.replace("{{NODE_NAME}}", node_name)
+            script = script.replace("{{REMOTE_DIR}}", remote_base_q)
+            script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
+            script = script.replace("{{INLINE_CERTS}}", "true" if node_data.get("inline_certs", False) else "false")
+            script = script.replace("{{OLD_SERVICE_NAME}}", f"nebula-{shared.current_network()}")
+            atomic_write_text(node_dir / "deploy-openwrt.sh", script, mode=0o755)
+            node_dir.joinpath("deploy-openwrt.sh").chmod(0o755)
 
     # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — .
     # Генерируется для ВСЕХ узлов с advertised_routes (включая без ssh_target —

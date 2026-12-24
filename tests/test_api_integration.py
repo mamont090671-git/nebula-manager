@@ -317,6 +317,9 @@ class TestDeployPush:
                 r.stdout = "v2.3.6"
             if cmd[0] == "curl":
                 r.stdout = '{"tag_name": "v2.3.6"}'
+            # detect_init_system: возвращаем "systemd" для SSH-команды детекции
+            if len(cmd) >= 4 and cmd[0] == "ssh" and "openwrt_release" in cmd[-1]:
+                r.stdout = "systemd\n"
             return r
 
         service_template = pathlib.Path(__file__).resolve().parent.parent / "templates" / "config.yaml"

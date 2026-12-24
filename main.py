@@ -17,7 +17,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from api import certs, config, deploy, env, map, misc, networks, ping, settings, shared, tokens
+from api import certs, config, deploy, env, map, misc, networks, nodes, ping, settings, shared, tokens
 
 # Настройка логирования — единая точка для всего приложения
 LOG_FILE = Path(__file__).parent / "nebula-manager.log"
@@ -211,6 +211,7 @@ app.include_router(ping.router)
 app.include_router(tokens.router)
 app.include_router(networks.router)
 app.include_router(settings.router)
+app.include_router(nodes.router)
 
 # ── Serve frontend ──
 PUBLIC_DIR = shared.PROJECT_DIR / "public"

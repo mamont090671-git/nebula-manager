@@ -42,7 +42,7 @@
 | **Ротация CA без даунтайма** | Dual-CA сценарий | Автоматическая | Автоматическая | — |
 | **OS-автоматизация шлюза** | ip_forward + firewall (ufw/firewalld/nft/iptables) | — | — | — |
 | **Деплой через архив** | «Распаковал → запустил → забыл» для узлов без SSH | — | — | — |
-| **API-эндпоинтов** | 46 REST эндпоинтов | Полный REST API | Полный REST API | Ограниченный |
+| **API-эндпоинтов** | 47 REST эндпоинтов | Полный REST API | Полный REST API | Ограниченный |
 | **Зависимость от облака** | Нет (чистый self-hosted) | Требуется облако Defined | Опционально облако | Опционально: self-host бесплатно, платно за public network |
 
 > *Примечание: Tunnels (tunnels.is) — на базе WireGuard, другой стек, не Nebula. «—» в Nebula-строках означает «не применимо», а не «хуже».*
@@ -114,7 +114,21 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 | Архитектура: структура проекта, конфигурация (.env), безопасность, ACL, блокировка записи | [docs/architecture.md](docs/architecture.md) |
 | Несколько сетей и роли: изоляция, RBAC, скоупинг, хранилище, миграции | [docs/multi-network.md](docs/multi-network.md) |
 | Узел-шлюз и узлы без SSH: ОС-настройка при деплое, gateway-setup.sh, архивная автоматизация | [docs/gateway.md](docs/gateway.md) |
-| REST API: все 46 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
+| REST API: все 47 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
+
+## Поддерживаемые платформы
+
+nebula-manager поддерживает мультиплатформенный деплой:
+
+| Платформа | Init-система | Скрипт деплоя | Управление сервисом |
+|-----------|--------------|---------------|---------------------|
+| **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
+| **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
+
+Менеджер автоматически определяет init-систему на целевом узле и выбирает подходящий скрипт деплоя. Для неподдерживаемых систем деплой отклоняется с предложением ручной установки.
+
+**Совместимость бинарников:**
+- Linux-бинарники (linux-amd64, linux-arm64 и т.д.) работают на OpenWrt (совместимы с musl libc)
 
 ## Бэкапы, восстановление и миграции
 

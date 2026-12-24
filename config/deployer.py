@@ -36,6 +36,79 @@ def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
     return 1
 
 
+def detect_init_system(host: str) -> str:
+    """Детекция типа init-системы на узле.
+
+    Возвращает: 'systemd' | 'openwrt' | 'unknown'
+    """
+    cmd = """
+    if [ -d /run/systemd/system ]; then
+        echo "systemd"
+    elif [ -f /etc/openwrt_release ]; then
+        echo "openwrt"
+    else
+        echo "unknown"
+    fi
+    """
+    try:
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, cmd],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        return r.stdout.strip() if r.returncode == 0 else "unknown"
+    except (subprocess.TimeoutExpired, OSError):
+        return "unknown"
+
+
+def _stop_service(host: str, node_name: str, init_system: str) -> bool:
+    """Остановка сервиса nebula-<node> на узле."""
+    if init_system == "systemd":
+        cmd = f"systemctl stop nebula-{node_name}.service"
+    elif init_system == "openwrt":
+        cmd = f"/etc/init.d/nebula-{node_name} stop"
+    else:
+        return False
+
+    try:
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, cmd],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return r.returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def _reload_service(host: str, node_name: str, init_system: str) -> tuple[bool, str]:
+    """Перезагрузка конфигурации сервиса (для ротации CA).
+
+    Возвращает (успех, stderr при ошибке).
+    """
+    if init_system == "systemd":
+        cmd = f"systemctl reload nebula-{node_name}.service"
+    elif init_system == "openwrt":
+        cmd = f"/etc/init.d/nebula-{node_name} reload"
+    else:
+        return False, "unsupported init system"
+
+    try:
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, cmd],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if r.returncode != 0:
+            return False, r.stderr.strip()[:300]
+        return True, ""
+    except (subprocess.TimeoutExpired, OSError) as e:
+        return False, str(e)[:300]
+
+
 class Deployer:
     """Деплой конфигов Nebula на удалённые сервера."""
 
@@ -197,21 +270,13 @@ class Deployer:
             )
             if r.returncode != 0:
                 return {"node": node_name, "ok": False, "error": f"scp {remote_crt}: {r.stderr.strip()[:300]}"}
-            r = subprocess.run(
-                [
-                    "ssh",
-                    *SSH_BASE,
-                    "-o",
-                    "ConnectTimeout=10",
-                    remote_host,
-                    f"systemctl reload {shlex.quote(svc)}",
-                ],
-                capture_output=True,
-                text=True,
-                timeout=30,
-            )
-            if r.returncode != 0:
-                return {"node": node_name, "ok": False, "error": f"reload {svc}: {r.stderr.strip()[:300]}"}
+
+            # Detect init system and reload service
+            init_system = detect_init_system(remote_host)
+            ok, err = _reload_service(remote_host, node_name, init_system)
+            if not ok:
+                return {"node": node_name, "ok": False, "error": f"reload {svc}: {err}"}
+
             return {"node": node_name, "ok": True}
 
         if tasks:
@@ -244,19 +309,42 @@ class Deployer:
         Ошибка prep/scp (узел недоступен) → launched=False.
         Ошибка запуска (тунель умер вместе с командой) → НЕ провал.
         """
+        # 0. Детекция типа init-системы
+        init_system = detect_init_system(host)
+        logger.info(f"Deploy {node_name}: detected init system = {init_system}")
+
+        if init_system == "unknown":
+            return {
+                "node": node_name,
+                "launched": False,
+                "message": f"unsupported init system on {host} — manual installation required",
+            }
+
+        # Выбор шаблона деплой-скрипта в зависимости от типа системы
+        if init_system == "systemd":
+            script_name = "deploy.sh"
+        elif init_system == "openwrt":
+            script_name = "deploy-openwrt.sh"
+        else:
+            return {
+                "node": node_name,
+                "launched": False,
+                "message": f"unknown init system type: {init_system}",
+            }
+
         node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
         archive = node_dir / f"{node_name}.tar.gz"
-        script = node_dir / "deploy.sh"
+        script = node_dir / script_name
         if not archive.is_file() or not script.is_file():
             return {
                 "node": node_name,
                 "launched": False,
-                "message": f"archive or deploy.sh not found in {node_dir} — run generate first",
+                "message": f"archive or {script_name} not found in {node_dir} — run generate first",
             }
 
         stage_dir = f"/tmp/nebula-stage-{node_name}"
         remote_archive = f"{stage_dir}/{node_name}.tar.gz"
-        remote_script = f"{stage_dir}/deploy.sh"
+        remote_script = f"{stage_dir}/{script_name}"
         legacy_files = (f"/tmp/nebula-{node_name}.tar.gz", f"/tmp/nebula-deploy-{node_name}.sh")
 
         # 0. prep: приватный 0700 staging-каталог + chmod 0600 старых плоских файлов
@@ -295,10 +383,24 @@ class Deployer:
             if r.returncode != 0:
                 return {"node": node_name, "launched": False, "message": f"scp {remote}: {r.stderr.strip()[:300]}"}
 
+        # 1b. chmod +x на скрипт (scp не сохраняет права исполнения)
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, f"chmod +x {shlex.quote(remote_script)}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if r.returncode != 0:
+            return {"node": node_name, "launched": False, "message": f"chmod {remote_script}: {r.stderr.strip()[:300]}"}
+
         # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом.
         #    Staging НЕ удаляется (решение пользователя): каталог 0700, перезаписывается
         #    каждым деплоем, накопления нет.
-        launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
+        #    OpenWrt: bash нет (busybox ash) → sh; systemd: bash.
+        if init_system == "openwrt":
+            launch_cmd = f"setsid nohup sh {shlex.quote(remote_script)} &"
+        else:
+            launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
         try:
             subprocess.run(
                 ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, launch_cmd],
@@ -323,18 +425,34 @@ class Deployer:
         где живёт несколько сетей, однозначно не определить).
         """
         logger.info(f"Remove: node={node_name} host={host} base={remote_base} service={service_name}")
-        svc_q = shlex.quote(service_name)
+
+        # Detect init system
+        init_system = detect_init_system(host)
+
+        # Stop service using platform-specific command
+        if not _stop_service(host, node_name, init_system):
+            logger.warning(f"Remove: failed to stop service on {node_name}")
+
         steps = [
-            (f"systemctl stop {svc_q} 2>/dev/null; systemctl disable {svc_q} 2>/dev/null", "stop"),
             (f"rm -f {shlex.quote(remote_base)}/nebula {shlex.quote(remote_base)}/nebula-cert", "binaries"),
             (f"rm -f {shlex.quote(remote_base)}/config.yaml", "config"),
             (f"rm -f {shlex.quote(remote_base)}/*.crt", "certs"),
             (f"rm -f {shlex.quote(remote_base)}/*.key", "keys"),
-            (f"rm -f {shlex.quote(remote_base)}/deploy.sh", "deploy_sh"),
+            (f"rm -f {shlex.quote(remote_base)}/deploy*.sh {shlex.quote(remote_base)}/deploy*.ps1", "deploy_scripts"),
             (f"rm -f {shlex.quote(remote_base)}/config.yaml.bak", "backup"),
-            (f"rm -f /etc/systemd/system/{shlex.quote(service_name)}", "service"),
-            ("systemctl daemon-reload", "daemon-reload"),
         ]
+
+        # Platform-specific service removal
+        if init_system == "systemd":
+            steps.append((f"rm -f /etc/systemd/system/{shlex.quote(service_name)}", "service"))
+            steps.append(("systemctl daemon-reload", "daemon-reload"))
+        elif init_system == "openwrt":
+            # OpenWrt init-скрипт: /etc/init.d/nebula-<node> (без .service)
+            init_name = service_name.removesuffix(".service")
+            steps.append((f"/etc/init.d/{shlex.quote(init_name)} disable", "service_disable"))
+            steps.append((f"rm -f /etc/init.d/{shlex.quote(init_name)}", "service"))
+            steps.append((f"rm -f /etc/rc.d/*{shlex.quote(init_name)}*", "rc_symlinks"))
+
         for cmd, label in steps:
             logger.info(f"Remove: {node_name} -> {label}...")
             proc = subprocess.run(

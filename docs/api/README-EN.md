@@ -36,6 +36,8 @@ Server: `http://127.0.0.1:3000`
   - [GET /api/map/export](#get-apimapexport)
   - [GET /api/map/export-all](#get-apimapexportall)
   - [POST /api/map/import](#post-apimapimport)
+- [Node](#node)
+  - [GET /api/node/{name}/system-info](#get-node-system-info)
 - [Environment](#environment)
   - [GET /api/env/get](#get-apienvget)
   - [POST /api/env/set](#post-apienvset)
@@ -114,6 +116,7 @@ Server: `http://127.0.0.1:3000`
 | 44 | POST | `/api/networks/{name}/block` | Block a network: stop its service on the lighthouse + blocked flag (super-admin only) |
 | 45 | POST | `/api/networks/{name}/unblock` | Unblock a network: start its service on the lighthouse + clear the flag (super-admin only) |
 | 46 | GET | `/api/map/export-all` | Super-admin summary map: own network + admin-network cards (super-admin only) |
+| 47 | GET | `/api/node/{name}/system-info` | SSH-based node OS detection: version, architecture, init system, root access |
 
 ---
 
@@ -1145,6 +1148,41 @@ curl http://127.0.0.1:3000/api/ping
 **Response `503`:** `{"detail": "fast_ping not built — run install.sh"}` (binary missing)
 
 Total fast_ping call timeout is 5 seconds; on expiry returns `{"results": {}, "error": "fast_ping timeout"}`.
+
+</details>
+
+---
+<details id="get-node-system-info">
+<summary>GET `/api/node/{name}/system-info`</summary>
+
+SSH-based node OS detection: OS version, architecture, init system, root access.
+
+```bash
+curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/node/my-node/system-info
+```
+
+**Response `200 OK`:**
+```json
+{
+  "os": "Ubuntu 24.04.1 LTS",
+  "arch": "x86_64",
+  "init_system": "systemd",
+  "supported": true,
+  "has_root": true,
+  "warnings": []
+}
+```
+
+**Fields:**
+- `os` — OS version from `/etc/os-release` (PRETTY_NAME) or `uname -s`
+- `arch` — CPU architecture (`uname -m`)
+- `init_system` — `systemd` | `openwrt` | `unknown`
+- `supported` — whether deployment is supported (`systemd` or `openwrt`)
+- `has_root` — root access available (`id -u == 0`)
+- `warnings` — warnings (empty array if all ok)
+
+**Response `404`:** node not found or network config not loaded  
+**Response `200` with `{"error": "..."}`:** node has no `ssh_target` or SSH error
 
 </details>
 

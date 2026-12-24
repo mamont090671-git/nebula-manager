@@ -43,7 +43,7 @@ Visual topology editor and deployment manager for [Nebula VPN](https://github.co
 | **CA rotation without downtime** | Dual-CA scenario | Automatic | Automatic | — |
 | **Gateway OS automation** | ip_forward + firewall (ufw/firewalld/nft/iptables) | — | — | — |
 | **Archive-based deploy** | "Unpack → run → forget" for SSH-less nodes | — | — | — |
-| **API endpoints** | 46 REST endpoints | Full REST API | Full REST API | Limited |
+| **API endpoints** | 47 REST endpoints | Full REST API | Full REST API | Limited |
 | **Cloud dependency** | None (pure self-hosted) | Requires Defined cloud | Optional cloud | Optional: self-host free, paid for public network |
 
 > *Note: Tunnels (tunnels.is) is WireGuard-based — a different stack, not Nebula. The — in Nebula-specific rows means "not applicable," not "worse."*
@@ -115,7 +115,21 @@ Server: `http://127.0.0.1:3000`. The API token is generated on first run and wri
 | Architecture: project structure, configuration (.env), security, ACL, write locking | [docs/architecture-EN.md](docs/architecture-EN.md) |
 | Multiple networks and roles: isolation, RBAC, scoping, storage, migrations | [docs/multi-network-EN.md](docs/multi-network-EN.md) |
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
-| REST API: all 46 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+| REST API: all 47 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
+
+## Supported Platforms
+
+nebula-manager supports multi-platform deployment:
+
+| Platform | Init System | Deploy Script | Service Management |
+|----------|-------------|---------------|-------------------|
+| **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
+| **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
+
+The manager automatically detects the init system on the target node and selects the appropriate deploy script. For unsupported systems, deployment is refused with a suggestion for manual installation.
+
+**Binary compatibility:**
+- Linux binaries (linux-amd64, linux-arm64, etc.) work on OpenWrt (musl libc compatible)
 
 ## Backups, Restore and Migrations
 
