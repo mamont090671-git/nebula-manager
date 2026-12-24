@@ -5,13 +5,13 @@ import subprocess
 
 from fastapi import APIRouter, HTTPException
 
+from config.deployer import SSH_BASE
+
 from . import shared
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/node", tags=["node"])
-
-from config.deployer import SSH_BASE  # noqa: E402
 
 
 @router.get("/{node_name}/system-info")
