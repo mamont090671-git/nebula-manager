@@ -407,6 +407,16 @@ class Deployer:
             if r.returncode != 0:
                 return {"node": node_name, "launched": False, "message": f"scp {remote}: {r.stderr.strip()[:300]}"}
 
+        # 1b. chmod +x на скрипт (scp не сохраняет права исполнения)
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, f"chmod +x {shlex.quote(remote_script)}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        if r.returncode != 0:
+            return {"node": node_name, "launched": False, "message": f"chmod {remote_script}: {r.stderr.strip()[:300]}"}
+
         # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом.
         #    Staging НЕ удаляется (решение пользователя): каталог 0700, перезаписывается
         #    каждым деплоем, накопления нет.

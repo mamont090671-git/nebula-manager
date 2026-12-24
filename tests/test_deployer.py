@@ -216,12 +216,13 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            # detect_init_system + prep ssh + scp archive + scp script + launch
+            # detect_init_system + prep ssh + scp archive + scp script + chmod + launch
             mock_run.side_effect = [
                 MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
                 MagicMock(returncode=0),  # prep ssh
                 MagicMock(returncode=0),  # scp archive
                 MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # chmod +x
                 MagicMock(returncode=0),  # launch
             ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
@@ -238,12 +239,13 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            # detect + prep + scp archive + scp script + launch (timeout)
+            # detect + prep + scp archive + scp script + chmod + launch (timeout)
             mock_run.side_effect = [
                 MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
                 MagicMock(returncode=0),  # prep ssh
                 MagicMock(returncode=0),  # scp archive
                 MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # chmod +x
                 subprocess.TimeoutExpired(cmd="ssh", timeout=15),  # launch
             ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
@@ -256,12 +258,13 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            # detect + prep + scp archive + scp script + launch
+            # detect + prep + scp archive + scp script + chmod + launch
             mock_run.side_effect = [
                 MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
                 MagicMock(returncode=0),  # prep ssh
                 MagicMock(returncode=0),  # scp archive
                 MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # chmod +x
                 MagicMock(returncode=0),  # launch
             ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
@@ -286,9 +289,14 @@ class TestStageAndLaunch:
             assert "h:/tmp/nebula-stage-n1/deploy.sh" in scp_script
             # архив НЕ в плоском /tmp/nebula-n1.tar.gz
             assert "h:/tmp/nebula-n1.tar.gz" not in scp_arch
-            # 4-й вызов: launch из staging-каталога, БЕЗ удаления (решение пользователя D2)
-            launch = " ".join(calls[4].args[0])
+            # 4-й вызов: chmod +x на скрипт
+            chmod = " ".join(calls[4].args[0])
             assert calls[4].args[0][0] == "ssh"
+            assert "chmod +x" in chmod
+            assert "/tmp/nebula-stage-n1/deploy.sh" in chmod
+            # 5-й вызов: launch из staging-каталога, БЕЗ удаления (решение пользователя D2)
+            launch = " ".join(calls[5].args[0])
+            assert calls[5].args[0][0] == "ssh"
             assert "bash /tmp/nebula-stage-n1/deploy.sh" in launch
             assert "rm -rf" not in launch
             assert "rm -f" not in launch
