@@ -238,3 +238,44 @@ def test_deploy_trust_bundle_scp_and_reload(tmp_path, monkeypatch):
     joined = [" ".join(c) for c in commands]
     assert any(c.startswith("scp") and "/etc/nebula-mynet/ca.crt" in c for c in joined)
     assert any(c.startswith("ssh") and "systemctl reload nebula-lh-1.service" in c for c in joined)
+
+
+def test_reload_service_returns_stderr_on_failure(monkeypatch):
+    """_reload_service: при ненулевом returncode возвращает (False, stderr)."""
+    import config.deployer as dep_mod
+
+    class FakeProc:
+        def __init__(self, rc=0, stderr="", stdout=""):
+            self.returncode = rc
+            self.stderr = stderr
+            self.stdout = stdout
+
+    def fake_run(cmd, **kw):
+        return FakeProc(rc=1, stderr="reload failed: service not found")
+
+    monkeypatch.setattr(dep_mod.subprocess, "run", fake_run)
+
+    ok, err = dep_mod._reload_service("root@host", "test-node", "systemd")
+    assert ok is False
+    assert "reload failed" in err
+    assert "service not found" in err
+
+
+def test_reload_service_returns_true_on_success(monkeypatch):
+    """_reload_service: при returncode=0 возвращает (True, '')."""
+    import config.deployer as dep_mod
+
+    class FakeProc:
+        def __init__(self, rc=0, stderr="", stdout=""):
+            self.returncode = rc
+            self.stderr = stderr
+            self.stdout = stdout
+
+    def fake_run(cmd, **kw):
+        return FakeProc(rc=0)
+
+    monkeypatch.setattr(dep_mod.subprocess, "run", fake_run)
+
+    ok, err = dep_mod._reload_service("root@host", "test-node", "systemd")
+    assert ok is True
+    assert err == ""

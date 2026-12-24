@@ -251,6 +251,35 @@ class TestStageAndLaunch:
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is True
 
+    def test_openwrt_uses_sh_not_bash(self, deployer, tmp_path):
+        """OpenWrt: запуск через sh (busybox ash), не bash."""
+        node_dir = tmp_path / "output" / "n1"
+        node_dir.mkdir(parents=True)
+        (node_dir / "n1.tar.gz").write_text("fake")
+        (node_dir / "deploy-openwrt.sh").write_text("fake")
+
+        with (
+            patch("config.deployer.PROJECT_DIR", tmp_path),
+            patch("subprocess.run") as mock_run,
+        ):
+            # detect (openwrt) + prep + scp archive + scp script + chmod + launch
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="openwrt\n"),  # detect_init_system
+                MagicMock(returncode=0),  # prep ssh
+                MagicMock(returncode=0),  # scp archive
+                MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # chmod +x
+                MagicMock(returncode=0),  # launch
+            ]
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is True
+
+            # Проверка: launch-команда использует sh, не bash
+            launch_call = mock_run.call_args_list[-1]
+            launch_cmd = launch_call[0][0][-1]  # последняя строка — команда
+            assert "sh " in launch_cmd
+            assert "bash " not in launch_cmd
+
     def test_staging_dir_0700_created_before_scp(self, deployer, node_files):
         """Staging-каталог /tmp/nebula-stage-{node}/ (0700) создаётся prep-командой ДО scp;
         архив и скрипт едут внутрь него, а не в плоский /tmp."""
@@ -397,6 +426,35 @@ class TestDeployerRemoveNebula:
             ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
             assert ok is False
             assert "failed" in msg
+
+    def test_openwrt_disable_and_rc_d_symlinks(self, deployer):
+        """OpenWrt: remove_nebula выполняет disable + rm rc.d симлинков."""
+        with patch.object(subprocess, "run") as mock_run:
+            # detect(openwrt) + stop_service + rm binaries + rm config + rm certs +
+            # rm keys + rm deploy_scripts + rm backup + disable + rm service + rm rc.d
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="openwrt\n"),  # detect_init_system
+                MagicMock(returncode=0, stdout="ok"),  # _stop_service
+                MagicMock(returncode=0, stdout="ok"),  # rm binaries
+                MagicMock(returncode=0, stdout="ok"),  # rm config
+                MagicMock(returncode=0, stdout="ok"),  # rm certs
+                MagicMock(returncode=0, stdout="ok"),  # rm keys
+                MagicMock(returncode=0, stdout="ok"),  # rm deploy_scripts
+                MagicMock(returncode=0, stdout="ok"),  # rm backup
+                MagicMock(returncode=0, stdout="ok"),  # disable
+                MagicMock(returncode=0, stdout="ok"),  # rm service file
+                MagicMock(returncode=0, stdout="ok"),  # rm rc.d symlinks
+            ]
+            ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
+            assert ok is True
+            assert mock_run.call_count == 11
+
+            # Проверка: disable и rm rc.d вызваны
+            calls = mock_run.call_args_list
+            disable_call = calls[8][0][0][-1]  # 9-й вызов (индекс 8)
+            rc_d_call = calls[10][0][0][-1]  # 11-й вызов (индекс 10)
+            assert "disable" in disable_call
+            assert "rc.d" in rc_d_call
 
 
 if __name__ == "__main__":
