@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/node", tags=["node"])
 
-# SSH_BASE дублируется из config/deployer.py (импорт невозможен — config не пакет)
+# SSH_BASE дублируется из config/deployer.py (импорт через relative path невозможен в FastAPI-роутерах)
 SSH_BASE = ["-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/tmp/nebula_known_hosts"]
 
 
@@ -29,7 +29,7 @@ async def get_node_system_info(node_name: str, request: Request):
 
     ssh_target = node_data.get("ssh_target", "")
     if not ssh_target:
-        return {"error": "no ssh_target"}
+        raise HTTPException(status_code=400, detail="no ssh_target")
 
     remote_host = ssh_target.split(":", 1)[0]
 
@@ -50,7 +50,7 @@ async def get_node_system_info(node_name: str, request: Request):
             timeout=10,
         )
         if r.returncode != 0:
-            return {"error": f"ssh failed: {r.stderr[:200]}"}
+            raise HTTPException(status_code=502, detail=f"ssh failed: {r.stderr[:200]}")
 
         info = {}
         for line in r.stdout.strip().split("\n"):
@@ -78,4 +78,4 @@ async def get_node_system_info(node_name: str, request: Request):
             "warnings": warnings,
         }
     except (subprocess.TimeoutExpired, OSError) as e:
-        return {"error": str(e)[:200]}
+        raise HTTPException(status_code=502, detail=str(e)[:200])

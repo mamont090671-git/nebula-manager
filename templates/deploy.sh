@@ -76,11 +76,11 @@ ARCH=$(uname -m)
 # printf '\001\000\000\000' | od -An -tu4 → 1 = LE, 16777216 = BE
 if [ "$ARCH" = "mips" ] || [ "$ARCH" = "mipsb" ]; then
     ENDIAN=$(printf '\001\000\000\000' | od -An -tu4 | tr -d ' ')
-    if [ "$ENDIAN" = "1" ]; then
-        ARCH=mipsel
-    else
-        ARCH=mips
-    fi
+    case "$ENDIAN" in
+        1)        ARCH=mipsel ;;
+        16777216) ARCH=mips ;;
+        *)        fail "endianness detection failed: '$ENDIAN' (od unsupported?)" ;;
+    esac
 fi
 
 case "$ARCH" in

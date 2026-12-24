@@ -122,7 +122,7 @@ def test_system_info_endpoint_no_root(client, config_with_ssh_node, monkeypatch)
 
 
 def test_system_info_endpoint_no_ssh_target(client):
-    """Endpoint returns error for node without ssh_target."""
+    """Endpoint returns 400 for node without ssh_target."""
     from api import repository
 
     config = {
@@ -144,11 +144,11 @@ def test_system_info_endpoint_no_ssh_target(client):
     repository.upsert_network("default", config)
 
     resp = client.get("/api/node/no-ssh-node/system-info")
-    assert resp.status_code == 200
+    assert resp.status_code == 400
     data = resp.json()
 
-    assert "error" in data
-    assert "no ssh_target" in data["error"]
+    assert "detail" in data
+    assert "no ssh_target" in data["detail"]
 
 
 def test_system_info_endpoint_node_not_found(client):
