@@ -401,9 +401,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
     openwrt_template_path = shared.TEMPLATES_DIR / "deploy-openwrt.sh"
     openwrt_template = openwrt_template_path.read_text(encoding="utf-8") if openwrt_template_path.exists() else None
 
-    windows_template_path = shared.TEMPLATES_DIR / "deploy-windows.ps1"
-    windows_template = windows_template_path.read_text(encoding="utf-8") if windows_template_path.exists() else None
-
     for node_name, node_data in gen_nodes.items():
         node_type = node_data.get("_node_type", "host")
         if node_type in NO_DEPLOY_TYPES:  # PHYSICAL_TYPES + phone — deploy.sh не нужен
@@ -441,14 +438,6 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
             script = script.replace("{{OLD_SERVICE_NAME}}", f"nebula-{shared.current_network()}")
             atomic_write_text(node_dir / "deploy-openwrt.sh", script, mode=0o755)
             node_dir.joinpath("deploy-openwrt.sh").chmod(0o755)
-
-        # Generate deploy-windows.ps1 (if template exists)
-        if windows_template:
-            script = windows_template.replace("{{NODE_NAME}}", node_name)
-            script = script.replace("{{NETWORK_NAME}}", net_name)
-            script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
-            script = script.replace("{{INLINE_CERTS}}", "$true" if node_data.get("inline_certs", False) else "$false")
-            atomic_write_text(node_dir / "deploy-windows.ps1", script)
 
     # Generate gateway-setup.sh для узлов-шлюзов (advertised_routes) — .
     # Генерируется для ВСЕХ узлов с advertised_routes (включая без ssh_target —

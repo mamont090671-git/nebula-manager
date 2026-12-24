@@ -125,14 +125,11 @@ nebula-manager supports multi-platform deployment:
 |----------|-------------|---------------|-------------------|
 | **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
 | **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
-| **Windows** | Windows Services | `deploy-windows.ps1` | `sc.exe` + `Start-Service` |
 
 The manager automatically detects the init system on the target node and selects the appropriate deploy script. For unsupported systems, deployment is refused with a suggestion for manual installation.
 
 **Binary compatibility:**
 - Linux binaries (linux-amd64, linux-arm64, etc.) work on OpenWrt (musl libc compatible)
-- Windows binaries (windows-amd64, windows-386) are used for Windows nodes
-- Deploy path for Windows: `C:\nebula\<network>\`
 
 ## Backups, Restore and Migrations
 

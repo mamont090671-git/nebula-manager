@@ -124,14 +124,11 @@ nebula-manager поддерживает мультиплатформенный �
 |-----------|--------------|---------------|---------------------|
 | **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
 | **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
-| **Windows** | Windows Services | `deploy-windows.ps1` | `sc.exe` + `Start-Service` |
 
 Менеджер автоматически определяет init-систему на целевом узле и выбирает appropriate скрипт деплоя. Для неподдерживаемых систем деплой отклоняется с предложением ручной установки.
 
 **Совместимость бинарников:**
 - Linux-бинарники (linux-amd64, linux-arm64 и т.д.) работают на OpenWrt (совместимы с musl libc)
-- Windows-бинарники (windows-amd64, windows-386) используются для узлов Windows
-- Путь деплоя для Windows: `C:\nebula\<network>\`
 
 ## Бэкапы, восстановление и миграции
 

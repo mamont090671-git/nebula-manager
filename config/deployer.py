@@ -39,7 +39,7 @@ def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
 def detect_init_system(host: str) -> str:
     """Детекция типа init-системы на узле.
 
-    Возвращает: 'systemd' | 'openwrt' | 'windows' | 'unknown'
+    Возвращает: 'systemd' | 'openwrt' | 'unknown'
     """
     cmd = """
     if [ -d /run/systemd/system ]; then
@@ -68,8 +68,6 @@ def _stop_service(host: str, node_name: str, init_system: str) -> bool:
         cmd = f"systemctl stop nebula-{node_name}.service"
     elif init_system == "openwrt":
         cmd = f"/etc/init.d/nebula-{node_name} stop"
-    elif init_system == "windows":
-        cmd = f'sc.exe stop "nebula-{node_name}"'
     else:
         return False
 
@@ -91,8 +89,6 @@ def _start_service(host: str, node_name: str, init_system: str) -> bool:
         cmd = f"systemctl start nebula-{node_name}.service"
     elif init_system == "openwrt":
         cmd = f"/etc/init.d/nebula-{node_name} start"
-    elif init_system == "windows":
-        cmd = f'sc.exe start "nebula-{node_name}"'
     else:
         return False
 
@@ -114,9 +110,6 @@ def _reload_service(host: str, node_name: str, init_system: str) -> bool:
         cmd = f"systemctl reload nebula-{node_name}.service"
     elif init_system == "openwrt":
         cmd = f"/etc/init.d/nebula-{node_name} reload"
-    elif init_system == "windows":
-        # Windows-сервисы не поддерживают reload → restart
-        cmd = f'sc.exe stop "nebula-{node_name}" && sc.exe start "nebula-{node_name}"'
     else:
         return False
 
@@ -347,8 +340,6 @@ class Deployer:
             script_name = "deploy.sh"
         elif init_system == "openwrt":
             script_name = "deploy-openwrt.sh"
-        elif init_system == "windows":
-            script_name = "deploy-windows.ps1"
         else:
             return {
                 "node": node_name,
@@ -420,7 +411,11 @@ class Deployer:
         # 2. Запуск detached — ошибку запуска (тунель умер) не считаем провалом.
         #    Staging НЕ удаляется (решение пользователя): каталог 0700, перезаписывается
         #    каждым деплоем, накопления нет.
-        launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
+        #    OpenWrt: bash нет (busybox ash) → sh; systemd: bash.
+        if init_system == "openwrt":
+            launch_cmd = f"setsid nohup sh {shlex.quote(remote_script)} &"
+        else:
+            launch_cmd = f"setsid nohup bash {shlex.quote(remote_script)} &"
         try:
             subprocess.run(
                 ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, launch_cmd],
