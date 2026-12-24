@@ -97,7 +97,7 @@ else
 fi
 
 for f in $required_files; do
-    [ -f "$SRC_DIR/$f" ] || fail "source file missing: $f (в $SRC_DIR)"
+    [ -f "$SRC_DIR/$f" ] || fail "source file missing: $f (in $SRC_DIR)"
 done
 
 # 3. Бинарники: скачивать только если на узле НЕТ версии ${NEBULA_VERSION}.
@@ -170,14 +170,10 @@ else
     chmod 0600 "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key" || fail "chmod {{NODE_NAME}}.key failed"
 fi
 
-# 6b. Владение каталога конфигурации: процесс nebula работает от пользователя nebula.
-# Файлы установлены от root — вернуть владение, иначе процесс не прочитает свой ключ 0600.
-# На OpenWrt пользователь nebula может не существовать — пропускаем chown если его нет.
-if id -u nebula >/dev/null 2>&1; then
-    chown -R nebula:nebula "$NEBULA_CONFIG_DIR" || log "WARNING: chown nebula:nebula failed (user may not exist)"
-else
-    log "WARNING: user 'nebula' not found, skipping chown (files remain owned by root)"
-fi
+# 6b. Права на каталог конфигурации.
+# procd-инстанс nebula работает от root (в init-скрипте нет procd_set_param user),
+# поэтому файлы остаются root-owned — root читает root-owned 0600 без проблем.
+# На OpenWrt пользователя nebula обычно нет; chown не нужен.
 chmod 0700 "$NEBULA_CONFIG_DIR"
 
 # 7. Создание procd init-скрипта
