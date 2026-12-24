@@ -4,6 +4,7 @@
 """
 
 import hashlib
+import logging
 import os
 import sys
 import time
@@ -92,6 +93,14 @@ def test_identity_test_mode(tokens_env, monkeypatch):
     monkeypatch.setenv("NEBULA_MANAGER_TEST_MODE", "1")
     ident = sec.resolve_identity({})
     assert ident == {"role": "super", "network": None}
+
+
+def test_test_mode_startup_warning(caplog, monkeypatch):
+    """TEST_MODE=1 → при старте (lifespan) логируется предупреждение об отключённой аутентификации."""
+    monkeypatch.setenv("NEBULA_MANAGER_TEST_MODE", "1")
+    with caplog.at_level(logging.WARNING), TestClient(app):
+        pass
+    assert "NEBULA_MANAGER_TEST_MODE" in caplog.text
 
 
 def test_identity_no_auth_configured(monkeypatch):

@@ -73,6 +73,13 @@ from config.server_config import get_host, get_port  # noqa: E402
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup/shutdown hooks."""
+    # TEST_MODE обходит аутентификацию (identity=super во всех запросах) —
+    # делаем обход видимым: тихий skip auth без сигнала в логе недопустим.
+    if os.environ.get("NEBULA_MANAGER_TEST_MODE") == "1":
+        logger.warning(
+            "NEBULA_MANAGER_TEST_MODE=1 — аутентификация ОТКЛЮЧЕНА: "
+            "все запросы выполняются как супер-админ. Не включайте на боевом сервере."
+        )
     # Ensure token exists
     ensure_initial_token()
     from config.security import _refresh_token_vars
