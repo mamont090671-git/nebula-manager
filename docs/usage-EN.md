@@ -93,6 +93,13 @@ Result: `{"ok": true, "ca_dir": "...", "encrypted": true}`
 
 ### 5. Deploy
 
+> **Mandatory prerequisites for deploying from the UI** (`/api/deploy/push`, the «D» button / `/api/deploy/deploy-single`):
+> 1. **`ssh_target` — ROOT only**: format `root@<ip>` (e.g. `root@85.140.x.x`). `deploy.sh` on the node checks `id -u` == 0; **a regular user will NOT work — the script exits immediately with «ERROR: запустите от root» and nothing gets installed**.
+> 2. **The program does NOT prompt for a password**: `ssh`/`scp` are invoked non-interactively, so passwordless SSH access (key/agent/certificate) must already be set up on the manager host.
+> 3. **«launched» ≠ «deployed»**: the deploy is fire-and-forget — the manager reports success without checking the result on the node. If `ssh_target` is a regular user, the deploy fails silently (no warning from the program). Verify on the node: the nebula service or `/run/nebula-deploy-status`.
+>
+> Without an `ssh_target` the node is skipped (`no ssh_target`); without SSH access the deploy fails with a connection error (`prep <host>: Connection refused`, `scp ...`).
+
 #### Deploy to all nodes
 ```bash
 # Dry-run
