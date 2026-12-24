@@ -1,6 +1,6 @@
 # Architecture
 
-🌐 **Language:** [Русский](architecture.md) | English · [README](../README.md)
+**Language:** [Русский](architecture.md) | English · [README](../README.md)
 
 > Project structure, configuration, security, write locking.
 

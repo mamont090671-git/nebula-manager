@@ -1,6 +1,6 @@
 # Multiple Networks and RBAC
 
-🌐 **Language:** [Русский](multi-network.md) | English · [README](../README.md)
+**Language:** [Русский](multi-network.md) | English · [README](../README.md)
 
 > Network isolation, roles, ACL, scoping, storage, migrations.
 
@@ -55,5 +55,5 @@ The generator builds `firewall.inbound` for each node's config from its services
 - **Shared groups alone no longer grant access** — the "all to all" fix: access is granted only by service groups (service → port), the admin rule and explicit access links (map, explicit mode). Nodes without matching service groups are isolated (Nebula firewall: default deny).
 - **Lighthouse:** the Nebula protocol (discovery/handshake) runs over UDP listen.port on the public interface and is not covered by firewall rules; web ports 80/443 are not part of the Nebula protocol and are no longer opened. Non-admin nodes have no access to the lighthouse. **ADMIN-NETWORK lighthouse (network ≠ default)** is the super-admin's machine: the `group: admin → any` rule is NOT generated for it, only an ICMP rule (`proto: icmp`) is generated instead of inbound access — the network admin pings the lighthouse but has no access to its ports (UI mirror: «ping only», the access-grant section is hidden).
 - **Outbound is not filtered** (allow-any) — access control happens on the receiving side.
-- ⚠️ **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
+- **Breaking change:** before ACL was enabled, inbound was allow-all on every node. After deploying the new configs, connections between nodes without shared groups will stop working.
 - Default: a node without groups gets its certificate signed with group `home` (for identification), but this grants no access — set services and service groups.

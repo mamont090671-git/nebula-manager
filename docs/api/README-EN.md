@@ -2,7 +2,7 @@
 
 Server: `http://127.0.0.1:3000`
 
-🌐 **[Russian version](README.md)** | English
+**[Russian version](README.md)** | English
 
 ## Table of Contents
 

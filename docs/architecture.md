@@ -1,6 +1,6 @@
 # Архитектура
 
-🌐 **Язык:** Русский | [English](architecture-EN.md) · [README](../README.md)
+**Язык:** Русский | [English](architecture-EN.md) · [README](../README.md)
 
 > Структура проекта, конфигурация, безопасность, блокировка записи.
 
