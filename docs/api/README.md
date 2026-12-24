@@ -1146,3 +1146,38 @@ curl http://127.0.0.1:3000/api/ping
 </details>
 
 ---
+<details id="get-node-system-info">
+<summary>GET `/api/node/{name}/system-info`</summary>
+
+Детекция информации об ОС узла через SSH: версия ОС, архитектура, init-система, наличие root-доступа.
+
+```bash
+curl -H "X-API-Token: <token>" http://127.0.0.1:3000/api/node/my-node/system-info
+```
+
+**Response `200 OK`:**
+```json
+{
+  "os": "Ubuntu 24.04.1 LTS",
+  "arch": "x86_64",
+  "init_system": "systemd",
+  "supported": true,
+  "has_root": true,
+  "warnings": []
+}
+```
+
+**Поля:**
+- `os` — версия ОС из `/etc/os-release` (PRETTY_NAME) или `uname -s`
+- `arch` — архитектура ЦП (`uname -m`)
+- `init_system` — `systemd` | `openwrt` | `unknown`
+- `supported` — поддерживается ли деплой (`systemd` или `openwrt`)
+- `has_root` — есть ли root-доступ (`id -u == 0`)
+- `warnings` — предупреждения (пустой массив если всё ок)
+
+**Response `404`:** узел не найден или конфиг сети не загружен  
+**Response `200` с `{"error": "..."}`:** нет `ssh_target` у узла или ошибка SSH
+
+</details>
+
+---
