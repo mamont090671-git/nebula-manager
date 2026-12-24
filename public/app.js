@@ -1575,15 +1575,15 @@ function renderAccessPanel() {
   };
 }
 
-// System info cache (browser memory)
+// Кэш системной информации (в памяти браузера)
 window.systemInfoCache = window.systemInfoCache || {};
 
-// Load system info for node
+// Загрузка системной информации узла
 async function loadSystemInfo(nodeName) {
   const infoDiv = document.getElementById('system-info-loading');
   if (!infoDiv) return;
 
-  // Check cache first
+  // Проверка кэша сначала
   if (window.systemInfoCache[nodeName]) {
     renderSystemInfo(infoDiv, window.systemInfoCache[nodeName]);
     return;
@@ -1598,7 +1598,7 @@ async function loadSystemInfo(nodeName) {
       return;
     }
 
-    // Cache the result
+    // Кэширование результата
     window.systemInfoCache[nodeName] = data;
     renderSystemInfo(infoDiv, data);
   } catch (e) {
@@ -1606,7 +1606,7 @@ async function loadSystemInfo(nodeName) {
   }
 }
 
-// Render system info
+// Рендер системной информации
 function renderSystemInfo(container, data) {
   const warnings = data.warnings && data.warnings.length > 0
     ? '<div style="color: var(--red); margin-top: 8px;">' + data.warnings.map(w => 'WARNING: ' + esc(w)).join('<br>') + '</div>'
@@ -2574,7 +2574,7 @@ async function removeNebulaFromNode(nodeId) {
     });
     if (res.ok) {
       showStatus('Nebula removed ✓', true);
-      // Invalidate system info cache after remove (node may have changed)
+      // Инвалидация кэша системной информации после удаления (узел мог измениться)
       delete window.systemInfoCache[n.label];
       loadMap();
     } else {
@@ -2678,7 +2678,7 @@ async function deployNebulaFromNode(nodeId) {
     if (res.ok) {
       const data = await res.json();
       showStatus(`Deploy OK: ${n.label} ✓`, true);
-      // Invalidate system info cache after deploy (node may have changed)
+      // Инвалидация кэша системной информации после деплоя (узел мог измениться)
       delete window.systemInfoCache[n.label];
       loadMap();
     } else {

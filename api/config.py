@@ -391,13 +391,13 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         except Exception as e:
             generated["errors"].append(f"host {host_name}: {e}")
 
-    # Generate deploy.sh
+    # Генерация deploy.sh
     template_path = shared.TEMPLATES_DIR / "deploy.sh"
     if not template_path.exists():
         raise HTTPException(status_code=500, detail="deploy.sh template not found")
     deploy_script_template = template_path.read_text(encoding="utf-8")
 
-    # Templates for other platforms
+    # Шаблоны для других платформ
     openwrt_template_path = shared.TEMPLATES_DIR / "deploy-openwrt.sh"
     openwrt_template = openwrt_template_path.read_text(encoding="utf-8") if openwrt_template_path.exists() else None
 
@@ -415,11 +415,9 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         remote_base = node_remote_dir(net_name)
         remote_base_q = shlex.quote(remote_base)
 
-        # Determine platform and select template
-        # For now, we generate all templates; deployer.py will pick the right one based on detection
-        # In future, we could detect platform from node metadata if available
+        # Генерируются все шаблоны; deployer.py выбирает нужный по детекции init-системы
 
-        # Generate deploy.sh (systemd)
+        # Генерация deploy.sh (systemd)
         script = deploy_script_template.replace("{{NODE_NAME}}", node_name)
         script = script.replace("{{REMOTE_DIR}}", remote_base_q)
         script = script.replace("{{NEBULA_VERSION}}", NEBULA_VERSION)
@@ -429,7 +427,7 @@ def _generate_configs_impl(body: dict, is_net_admin: bool = False) -> dict:
         atomic_write_text(node_dir / "deploy.sh", script, mode=0o755)
         node_dir.joinpath("deploy.sh").chmod(0o755)
 
-        # Generate deploy-openwrt.sh (if template exists)
+        # Генерация deploy-openwrt.sh (если шаблон существует)
         if openwrt_template:
             script = openwrt_template.replace("{{NODE_NAME}}", node_name)
             script = script.replace("{{REMOTE_DIR}}", remote_base_q)
