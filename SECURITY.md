@@ -42,6 +42,9 @@ require physical access or social engineering.
 ## Security-sensitive areas
 
 Reports are especially valuable around firewall/access-rule generation
-(`config/generator.py`), token authentication and RBAC (`api/tokens.py`), and
-the SSH deploy path (`api/deploy.py`) — a logic error in any of these can
-open or break network access.
+(`config/generator.py`), token authentication and RBAC (`config/security.py`
+`resolve_identity`, `main.py` `_SERVER_ONLY_PREFIXES`, `api/shared.py`
+`is_network_admin`, `api/tokens.py` token CRUD), and the SSH deploy path
+(`config/deployer.py`: `deploy_configs`, `stage_and_launch`, `remove_nebula`,
+exposed through the `api/deploy.py` endpoints) — a logic error in any of these
+can open or break network access.
