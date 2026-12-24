@@ -117,6 +117,23 @@ Server: `http://127.0.0.1:3000`. The API token is generated on first run and wri
 | Gateway node and nodes without SSH: OS setup on deploy, gateway-setup.sh, archive automation | [docs/gateway-EN.md](docs/gateway-EN.md) |
 | REST API: all 46 endpoints | [docs/api/README-EN.md](docs/api/README-EN.md) |
 
+## Supported Platforms
+
+nebula-manager supports multi-platform deployment:
+
+| Platform | Init System | Deploy Script | Service Management |
+|----------|-------------|---------------|-------------------|
+| **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
+| **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
+| **Windows** | Windows Services | `deploy-windows.ps1` | `sc.exe` + `Start-Service` |
+
+The manager automatically detects the init system on the target node and selects the appropriate deploy script. For unsupported systems, deployment is refused with a suggestion for manual installation.
+
+**Binary compatibility:**
+- Linux binaries (linux-amd64, linux-arm64, etc.) work on OpenWrt (musl libc compatible)
+- Windows binaries (windows-amd64, windows-386) are used for Windows nodes
+- Deploy path for Windows: `C:\nebula\<network>\`
+
 ## Backups, Restore and Migrations
 
 Network state lives in a SQLite database — `nebula.db` in the state directory (the project root by default; override with `NEBULA_MANAGER_DATA_DIR`) — the single source of truth for all networks, nodes, links, and network admin tokens. The YAML files (`config-nebula.yaml`, `networks/*.yaml`) are no longer created: the DB is the only storage and input, and the YAML export (`GET /api/config/export`) is rendered on the fly from the DB (no file on disk), so editing YAML by hand has no effect — edit through the UI/API. `.env` holds the API token, CA passphrase, and flags.

@@ -116,6 +116,23 @@ git clone https://github.com/mamont090671-git/nebula-manager && cd nebula-manage
 | Узел-шлюз и узлы без SSH: ОС-настройка при деплое, gateway-setup.sh, архивная автоматизация | [docs/gateway.md](docs/gateway.md) |
 | REST API: все 46 эндпоинтов | [docs/api/README.md](docs/api/README.md) |
 
+## Поддерживаемые платформы
+
+nebula-manager поддерживает мультиплатформенный деплой:
+
+| Платформа | Init-система | Скрипт деплоя | Управление сервисом |
+|-----------|--------------|---------------|---------------------|
+| **Linux (Debian/Ubuntu/Fedora/Arch)** | systemd | `deploy.sh` | `systemctl` |
+| **OpenWrt** | procd | `deploy-openwrt.sh` | `/etc/init.d/` + `service` |
+| **Windows** | Windows Services | `deploy-windows.ps1` | `sc.exe` + `Start-Service` |
+
+Менеджер автоматически определяет init-систему на целевом узле и выбирает appropriate скрипт деплоя. Для неподдерживаемых систем деплой отклоняется с предложением ручной установки.
+
+**Совместимость бинарников:**
+- Linux-бинарники (linux-amd64, linux-arm64 и т.д.) работают на OpenWrt (совместимы с musl libc)
+- Windows-бинарники (windows-amd64, windows-386) используются для узлов Windows
+- Путь деплоя для Windows: `C:\nebula\<network>\`
+
 ## Бэкапы, восстановление и миграции
 
 Состояние сети хранится в базе SQLite — `nebula.db` в каталоге состояния (по умолчанию — корень проекта; override через `NEBULA_MANAGER_DATA_DIR`) — единственный источник истины для всех сетей, узлов, связей и токенов админов сетей. YAML-файлы (`config-nebula.yaml`, `networks/*.yaml`) больше НЕ создаются: БД — единственное хранилище и вход, а YAML-экспорт (`GET /api/config/export`) рендерится на лету из БД (файл на диске не появляется), поэтому ручная правка YAML на состояние не влияет — правьте через UI/API. `.env` хранит API-токен, CA-passphrase и флаги.
