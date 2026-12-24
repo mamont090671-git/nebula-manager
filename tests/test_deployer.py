@@ -176,8 +176,9 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            # prep ssh проходит, scp архива падает
+            # detect_init_system проходит, prep ssh проходит, scp архива падает
             mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
                 MagicMock(returncode=0),  # prep ssh (mkdir 0700 + chmod legacy)
                 MagicMock(returncode=1, stderr="Connection refused"),  # scp archive
             ]
@@ -191,11 +192,15 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            mock_run.return_value = MagicMock(returncode=255, stderr="Connection refused")
+            # detect_init_system проходит, prep ssh падает
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=255, stderr="Connection refused"),  # prep ssh
+            ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is False
             assert "prep" in res["message"].lower()
-            assert mock_run.call_count == 1  # только prep, без scp
+            assert mock_run.call_count == 2  # detect + prep, без scp
 
     def test_prep_root_check_is_first(self, deployer, node_files):
         """prep-команда начинается с root-check (id -u == 0) ПЕРЕД mkdir/scp:
@@ -206,10 +211,18 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            mock_run.return_value = MagicMock(returncode=0)
+            # detect_init_system + prep ssh + scp archive + scp script + launch
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=0),  # prep ssh
+                MagicMock(returncode=0),  # scp archive
+                MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # launch
+            ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is True
-            prep = " ".join(mock_run.call_args_list[0].args[0])
+            # prep — это ВТОРОЙ вызов (после detect_init_system)
+            prep = " ".join(mock_run.call_args_list[1].args[0])
             assert "id -u" in prep
             assert prep.index("id -u") < prep.index("mkdir -p")
             assert "requires root" in prep
@@ -220,7 +233,9 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
+            # detect + prep + scp archive + scp script + launch (timeout)
             mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
                 MagicMock(returncode=0),  # prep ssh
                 MagicMock(returncode=0),  # scp archive
                 MagicMock(returncode=0),  # scp script
@@ -236,29 +251,39 @@ class TestStageAndLaunch:
             patch("config.deployer.PROJECT_DIR", node_files),
             patch("subprocess.run") as mock_run,
         ):
-            mock_run.return_value = MagicMock(returncode=0)
+            # detect + prep + scp archive + scp script + launch
+            mock_run.side_effect = [
+                MagicMock(returncode=0, stdout="systemd\n"),  # detect_init_system
+                MagicMock(returncode=0),  # prep ssh
+                MagicMock(returncode=0),  # scp archive
+                MagicMock(returncode=0),  # scp script
+                MagicMock(returncode=0),  # launch
+            ]
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is True
             calls = mock_run.call_args_list
-            # 1-й вызов: prep ssh с mkdir -p + chmod 0700 staging-каталога
-            prep = " ".join(calls[0].args[0])
+            # 0-й вызов: detect_init_system
             assert calls[0].args[0][0] == "ssh"
+            assert "openwrt_release" in " ".join(calls[0].args[0])
+            # 1-й вызов: prep ssh с mkdir -p + chmod 0700 staging-каталога
+            prep = " ".join(calls[1].args[0])
+            assert calls[1].args[0][0] == "ssh"
             assert "mkdir -p /tmp/nebula-stage-n1" in prep
             assert "chmod 0700 /tmp/nebula-stage-n1" in prep
             # prep чинит СТАРЫЕ плоские файлы прошлых деплоев (chmod 0600, не удаление)
             assert "chmod 0600 /tmp/nebula-n1.tar.gz /tmp/nebula-deploy-n1.sh" in prep
             # 2-3-й вызовы: scp архива и скрипта ВНУТРИ staging-каталога
-            scp_arch = " ".join(calls[1].args[0])
-            scp_script = " ".join(calls[2].args[0])
-            assert calls[1].args[0][0] == "scp"
-            assert "h:/tmp/nebula-stage-n1/n1.tar.gz" in scp_arch
+            scp_arch = " ".join(calls[2].args[0])
+            scp_script = " ".join(calls[3].args[0])
             assert calls[2].args[0][0] == "scp"
+            assert "h:/tmp/nebula-stage-n1/n1.tar.gz" in scp_arch
+            assert calls[3].args[0][0] == "scp"
             assert "h:/tmp/nebula-stage-n1/deploy.sh" in scp_script
             # архив НЕ в плоском /tmp/nebula-n1.tar.gz
             assert "h:/tmp/nebula-n1.tar.gz" not in scp_arch
             # 4-й вызов: launch из staging-каталога, БЕЗ удаления (решение пользователя D2)
-            launch = " ".join(calls[3].args[0])
-            assert calls[3].args[0][0] == "ssh"
+            launch = " ".join(calls[4].args[0])
+            assert calls[4].args[0][0] == "ssh"
             assert "bash /tmp/nebula-stage-n1/deploy.sh" in launch
             assert "rm -rf" not in launch
             assert "rm -f" not in launch
@@ -268,9 +293,12 @@ class TestStageAndLaunch:
         empty = tmp_path / "output" / "n1"
         empty.mkdir(parents=True)
         with patch("config.deployer.PROJECT_DIR", tmp_path), patch("subprocess.run") as mock_run:
+            # detect_init_system вызывается, но archive/script не найдены
+            mock_run.return_value = MagicMock(returncode=0, stdout="systemd\n")
             res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
             assert res["launched"] is False
-            mock_run.assert_not_called()
+            # detect_init_system вызван (1 раз), но prep/scp не вызваны
+            assert mock_run.call_count == 1
 
 
 class TestWaveOrder:

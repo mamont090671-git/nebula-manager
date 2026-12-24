@@ -36,6 +36,32 @@ def _wave_of(node_name: str, node_data: dict, is_lighthouse: bool) -> int:
     return 1
 
 
+def detect_init_system(host: str) -> str:
+    """Детекция типа init-системы на узле.
+
+    Возвращает: 'systemd' | 'openwrt' | 'windows' | 'unknown'
+    """
+    cmd = """
+    if [ -d /run/systemd/system ]; then
+        echo "systemd"
+    elif [ -f /etc/openwrt_release ]; then
+        echo "openwrt"
+    else
+        echo "unknown"
+    fi
+    """
+    try:
+        r = subprocess.run(
+            ["ssh", *SSH_BASE, "-o", "ConnectTimeout=10", host, cmd],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        return r.stdout.strip() if r.returncode == 0 else "unknown"
+    except (subprocess.TimeoutExpired, OSError):
+        return "unknown"
+
+
 class Deployer:
     """Деплой конфигов Nebula на удалённые сервера."""
 
@@ -244,19 +270,44 @@ class Deployer:
         Ошибка prep/scp (узел недоступен) → launched=False.
         Ошибка запуска (тунель умер вместе с командой) → НЕ провал.
         """
+        # 0. Детекция типа init-системы
+        init_system = detect_init_system(host)
+        logger.info(f"Deploy {node_name}: detected init system = {init_system}")
+
+        if init_system == "unknown":
+            return {
+                "node": node_name,
+                "launched": False,
+                "message": f"unsupported init system on {host} — manual installation required",
+            }
+
+        # Выбор шаблона деплой-скрипта в зависимости от типа системы
+        if init_system == "systemd":
+            script_name = "deploy.sh"
+        elif init_system == "openwrt":
+            script_name = "deploy-openwrt.sh"
+        elif init_system == "windows":
+            script_name = "deploy-windows.ps1"
+        else:
+            return {
+                "node": node_name,
+                "launched": False,
+                "message": f"unknown init system type: {init_system}",
+            }
+
         node_dir = (Path(output_root) if output_root else PROJECT_DIR / "output") / node_name
         archive = node_dir / f"{node_name}.tar.gz"
-        script = node_dir / "deploy.sh"
+        script = node_dir / script_name
         if not archive.is_file() or not script.is_file():
             return {
                 "node": node_name,
                 "launched": False,
-                "message": f"archive or deploy.sh not found in {node_dir} — run generate first",
+                "message": f"archive or {script_name} not found in {node_dir} — run generate first",
             }
 
         stage_dir = f"/tmp/nebula-stage-{node_name}"
         remote_archive = f"{stage_dir}/{node_name}.tar.gz"
-        remote_script = f"{stage_dir}/deploy.sh"
+        remote_script = f"{stage_dir}/{script_name}"
         legacy_files = (f"/tmp/nebula-{node_name}.tar.gz", f"/tmp/nebula-deploy-{node_name}.sh")
 
         # 0. prep: приватный 0700 staging-каталог + chmod 0600 старых плоских файлов
