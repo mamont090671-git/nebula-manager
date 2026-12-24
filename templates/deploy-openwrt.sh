@@ -8,7 +8,8 @@
 #   manual — пользователь распаковал архив и выполняет: sh deploy-openwrt.sh (из распакованной папки)
 
 NODE_NAME="{{NODE_NAME}}"
-NEBULA_DIR="{{REMOTE_DIR}}"
+NEBULA_DIR="/usr/sbin"
+NEBULA_CONFIG_DIR="{{REMOTE_DIR}}"
 NEBULA_VERSION="{{NEBULA_VERSION}}"
 INLINE_CERTS={{INLINE_CERTS}}
 TMP=/tmp/nebula-deploy-$$
@@ -143,33 +144,33 @@ if [ -f "/etc/init.d/{{OLD_SERVICE_NAME}}" ] && [ "{{OLD_SERVICE_NAME}}" != "neb
     log "migration: old service {{OLD_SERVICE_NAME}} removed"
 fi
 
-# 5. Установка: при свежем скачивании — чистое удаление старого.
+# 5. Установка бинарников в /usr/sbin: при свежем скачивании — чистое удаление старых.
 #    При SKIP_DL бинарники узла не трогаем, конфиг перезаписывается шагом 6.
-[ -n "$NEBULA_DIR" ] || fail "empty NEBULA_DIR"
 mkdir -p "$NEBULA_DIR"
+mkdir -p "$NEBULA_CONFIG_DIR"
 if [ "$SKIP_DL" = "0" ]; then
-    rm -rf "${NEBULA_DIR:?}"/*
+    rm -f "$NEBULA_DIR/nebula" "$NEBULA_DIR/nebula-cert"
     install -m 0755 "$TMP/nebula" "$TMP/nebula-cert" "$NEBULA_DIR/"
 fi
 
 # 6. Новые config/ca/crt/key из источника.
 if [ "$INLINE_CERTS" = "true" ]; then
-    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
+    install -m 0600 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml"
 else
-    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_DIR/config.yaml"
-    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_DIR/ca.crt"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_DIR/{{NODE_NAME}}.crt"
-    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_DIR/{{NODE_NAME}}.key"
+    install -m 0644 "$SRC_DIR/config.yaml" "$NEBULA_CONFIG_DIR/config.yaml"
+    install -m 0644 "$SRC_DIR/ca.crt" "$NEBULA_CONFIG_DIR/ca.crt"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.crt" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.crt"
+    install -m 0600 "$SRC_DIR/{{NODE_NAME}}.key" "$NEBULA_CONFIG_DIR/{{NODE_NAME}}.key"
 fi
 
-# 6b. Владение каталогом узла: процесс nebula работает от пользователя nebula.
+# 6b. Владение каталога конфигурации: процесс nebula работает от пользователя nebula.
 # Файлы установлены от root — вернуть владение, иначе процесс не прочитает свой ключ 0600.
 if ! id -u nebula >/dev/null 2>&1; then
     # OpenWrt: создаём пользователя через adduser (если ещё нет)
     adduser -DH -s /bin/false nebula 2>/dev/null || true
 fi
-chown -R nebula:nebula "$NEBULA_DIR"
-chmod 0700 "$NEBULA_DIR"
+chown -R nebula:nebula "$NEBULA_CONFIG_DIR"
+chmod 0700 "$NEBULA_CONFIG_DIR"
 
 # 7. Создание procd init-скрипта
 cat > "/etc/init.d/nebula-$NODE_NAME" <<'INITEOF'
@@ -181,7 +182,7 @@ STOP=01
 
 start_service() {
     procd_open_instance
-    procd_set_param command {{REMOTE_DIR}}/nebula -config {{REMOTE_DIR}}/config.yaml
+    procd_set_param command /usr/sbin/nebula -config {{REMOTE_DIR}}/config.yaml
     procd_set_param respawn
     procd_set_param stdout 1
     procd_set_param stderr 1
@@ -203,5 +204,5 @@ chmod +x "/etc/init.d/nebula-$NODE_NAME"
 [ "$MODE" = "push" ] && rm -rf "$TMP"
 
 # 10. Итог
-log "OK node=$NODE_NAME version=v${NEBULA_VERSION} dir=$NEBULA_DIR service=nebula-$NODE_NAME"
+log "OK node=$NODE_NAME version=v${NEBULA_VERSION} bin=$NEBULA_DIR config=$NEBULA_CONFIG_DIR service=nebula-$NODE_NAME"
 echo "OK $(date -u +%FT%TZ) node=$NODE_NAME" >> /var/run/nebula-deploy-status
