@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from config.generator import ConfigGenerator, run_ca_cmd
+from config.generator import TEMPLATE_PATH, ConfigGenerator, run_ca_cmd
 
 
 class TestRunCaCmd:
@@ -38,8 +38,7 @@ class TestConfigGenerator:
 
     @pytest.fixture
     def template(self):
-        gen = ConfigGenerator()
-        return gen.load_template()
+        return TEMPLATE_PATH.read_text(encoding="utf-8")
 
     @pytest.fixture
     def lighthouses(self):
@@ -69,14 +68,6 @@ class TestConfigGenerator:
                 "port": "0",
             },
         }
-
-    def test_load_template(self, generator):
-        """Шаблон должен загружаться."""
-        template = generator.load_template()
-        assert template
-        assert "{{HOST_NAME}}" in template
-        assert "{{AM_RELAY}}" in template
-        assert "{{USE_RELAYS}}" in template
 
     def test_build_static_host_map_for_client(self, generator, lighthouses):
         """static_host_map для клиента должен содержать все lighthouse."""
@@ -169,17 +160,6 @@ class TestConfigGenerator:
     def test_build_relays_empty(self, generator):
         result = generator.build_relays_servers([])
         # Возвращает None когда нет relay-серверов
-        assert result is None
-
-    def test_inline_ca_block(self, generator):
-        ca_pem = "-----BEGIN CERTIFICATE-----\ntest\n-----END CERTIFICATE-----"
-        result = generator.build_inline_ca_block(ca_pem)
-        assert result is not None
-        assert "ca: |" in result
-        assert "test" in result
-
-    def test_inline_ca_empty(self, generator):
-        result = generator.build_inline_ca_block("")
         assert result is None
 
     def test_render_lighthouse_config(self, generator, template, lighthouses):
@@ -417,8 +397,7 @@ class TestTemplatePlaceholders:
 
     @pytest.fixture
     def template(self):
-        gen = ConfigGenerator()
-        return gen.load_template()
+        return TEMPLATE_PATH.read_text(encoding="utf-8")
 
     @pytest.fixture
     def lighthouses(self):
@@ -466,7 +445,7 @@ class TestPkiRemoteDir:
 
     @pytest.fixture
     def template(self):
-        return ConfigGenerator().load_template()
+        return TEMPLATE_PATH.read_text(encoding="utf-8")
 
     def test_node_remote_dir_helper(self):
         from config.generator import node_remote_dir
@@ -609,7 +588,7 @@ class TestInlineCerts:
 
     @pytest.fixture
     def template(self):
-        return ConfigGenerator().load_template()
+        return TEMPLATE_PATH.read_text(encoding="utf-8")
 
     @pytest.fixture
     def pem_dir(self, tmp_path):

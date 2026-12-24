@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import api.shared  # noqa: E402
-from config.generator import ConfigGenerator  # noqa: E402
+from config.generator import TEMPLATE_PATH, ConfigGenerator  # noqa: E402
 from config.validator import ConfigValidator  # noqa: E402
 from main import app  # noqa: E402
 
@@ -56,7 +56,7 @@ def generator():
 
 @pytest.fixture
 def template(generator):
-    return generator.load_template()
+    return TEMPLATE_PATH.read_text(encoding="utf-8")
 
 
 # ── валидатор ────────────────────────────────────────────────────

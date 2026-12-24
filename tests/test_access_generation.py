@@ -10,7 +10,7 @@
 import pytest
 import yaml
 
-from config.generator import ConfigGenerator
+from config.generator import TEMPLATE_PATH, ConfigGenerator
 
 
 @pytest.fixture
@@ -182,7 +182,7 @@ class TestRenderConfigAccessLinks:
         }
 
     def test_no_incoming_links_service_mode(self, gen):
-        template = gen.load_template()
+        template = TEMPLATE_PATH.read_text(encoding="utf-8")
         lighthouses = self._lh()
         node = {
             "groups": "user",
@@ -198,7 +198,7 @@ class TestRenderConfigAccessLinks:
         assert any(r.get("group") == "admin" for r in inbound)
 
     def test_incoming_links_switch_to_explicit_mode(self, gen):
-        template = gen.load_template()
+        template = TEMPLATE_PATH.read_text(encoding="utf-8")
         lighthouses = self._lh()
         node_b = {"groups": "web", "nebula_ip": {"ipv4": "192.168.10.2/24"}, "port": "4242"}
         node_a = {"groups": "home", "nebula_ip": {"ipv4": "192.168.10.3/24"}, "port": "4242"}

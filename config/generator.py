@@ -114,13 +114,6 @@ def _norm_services(services) -> list[dict]:
 class ConfigGenerator:
     """Генератор конфигов Nebula из templates/config.yaml."""
 
-    def load_template(self) -> str:
-        """Загрузить шаблон конфига."""
-        if not TEMPLATE_PATH.exists():
-            raise FileNotFoundError(f"Template not found: {TEMPLATE_PATH}")
-        with open(TEMPLATE_PATH, encoding="utf-8") as f:
-            return f.read()
-
     def build_static_host_map_for_client(self, lighthouses: dict) -> str:
         """Строит static_host_map для клиента."""
         lines = ["static_host_map:"]
@@ -176,15 +169,6 @@ class ConfigGenerator:
         lines = []
         for ip in relay_servers_list:
             lines.append(f"    - {ip}")
-        return "\n".join(lines)
-
-    def build_inline_ca_block(self, ca_pem: str) -> str | None:
-        """Строит pki.ca секцию с inline PEM."""
-        if not ca_pem:
-            return None
-        lines = ["ca: |"]
-        for line in ca_pem.split("\n"):
-            lines.append(f"  {line}")
         return "\n".join(lines)
 
     def build_inline_pem_block(self, field: str, pem: str, base_indent: str = "  ") -> str:
