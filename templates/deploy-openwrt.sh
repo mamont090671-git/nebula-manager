@@ -1,4 +1,4 @@
-#!/bin/sh /etc/rc.common
+#!/bin/sh
 # nebula-deploy — исполняется ЛОКАЛЬНО на узле OpenWrt.
 # Генерируется nebula-manager для узла {{NODE_NAME}}. Не редактировать вручную.
 #
@@ -60,16 +60,20 @@ fail() {
 # 1. Архитектура узла — ЛОКАЛЬНО
 ARCH=$(uname -m)
 case "$ARCH" in
-    x86_64)     NA=linux-amd64 ;;
-    aarch64)    NA=linux-arm64 ;;
-    armv7l)     NA=linux-arm-7 ;;
-    armv6l)     NA=linux-arm-6 ;;
-    armv5l)     NA=linux-arm-5 ;;
-    i686|i386)  NA=linux-386 ;;
-    mips)       NA=linux-mips ;;
-    mipsel)     NA=linux-mipsle ;;
-    mips64)     NA=linux-mips64 ;;
-    mips64el)   NA=linux-mips64le ;;
+    x86_64)        NA=linux-amd64 ;;
+    aarch64)       NA=linux-arm64 ;;
+    armv7l)        NA=linux-arm-7 ;;
+    armv6l)        NA=linux-arm-6 ;;
+    armv5l)        NA=linux-arm-5 ;;
+    armhf)         NA=linux-arm-7 ;;
+    i686|i386)     NA=linux-386 ;;
+    mips)          NA=linux-mips ;;
+    mipsel)        NA=linux-mipsle ;;
+    mips64)        NA=linux-mips64 ;;
+    mips64el)      NA=linux-mips64le ;;
+    mipsb)         NA=linux-mips ;;
+    riscv64)       NA=linux-riscv64 ;;
+    loongarch64)   NA=linux-loong64 ;;
     *) fail "unsupported arch $ARCH" ;;
 esac
 
@@ -158,7 +162,7 @@ chmod 0700 "$NEBULA_DIR"
 
 # 7. Создание procd init-скрипта
 cat > "/etc/init.d/nebula-$NODE_NAME" <<'INITEOF'
-#!/bin/sh /etc/rc.common
+#!/bin/sh
 
 USE_PROCD=1
 START=99

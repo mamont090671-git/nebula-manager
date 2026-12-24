@@ -2574,6 +2574,8 @@ async function removeNebulaFromNode(nodeId) {
     });
     if (res.ok) {
       showStatus('Nebula removed ✓', true);
+      // Invalidate system info cache after remove (node may have changed)
+      delete window.systemInfoCache[n.label];
       loadMap();
     } else {
       const err = await res.json().catch(() => ({}));
@@ -2676,6 +2678,8 @@ async function deployNebulaFromNode(nodeId) {
     if (res.ok) {
       const data = await res.json();
       showStatus(`Deploy OK: ${n.label} ✓`, true);
+      // Invalidate system info cache after deploy (node may have changed)
+      delete window.systemInfoCache[n.label];
       loadMap();
     } else {
       const err = await res.json().catch(() => ({}));
