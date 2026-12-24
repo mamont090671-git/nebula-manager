@@ -279,3 +279,28 @@ def test_reload_service_returns_true_on_success(monkeypatch):
     ok, err = dep_mod._reload_service("root@host", "test-node", "systemd")
     assert ok is True
     assert err == ""
+
+
+def test_reload_service_openwrt_uses_init_d(monkeypatch):
+    """_reload_service openwrt: вызывает /etc/init.d/nebula-<node> reload."""
+    import config.deployer as dep_mod
+
+    class FakeProc:
+        def __init__(self, rc=0, stderr="", stdout=""):
+            self.returncode = rc
+            self.stderr = stderr
+            self.stdout = stdout
+
+    commands = []
+
+    def fake_run(cmd, **kw):
+        commands.append(" ".join(cmd))
+        return FakeProc(rc=0)
+
+    monkeypatch.setattr(dep_mod.subprocess, "run", fake_run)
+
+    ok, err = dep_mod._reload_service("root@host", "my-node", "openwrt")
+    assert ok is True
+    assert err == ""
+    # Проверяем что вызван правильный init-скрипт
+    assert any("/etc/init.d/nebula-my-node reload" in c for c in commands)

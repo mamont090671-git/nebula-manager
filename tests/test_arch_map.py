@@ -28,7 +28,7 @@ class TestUnamToNebulaArch:
             ("loongarch64", "loong64"),
             # MIPS архитектуры
             ("mips", "mips"),
-            ("mipsb", "mips"),
+            # mipsb не маппим: детект энддианса в deploy.sh перезаписывает mipsb→mipsel/mips
             ("mipsel", "mipsle"),
             ("mipsle", "mipsle"),
             ("mips64", "mips64"),
@@ -92,7 +92,6 @@ class TestNebulaArchMap:
         # Но проверяем, что это осознанно
         assert "arm64" in duplicates  # aarch64 и arm64 → arm64
         assert "arm-7" in duplicates  # armv7l и armhf → arm-7
-        assert "mips" in duplicates  # mips и mipsb → mips
         assert "mipsle" in duplicates  # mipsel и mipsle → mipsle
         assert "mips64" in duplicates  # mips64 и mips64b → mips64
         assert "mips64le" in duplicates  # mips64el и mips64le → mips64le

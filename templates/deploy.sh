@@ -95,7 +95,6 @@ case "$ARCH" in
     arm64)       NA=linux-arm64 ;;
     armhf)       NA=linux-arm-7 ;;
     mips)        NA=linux-mips ;;
-    mipsb)       NA=linux-mips ;;
     mipsel)      NA=linux-mipsle ;;
     mipsle)      NA=linux-mipsle ;;
     mips64)      NA=linux-mips64 ;;

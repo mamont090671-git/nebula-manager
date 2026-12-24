@@ -445,16 +445,27 @@ class TestDeployerRemoveNebula:
                 MagicMock(returncode=0, stdout="ok"),  # rm service file
                 MagicMock(returncode=0, stdout="ok"),  # rm rc.d symlinks
             ]
-            ok, msg = deployer.remove_nebula("admin@203.0.113.1", "/etc/nebula")
+            # Реалистичное имя сервиса с суффиксом .service (как передаёт api/deploy.py)
+            ok, msg = deployer.remove_nebula(
+                "admin@203.0.113.1", "/etc/nebula", node_name="n1", service_name="nebula-n1.service"
+            )
             assert ok is True
             assert mock_run.call_count == 11
 
-            # Проверка: disable и rm rc.d вызваны
+            # Проверка: disable и rm rc.d вызываются с именем БЕЗ .service
             calls = mock_run.call_args_list
             disable_call = calls[8][0][0][-1]  # 9-й вызов (индекс 8)
+            rm_service_call = calls[9][0][0][-1]  # 10-й вызов (индекс 9)
             rc_d_call = calls[10][0][0][-1]  # 11-й вызов (индекс 10)
-            assert "disable" in disable_call
+
+            # Имя init-скрипта должно быть nebula-n1 (без .service)
+            assert "/etc/init.d/nebula-n1" in disable_call
+            assert ".service" not in disable_call
+            assert "/etc/init.d/nebula-n1" in rm_service_call
+            assert ".service" not in rm_service_call
             assert "rc.d" in rc_d_call
+            assert "nebula-n1" in rc_d_call
+            assert ".service" not in rc_d_call
 
 
 if __name__ == "__main__":

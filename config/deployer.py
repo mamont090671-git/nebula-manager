@@ -447,9 +447,11 @@ class Deployer:
             steps.append((f"rm -f /etc/systemd/system/{shlex.quote(service_name)}", "service"))
             steps.append(("systemctl daemon-reload", "daemon-reload"))
         elif init_system == "openwrt":
-            steps.append((f"/etc/init.d/{shlex.quote(service_name)} disable", "service_disable"))
-            steps.append((f"rm -f /etc/init.d/{shlex.quote(service_name)}", "service"))
-            steps.append((f"rm -f /etc/rc.d/*{shlex.quote(service_name)}*", "rc_symlinks"))
+            # OpenWrt init-скрипт: /etc/init.d/nebula-<node> (без .service)
+            init_name = service_name.removesuffix(".service")
+            steps.append((f"/etc/init.d/{shlex.quote(init_name)} disable", "service_disable"))
+            steps.append((f"rm -f /etc/init.d/{shlex.quote(init_name)}", "service"))
+            steps.append((f"rm -f /etc/rc.d/*{shlex.quote(init_name)}*", "rc_symlinks"))
 
         for cmd, label in steps:
             logger.info(f"Remove: {node_name} -> {label}...")
