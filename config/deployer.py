@@ -261,8 +261,14 @@ class Deployer:
 
         # 0. prep: приватный 0700 staging-каталог + chmod 0600 старых плоских файлов
         #    прошлых деплоев (world-readable ключи в /tmp — защита, не удаление).
+        #    root-check ПЕРВЫМ: deploy.sh на узле требует root (id -u == 0); под
+        #    обычным пользователем он молча выходит, а менеджер (fire-and-forget)
+        #    об этом не узнаёт — ловим не-root здесь и сразу возвращаем внятную
+        #    ошибку в ответе деплоя, до scp и запуска.
         legacy_q = " ".join(shlex.quote(p) for p in legacy_files)
         prep_cmd = (
+            f'[ "$(id -u)" -eq 0 ] || {{ echo "ssh_target must be root@<ip>: '
+            f'deploy.sh requires root on the node" >&2; exit 1; }}; '
             f"mkdir -p {shlex.quote(stage_dir)} && chmod 0700 {shlex.quote(stage_dir)} && "
             f"{{ chmod 0600 {legacy_q} 2>/dev/null || true; }}"
         )

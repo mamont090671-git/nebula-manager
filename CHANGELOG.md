@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixes
+- fix(deploy): root-check on the prep stage — a non-root `ssh_target` no longer "deploys" silently: the manager verifies `id -u == 0` on the node before scp/launch and returns a clear error instead of a fire-and-forget "launched" (deploy.sh requires root; under a regular user it exited silently, which the manager never saw)
+
 ## [v0.1.9] - 2026-12-24
 
 ### Features

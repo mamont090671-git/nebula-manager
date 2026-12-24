@@ -197,6 +197,23 @@ class TestStageAndLaunch:
             assert "prep" in res["message"].lower()
             assert mock_run.call_count == 1  # только prep, без scp
 
+    def test_prep_root_check_is_first(self, deployer, node_files):
+        """prep-команда начинается с root-check (id -u == 0) ПЕРЕД mkdir/scp:
+        под не-root ssh_target деплой прерывается внятной ошибкой сразу, а не
+        «запускается» молча — deploy.sh на узле под не-root выходит, но менеджер
+        (fire-and-forget) об этом не узнаёт."""
+        with (
+            patch("config.deployer.PROJECT_DIR", node_files),
+            patch("subprocess.run") as mock_run,
+        ):
+            mock_run.return_value = MagicMock(returncode=0)
+            res = deployer.stage_and_launch("root@h", "/etc/nebula", "n1")
+            assert res["launched"] is True
+            prep = " ".join(mock_run.call_args_list[0].args[0])
+            assert "id -u" in prep
+            assert prep.index("id -u") < prep.index("mkdir -p")
+            assert "requires root" in prep
+
     def test_launch_timeout_still_launched(self, deployer, node_files):
         """обрыв тунеля при запуске НЕ провал → launched=True."""
         with (
