@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 # Ключи глобальных настроек, доступные через API (whitelist).
-SETTING_KEYS = {"new_net_lighthouse"}
+SETTING_KEYS = {"new_net_lighthouse", "ping_interval"}
 
 
 def _identity(request: Request) -> dict:
@@ -55,6 +55,7 @@ def get_settings(request: Request):
     _require_super(request)
     return {
         "new_net_lighthouse": repository.get_setting("new_net_lighthouse"),
+        "ping_interval": repository.get_setting("ping_interval", "30000"),
         "lighthouses": _default_lighthouses(),
     }
 
@@ -84,5 +85,25 @@ async def set_settings(request: Request):
                 detail=f"Маяк '{lh}' не найден в сети супер-админа — выберите из доступных",
             )
     repository.set_setting("new_net_lighthouse", lh)
-    logger.info(f"Settings updated: new_net_lighthouse='{lh}'")
-    return {"ok": True, "new_net_lighthouse": lh}
+
+    # Ping interval: валидация (5000-300000 мс, дефолт 30000)
+    ping_interval = str(body.get("ping_interval", "") or "").strip()
+    if ping_interval:
+        try:
+            ping_val = int(ping_interval)
+            if ping_val < 5000 or ping_val > 300000:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Ping interval: число 5000-300000 мс, получено {ping_val}",
+                )
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ping interval: должно быть числом, получено '{ping_interval}'",
+            )
+    else:
+        ping_interval = "30000"  # дефолт
+    repository.set_setting("ping_interval", ping_interval)
+
+    logger.info(f"Settings updated: new_net_lighthouse='{lh}', ping_interval='{ping_interval}'")
+    return {"ok": True, "new_net_lighthouse": lh, "ping_interval": ping_interval}

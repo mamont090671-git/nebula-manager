@@ -1100,6 +1100,7 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 ```json
 {
   "new_net_lighthouse": "lh-2",
+  "ping_interval": "30000",
   "lighthouses": [
     {"name": "RU", "public_ip": "203.0.113.10"},
     {"name": "lh-2", "public_ip": "203.0.113.11"}
@@ -1109,6 +1110,8 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 
 `new_net_lighthouse` — the name of the lighthouse in the super-admin network on which NEW networks are created (empty string — the setting is unset, new networks get auto-derivation). EXISTING networks are NOT re-bound: the setting takes effect only at network creation.
 
+`ping_interval` — node ping interval in milliseconds (5000-300000, default 30000 = 30 sec).
+
 **Response `403`:** `{"detail": "super-admin required"}` (network admin)
 
 </details>
@@ -1116,14 +1119,14 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 <details id="post-apisettings">
 <summary>POST `/api/settings`</summary>
 
-Update global settings (super-admin only). Body: `{"new_net_lighthouse": "<lighthouse name>"}` — an empty string resets the setting (new networks go back to auto-derivation). The lighthouse name must exist in the `lighthouse` section of the `default` network — otherwise 400.
+Update global settings (super-admin only). Body: `{"new_net_lighthouse": "<lighthouse name>", "ping_interval": "<number>"}` — an empty string resets the setting (new networks go back to auto-derivation; ping_interval — to default 30000). The lighthouse name must exist in the `lighthouse` section of the `default` network — otherwise 400. `ping_interval` — number 5000-300000 ms, otherwise 400.
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
-  -d '{"new_net_lighthouse": "lh-2"}' http://127.0.0.1:3000/api/settings
+  -d '{"new_net_lighthouse": "lh-2", "ping_interval": "45000"}' http://127.0.0.1:3000/api/settings
 ```
 
-**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2"}` · **400:** lighthouse not found in the super-admin network · **403:** not super-admin
+**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2", "ping_interval": "45000"}` · **400:** lighthouse not found in the super-admin network or ping_interval out of range 5000-300000 · **403:** not super-admin
 
 On network creation (`POST /api/networks`) the new network's placeholder lighthouse takes `public_ip`/`ssh_target` from the selected lighthouse; the network config records `bound_lighthouse` (which lighthouse the network is bound to).
 

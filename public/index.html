@@ -1081,6 +1081,11 @@
             <label>Node card transparency (%)</label>
             <input type="number" id="ns-node-alpha" min="0" max="100" value="100" />
           </div>
+          <div class="field">
+            <label>Ping interval (ms, 5000-300000)</label>
+            <input type="number" id="ns-ping-interval" min="5000" max="300000" value="30000" />
+            <small>Default: 30000 ms (30 sec)</small>
+          </div>
           <div class="field" id="ns-lh-field" style="display:none">
             <label>Lighthouse for new networks <small style="color:var(--accent);font-weight:600">super-admin only</small></label>
             <select id="ns-lh-new"></select>
@@ -1214,6 +1219,6 @@
         </svg>
       </div>
     </div>
-    <script src="app.js?v=73"></script>
+    <script src="app.js?v=74"></script>
   </body>
 </html>

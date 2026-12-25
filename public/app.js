@@ -15,7 +15,7 @@ let _LH_PORT = "";/* global localStorage */
 //  CONSTANTS
 // ═══════════════════════════════════════════
 const FOCUS_DELAY_MS = 100;  // задержка фокуса в модалках
-const PING_INTERVAL_MS = 60000;  // интервал пинга узлов
+const PING_INTERVAL_MS = 30000;  // интервал пинга узлов (дефолт 30 сек)
 const TOOLTIP_DELAY_MS = 150;  // задержка показа tooltip
 const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутках
 
@@ -424,7 +424,9 @@ window.addEventListener('load', async () => {
   updateCaRotateButtonVisibility();
   refreshPingStatus();
   if (_pingTimer) clearInterval(_pingTimer);
-  _pingTimer = setInterval(refreshPingStatus, PING_INTERVAL_MS);
+  // Интервал пинга: localStorage (синхронизация между браузерами) или дефолт
+  const _pingInterval = parseInt(localStorage.getItem('nm-ping-interval')) || PING_INTERVAL_MS;
+  _pingTimer = setInterval(refreshPingStatus, _pingInterval);
 });
 
 // ── Tooltip via event delegation ──
@@ -2921,6 +2923,11 @@ async function openNetSettings() {
             _sel.appendChild(_o);
             _sel.value = _cur;
           }
+          // Ping interval — глобальная настройка супер-админа
+          const _pingIntervalEl = document.getElementById('ns-ping-interval');
+          if (_pingIntervalEl) {
+            _pingIntervalEl.value = _sd.ping_interval || '30000';
+          }
         }
       } catch (e) { /* 401 обрабатывает apiFetch */ }
     }
@@ -2996,26 +3003,55 @@ async function saveNetSettings() {
     query_buffer: hs_query_buffer,
   };
 
-  // «Маяк для новых сетей» — глобальная настройка супер-админа (НЕ сетевой
-  // конфиг): отдельное сохранение через /api/settings. Поле видно только
+  // «Маяк для новых сетей» и «Интервал пинга» — глобальные настройки супер-админа
+  // (НЕ сетевой конфиг): отдельное сохранение через /api/settings. Поля видны только
   // супер-админу. Ошибка сохранения — прерываем (пользователь исправит выбор
   // и нажмёт Save повторно).
   if (SERVER_ROLE === 'super') {
     const _lhSel = document.getElementById('ns-lh-new');
-    if (_lhSel) {
+    const _pingIntervalEl = document.getElementById('ns-ping-interval');
+
+    // Валидация ping interval
+    let pingInterval = '';
+    if (_pingIntervalEl) {
+      const _pingVal = parseInt(_pingIntervalEl.value);
+      if (isNaN(_pingVal) || _pingVal < 5000 || _pingVal > 300000) {
+        showStatus('Ping interval: число 5000-300000', false);
+        return;
+      }
+      pingInterval = String(_pingVal);
+    }
+
+    if (_lhSel || _pingIntervalEl) {
       try {
-        const _lhRes = await apiFetch('/api/settings', {
+        const _settingsBody = {};
+        if (_lhSel) _settingsBody.new_net_lighthouse = _lhSel.value;
+        if (_pingIntervalEl) _settingsBody.ping_interval = pingInterval;
+
+        const _settingsRes = await apiFetch('/api/settings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ new_net_lighthouse: _lhSel.value }),
+          body: JSON.stringify(_settingsBody),
         });
-        if (!_lhRes.ok) {
-          const _lhErr = await _lhRes.json().catch(() => ({}));
-          showStatus('Lighthouse setting error: ' + (_lhErr.detail || ('HTTP ' + _lhRes.status)), false);
+        if (!_settingsRes.ok) {
+          const _settingsErr = await _settingsRes.json().catch(() => ({}));
+          showStatus('Settings error: ' + (_settingsErr.detail || ('HTTP ' + _settingsRes.status)), false);
           return;
         }
+        // Сохранить ping interval в localStorage и применить без перезагрузки
+        if (_pingIntervalEl && pingInterval) {
+          try {
+            localStorage.setItem('nm-ping-interval', pingInterval);
+            // Перезапустить таймер пинга с новым интервалом
+            if (_pingTimer) clearInterval(_pingTimer);
+            _pingTimer = setInterval(refreshPingStatus, parseInt(pingInterval));
+            refreshPingStatus();
+          } catch (e) {
+            /* localStorage недоступен — значение применится после перезагрузки */
+          }
+        }
       } catch (e) {
-        showStatus('Failed to save lighthouse setting: ' + e.message, false);
+        showStatus('Failed to save settings: ' + e.message, false);
         return;
       }
     }

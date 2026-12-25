@@ -1097,6 +1097,7 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 ```json
 {
   "new_net_lighthouse": "lh-2",
+  "ping_interval": "30000",
   "lighthouses": [
     {"name": "RU", "public_ip": "203.0.113.10"},
     {"name": "lh-2", "public_ip": "203.0.113.11"}
@@ -1106,6 +1107,8 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 
 `new_net_lighthouse` — имя маяка в сети супер-админа, на котором создаются НОВЫЕ сети (пустая строка — настройка не задана, новые сети получают авто-деривацию). СУЩЕСТВУЮЩИЕ сети не перепривязываются: настройка действует только при создании сети.
 
+`ping_interval` — интервал пинга узлов в миллисекундах (5000-300000, дефолт 30000 = 30 сек).
+
 **Response `403`:** `{"detail": "super-admin required"}` (админ сети)
 
 </details>
@@ -1113,14 +1116,14 @@ curl -H "X-API-Token: <super-token>" http://127.0.0.1:3000/api/settings
 <details id="post-apisettings">
 <summary>POST `/api/settings`</summary>
 
-Обновить глобальные настройки (только супер-админ). Тело: `{"new_net_lighthouse": "<имя маяка>"}` — пустая строка сбрасывает настройку (новые сети возвращаются к авто-деривации). Имя маяка обязано существовать в секции `lighthouse` сети `default` — иначе 400.
+Обновить глобальные настройки (только супер-админ). Тело: `{"new_net_lighthouse": "<имя маяка>", "ping_interval": "<число>"}` — пустая строка сбрасывает настройку (новые сети возвращаются к авто-деривации; ping_interval — к дефолту 30000). Имя маяка обязано существовать в секции `lighthouse` сети `default` — иначе 400. `ping_interval` — число 5000-300000 мс, иначе 400.
 
 ```bash
 curl -X POST -H "X-API-Token: <super-token>" -H "Content-Type: application/json" \
-  -d '{"new_net_lighthouse": "lh-2"}' http://127.0.0.1:3000/api/settings
+  -d '{"new_net_lighthouse": "lh-2", "ping_interval": "45000"}' http://127.0.0.1:3000/api/settings
 ```
 
-**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2"}` · **400:** маяк не найден в сети супер-админа · **403:** не супер-админ
+**Response `200 OK`:** `{"ok": true, "new_net_lighthouse": "lh-2", "ping_interval": "45000"}` · **400:** маяк не найден в сети супер-админа или ping_interval вне диапазона 5000-300000 · **403:** не супер-админ
 
 При создании сети (`POST /api/networks`) маяк-заглушка новой сети берёт `public_ip`/`ssh_target` из выбранного маяка; в конфиг новой сети пишется `bound_lighthouse` (к какой маяку сеть привязана).
 
