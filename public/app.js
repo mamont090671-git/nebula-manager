@@ -15,7 +15,7 @@ let _LH_PORT = "";/* global localStorage */
 //  CONSTANTS
 // ═══════════════════════════════════════════
 const FOCUS_DELAY_MS = 100;  // задержка фокуса в модалках
-const PING_INTERVAL_MS = 30000;  // интервал пинга узлов (дефолт 30 сек)
+const PING_INTERVAL_MS = 30000;  // интервал пинга узлов (дефолт 30 сек = 30000 мс)
 const TOOLTIP_DELAY_MS = 150;  // задержка показа tooltip
 const MS_PER_DAY = 1000 * 60 * 60 * 24;  // миллисекунды в сутках
 
@@ -424,9 +424,10 @@ window.addEventListener('load', async () => {
   updateCaRotateButtonVisibility();
   refreshPingStatus();
   if (_pingTimer) clearInterval(_pingTimer);
-  // Интервал пинга: localStorage (синхронизация между браузерами) или дефолт
-  const _pingInterval = parseInt(localStorage.getItem('nm-ping-interval')) || PING_INTERVAL_MS;
-  _pingTimer = setInterval(refreshPingStatus, _pingInterval);
+  // Интервал пинга: localStorage хранит СЕКУНДЫ, ×1000 → мс для setInterval
+  const _pingIntervalSec = parseInt(localStorage.getItem('nm-ping-interval'));
+  const _pingIntervalMs = (_pingIntervalSec >= 5 && _pingIntervalSec <= 300) ? _pingIntervalSec * 1000 : PING_INTERVAL_MS;
+  _pingTimer = setInterval(refreshPingStatus, _pingIntervalMs);
 });
 
 // ── Tooltip via event delegation ──
@@ -2923,10 +2924,10 @@ async function openNetSettings() {
             _sel.appendChild(_o);
             _sel.value = _cur;
           }
-          // Ping interval — глобальная настройка супер-админа
+          // Ping interval — глобальная настройка супер-админа (секунды)
           const _pingIntervalEl = document.getElementById('ns-ping-interval');
           if (_pingIntervalEl) {
-            _pingIntervalEl.value = _sd.ping_interval || '30000';
+            _pingIntervalEl.value = _sd.ping_interval || '30';
           }
         }
       } catch (e) { /* 401 обрабатывает apiFetch */ }
@@ -3011,12 +3012,12 @@ async function saveNetSettings() {
     const _lhSel = document.getElementById('ns-lh-new');
     const _pingIntervalEl = document.getElementById('ns-ping-interval');
 
-    // Валидация ping interval
+    // Валидация ping interval (секунды)
     let pingInterval = '';
     if (_pingIntervalEl) {
       const _pingVal = parseInt(_pingIntervalEl.value);
-      if (isNaN(_pingVal) || _pingVal < 5000 || _pingVal > 300000) {
-        showStatus('Ping interval: число 5000-300000', false);
+      if (isNaN(_pingVal) || _pingVal < 5 || _pingVal > 300) {
+        showStatus('Ping interval: число 5-300 секунд', false);
         return;
       }
       pingInterval = String(_pingVal);
@@ -3042,9 +3043,9 @@ async function saveNetSettings() {
         if (_pingIntervalEl && pingInterval) {
           try {
             localStorage.setItem('nm-ping-interval', pingInterval);
-            // Перезапустить таймер пинга с новым интервалом
+            // Перезапустить таймер пинга с новым интервалом (секунды -> мс)
             if (_pingTimer) clearInterval(_pingTimer);
-            _pingTimer = setInterval(refreshPingStatus, parseInt(pingInterval));
+            _pingTimer = setInterval(refreshPingStatus, parseInt(pingInterval) * 1000);
             refreshPingStatus();
           } catch (e) {
             /* localStorage недоступен — значение применится после перезагрузки */

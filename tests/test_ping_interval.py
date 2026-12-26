@@ -58,11 +58,11 @@ SUPER = {"x-api-token": "super-secret-token"}
 
 
 def test_ping_interval_get_super_ok(client, iso):
-    """GET /api/settings — супер-админ получает ping_interval (дефолт 30000)."""
+    """GET /api/settings — супер-админ получает ping_interval (дефолт 30 секунд)."""
     r = client.get("/api/settings", headers=SUPER)
     assert r.status_code == 200
     body = r.json()
-    assert body["ping_interval"] == "30000"
+    assert body["ping_interval"] == "30"
 
 
 def test_ping_interval_network_admin_403(client, iso):
@@ -80,59 +80,59 @@ def test_ping_interval_save_valid(client, iso):
     r = client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "60000"},
+        json={"ping_interval": "60"},
     )
     assert r.status_code == 200
     body = r.json()
-    assert body["ping_interval"] == "60000"
+    assert body["ping_interval"] == "60"
 
     # Проверяем чтение
     r2 = client.get("/api/settings", headers=SUPER)
-    assert r2.json()["ping_interval"] == "60000"
+    assert r2.json()["ping_interval"] == "60"
 
 
 def test_ping_interval_save_min_boundary(client, iso):
-    """POST /api/settings — минимальная граница (5000) принимается."""
+    """POST /api/settings — минимальная граница (5 секунд) принимается."""
     r = client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "5000"},
+        json={"ping_interval": "5"},
     )
     assert r.status_code == 200
-    assert r.json()["ping_interval"] == "5000"
+    assert r.json()["ping_interval"] == "5"
 
 
 def test_ping_interval_save_max_boundary(client, iso):
-    """POST /api/settings — максимальная граница (300000) принимается."""
+    """POST /api/settings — максимальная граница (300 секунд) принимается."""
     r = client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "300000"},
+        json={"ping_interval": "300"},
     )
     assert r.status_code == 200
-    assert r.json()["ping_interval"] == "300000"
+    assert r.json()["ping_interval"] == "300"
 
 
 def test_ping_interval_save_below_min(client, iso):
-    """POST /api/settings — значение меньше 5000 отклоняется."""
+    """POST /api/settings — значение меньше 5 секунд отклоняется."""
     r = client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "4999"},
+        json={"ping_interval": "4"},
     )
     assert r.status_code == 400
-    assert "5000-300000" in r.json()["detail"]
+    assert "5-300" in r.json()["detail"]
 
 
 def test_ping_interval_save_above_max(client, iso):
-    """POST /api/settings — значение больше 300000 отклоняется."""
+    """POST /api/settings — значение больше 300 секунд отклоняется."""
     r = client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "300001"},
+        json={"ping_interval": "301"},
     )
     assert r.status_code == 400
-    assert "5000-300000" in r.json()["detail"]
+    assert "5-300" in r.json()["detail"]
 
 
 def test_ping_interval_save_not_a_number(client, iso):
@@ -147,12 +147,12 @@ def test_ping_interval_save_not_a_number(client, iso):
 
 
 def test_ping_interval_save_empty_resets_to_default(client, iso):
-    """POST /api/settings — пустая строка сбрасывает к дефолту 30000."""
+    """POST /api/settings — пустая строка сбрасывает к дефолту 30 секунд."""
     # Сначала сохраняем валидное значение
     client.post(
         "/api/settings",
         headers=SUPER,
-        json={"ping_interval": "60000"},
+        json={"ping_interval": "60"},
     )
     # Затем сбрасываем
     r = client.post(
@@ -161,11 +161,11 @@ def test_ping_interval_save_empty_resets_to_default(client, iso):
         json={"ping_interval": ""},
     )
     assert r.status_code == 200
-    assert r.json()["ping_interval"] == "30000"
+    assert r.json()["ping_interval"] == "30"
 
     # Проверяем чтение
     r2 = client.get("/api/settings", headers=SUPER)
-    assert r2.json()["ping_interval"] == "30000"
+    assert r2.json()["ping_interval"] == "30"
 
 
 def test_ping_interval_save_with_lighthouse(client, iso):
@@ -175,15 +175,15 @@ def test_ping_interval_save_with_lighthouse(client, iso):
         headers=SUPER,
         json={
             "new_net_lighthouse": "RU",
-            "ping_interval": "45000",
+            "ping_interval": "45",
         },
     )
     assert r.status_code == 200
     body = r.json()
     assert body["new_net_lighthouse"] == "RU"
-    assert body["ping_interval"] == "45000"
+    assert body["ping_interval"] == "45"
 
     # Проверяем чтение
     r2 = client.get("/api/settings", headers=SUPER)
     assert r2.json()["new_net_lighthouse"] == "RU"
-    assert r2.json()["ping_interval"] == "45000"
+    assert r2.json()["ping_interval"] == "45"

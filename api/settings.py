@@ -55,7 +55,7 @@ def get_settings(request: Request):
     _require_super(request)
     return {
         "new_net_lighthouse": repository.get_setting("new_net_lighthouse"),
-        "ping_interval": repository.get_setting("ping_interval", "30000"),
+        "ping_interval": repository.get_setting("ping_interval", "30"),
         "lighthouses": _default_lighthouses(),
     }
 
@@ -86,15 +86,15 @@ async def set_settings(request: Request):
             )
     repository.set_setting("new_net_lighthouse", lh)
 
-    # Ping interval: валидация (5000-300000 мс, дефолт 30000)
+    # Ping interval: валидация (5-300 секунд, дефолт 30)
     ping_interval = str(body.get("ping_interval", "") or "").strip()
     if ping_interval:
         try:
             ping_val = int(ping_interval)
-            if ping_val < 5000 or ping_val > 300000:
+            if ping_val < 5 or ping_val > 300:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Ping interval: число 5000-300000 мс, получено {ping_val}",
+                    detail=f"Ping interval: число 5-300 секунд, получено {ping_val}",
                 )
         except ValueError:
             raise HTTPException(
@@ -102,7 +102,7 @@ async def set_settings(request: Request):
                 detail=f"Ping interval: должно быть числом, получено '{ping_interval}'",
             )
     else:
-        ping_interval = "30000"  # дефолт
+        ping_interval = "30"  # дефолт 30 секунд
     repository.set_setting("ping_interval", ping_interval)
 
     logger.info(f"Settings updated: new_net_lighthouse='{lh}', ping_interval='{ping_interval}'")
