@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Features
+- feat(settings): configurable ping interval — `GET/POST /api/settings` key `ping_interval` (5-300 seconds, default 30); "Ping interval" field in the Network Settings window; applied live without page reload (timer restart); stored in DB + localStorage for instant effect across reloads; cache-bust app.js?v=74
 - feat(deploy): multi-platform deployment support — automatic init system detection (systemd/openwrt) and appropriate deploy script selection; OpenWrt procd support (`deploy-openwrt.sh`); platform-specific service management functions (`_stop_service`, `_reload_service`); unsupported systems refused with manual installation suggestion
 
 ### Fixes
